@@ -117,3 +117,24 @@ xiaoman/
 2. 一个完全不懂技术的中老年人，EXE 装完→语音问"这个月钱花哪了"→图表+大字结论
 3. 外部 AI（Claude Code）通过 MCP 完成记账-查询-报表全流程
 4. `git push` 一次，五仓+Release 产物（EXE/DMG）全自动
+
+## 十一、遗漏补课清单（2026-10-17 21:15 复盘，已并入里程碑）
+> 用户复盘发现遗漏，如实记录并补进计划：
+1. **逐行通读未兑现**：核心 6 文件精读 ✅，但 db.py(2927)/analysis(819)/quotes(577)/mcp_server(528)/scheduler(419)/nlparse(323)/evaluate(331)/vault/backup/auth/mem/csvimport 及前端 16.5k 行仅结构级扫描。→ **并入 M0**：全部逐行过一遍，注释与发现补进 02 文档
+2. **zcode / deepseed harness 深度调研缺失**：只深研了 pi 与 codex harness。→ **并入 M2 前置**：补两份专项调研（架构/特色/可抄点），纳入 07 报告
+3. **生态专项未成章**："如何构建完善的生态"散落 04/05/06。→ 独立成章（M6 产物：生态章 = 开发者文档 + 技能包规范 + Registry 上架 + 社区治理 + 激励）
+4. **文档站排期太靠后**：用户强调"配置文档和辅助的十分重要"。→ 提前至 M1 同步启动骨架（快速开始 + .env.example 全量注释版 + 一键部署脚本），M6 只做内容填充
+5. **CI 拓扑纠偏（已完成）**：镜像收敛至 badhope 系（gitcode/gitee），LegacyMirrorA/legacy-mirror-b 移出自动化（用户指示：只以 badhope 为准）；legacy-mirror-b 令牌严查结论=字符串本身无效（非封号/非限流，~1700 变体扫描零命中），待用户重发
+6. **凭据助手修复（已完成）**：~/.git-cred-helper 改为自加载 ~/.bashrc，修复新 shell 环境变量缺失导致的推送 401
+7. **可视化适老原型**：M5 只有一句话。→ 细化：先出适老模式设计稿（大字档/图表三层/语音）+ 图表清单 mock，再进开发
+
+## 十二、里程碑修订版
+| 阶段 | 内容（含新增） |
+|---|---|
+| M0 稳固+补课 | 修 3 P1 + mem 阻塞 + 仓库瘦身 + **全量逐行通读补完** + **zcode/deepseed harness 专项调研** |
+| M1 模块化+文档骨架 | core/server/mcp/cli 拆分 + **文档站骨架/.env.example/一键部署脚本同步启动** |
+| M2 协议补课 | 工具全量 MCP+Streamable HTTP+Elicitation + AG-UI 映射 + 官方 saver |
+| M3 部门模式 | 工单分解/Send 并行/秘书汇总/呈批 HITL/实况看板 |
+| M4 多端 | CLI 发布 + Tauri EXE 三平台 + semantic-release |
+| M5 可视化+适老 | 适老模式设计稿先行 → ECharts 分层呈现 + 图表清单 mock → 开发 |
+| M6 生态+文档填充 | **生态章成文** + Registry 上架 + 教程三连 + 文档站内容填充 |
