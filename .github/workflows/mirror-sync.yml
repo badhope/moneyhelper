@@ -1,0 +1,39 @@
+name: mirror-sync
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gitcode
+            url: https://gitcode.com/badhope/xiaoman.git
+            secret: GITCODE_TOKEN
+            user: badhope
+          - name: gitee
+            url: https://gitee.com/badhope/xiaoman.git
+            secret: GITEE_TOKEN
+            user: badhope
+          - name: github-legacy-mirror-a
+            url: https://github.com/legacy-mirror-a/xiaoman.git
+            secret: GH_LEGACY_MIRROR_A_TOKEN
+            user: legacy-mirror-a
+          - name: github-legacy-mirror-b
+            url: https://github.com/legacy-mirror-b/xiaoman.git
+            secret: GH_LEGACY_MIRROR_B_TOKEN
+            user: legacy-mirror-b
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push mirror to ${{ matrix.name }}
+        run: |
+          git remote add mirror "https://${{ matrix.user }}:${{ secrets[matrix.secret] }}@${{ matrix.url#https:// }}"
+          git push mirror main --force
+          git push mirror --tags --force
