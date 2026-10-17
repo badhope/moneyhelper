@@ -43,11 +43,13 @@ Entries discovered by the Agent during task execution should follow this format:
     - github-badhope: https://github.com/badhope/xiaoman.git
     - github-legacy-mirror-b: https://github.com/LEGACY_MIRROR_B/xiaoman.git
   - 凭据已存入 /root/.git-platform-env（环境变量）、/root/.git-credentials（credential store）、/root/.netrc，权限 600
-  - 注意：legacy-mirror-b 与 badhope 两个 GitHub 账号的 token 已失效（401），公开仓库可读但推送会失败；有效 token 为 legacy-mirror-a 的
+  - 2026-10-18 更新：5 个平台 token 全部有效（legacy-mirror-b/badhope 的 GitHub token 曾因转录错误 401，用户提供正确转写后恢复）
   - 推送避坑（2026-10-18 实测）：
-    - 环境注入的 credential helper（/app/agent/bin/agent git-credential-helper）对 GitHub 返回 500，GitHub 推送需用显式凭据 URL：git push "https://x-access-token:${GITHUB_TOKEN_LEGACY_MIRROR_A}@github.com/legacy-mirror-a/xiaoman.git" main（token 不回显到输出）
+    - 环境注入的 credential helper（/app/agent/bin/agent git-credential-helper）对 GitHub 返回 500，GitHub 推送需显式凭据 URL 或固化到 remote push URL
+    - credential store 同域（github.com）多账号会互相干扰：三个 GitHub 远程已用 git remote set-url --push 固化各自账号凭据
     - gitee/gitcode 用远程名正常推送
-    - 重新克隆后远程名只有 origin，需重建：rename origin→gitee，add gitcode/github-legacy-mirror-a/github-badhope/github-legacy-mirror-b；scripts/push-all.sh 里的远程名与实际拓扑已不符，勿直接使用
+    - 重新克隆后远程名只有 origin，需重建五个远程（gitee/gitcode/github-legacy-mirror-a/github-badhope/github-legacy-mirror-b）；scripts/push-all.sh 里的远程名与实际拓扑已不符，勿直接使用
+    - 五端拓扑：badhope（Gitee/GitCode/GitHub）为主仓，LEGACY_MIRROR_B 与 legacy-mirror-a 为 GitHub 镜像；LEGACY_MIRROR_B 仓库 Actions 已通过 API 关闭（PUT /actions/permissions {"enabled":false}），镜像上不跑 CI，历史五端保持完全一致
   - 2026-10-18 探测时 4 个平台同步在 ad8ce8a，仅 GitHub/LEGACY_MIRROR_B 落后在 fb06e72；克隆源为 gitee
   - 项目主目录：/workspace/xiaoman，推送时用 `git push <remote> main` 逐个推送
 
