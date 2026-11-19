@@ -50,7 +50,9 @@ jobs:
       MIRROR_TOKEN: ${{ secrets.GH_LEGACY_MIRROR_B_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: push to GitHub mirror (LEGACY_MIRROR_B)
         run: |
           if [ -z "$MIRROR_TOKEN" ]; then echo "skip: token not set"; exit 0; fi
@@ -64,7 +66,9 @@ jobs:
       MIRROR_TOKEN: ${{ secrets.GH_LEGACY_MIRROR_A_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: push to GitHub mirror (legacy-mirror-a)
         run: |
           if [ -z "$MIRROR_TOKEN" ]; then echo "skip: token not set"; exit 0; fi
