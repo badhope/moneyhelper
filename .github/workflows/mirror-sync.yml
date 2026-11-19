@@ -1,5 +1,5 @@
-# 镜像同步：主仓(GitHub badhope) → GitCode badhope + Gitee badhope
-# 注意：GitHub Actions 不支持 secrets 动态索引，故用两个显式 job 写死 secret 名。
+# 镜像同步：主仓(GitHub badhope) → GitCode badhope + Gitee badhope + GitHub 两个镜像仓
+# 注意：GitHub Actions 不支持 secrets 动态索引，故用显式 job 写死 secret 名。
 # 用户名必须是 oauth2（GitCode/Gitee 均不接受平台用户名 + token 的 Basic 认证）。
 name: mirror-sync
 on:
@@ -42,3 +42,31 @@ jobs:
             echo "retry $i/5 after 30s..."; sleep 30
           done
           echo "::warning::gitee unreachable from runner, mirror not updated this run"
+
+  github-legacy-mirror-b:
+    if: github.repository == 'badhope/moneyhelper'
+    runs-on: ubuntu-latest
+    env:
+      MIRROR_TOKEN: ${{ secrets.GH_LEGACY_MIRROR_B_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: push to GitHub mirror (LEGACY_MIRROR_B)
+        run: |
+          if [ -z "$MIRROR_TOKEN" ]; then echo "skip: token not set"; exit 0; fi
+          git remote add mirror "https://x-access-token:${MIRROR_TOKEN}@github.com/LEGACY_MIRROR_B/moneyhelper.git"
+          git push mirror main --force && git push mirror --tags --force
+
+  github-legacy-mirror-a:
+    if: github.repository == 'badhope/moneyhelper'
+    runs-on: ubuntu-latest
+    env:
+      MIRROR_TOKEN: ${{ secrets.GH_LEGACY_MIRROR_A_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: push to GitHub mirror (legacy-mirror-a)
+        run: |
+          if [ -z "$MIRROR_TOKEN" ]; then echo "skip: token not set"; exit 0; fi
+          git remote add mirror "https://x-access-token:${MIRROR_TOKEN}@github.com/legacy-mirror-a/moneyhelper.git"
+          git push mirror main --force && git push mirror --tags --force
