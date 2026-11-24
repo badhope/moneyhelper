@@ -48,3 +48,8 @@
 - 计划：[PLAN-4.24.0.md](PLAN-4.24.0.md)
 - 截图：`docs/screenshots/209`–`212`
 - 关键代码：`backend/app/autopilot.py`、`backend/tests/test_autopilot.py`、`frontend/src/components/AutopilotPage.tsx`、`frontend/src/lib/lang/{zh,en}/autopilot.ts`
+
+## 飞书
+
+- 交付说明：（内部链接已移除）
+- 归因托管计划：（内部链接已移除）
