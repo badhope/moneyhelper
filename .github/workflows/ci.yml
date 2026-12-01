@@ -96,7 +96,7 @@ jobs:
             e2e/statements-auto.spec.ts
       - name: 上传失败现场（截图 + trace）
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-failure-${{ github.run_id }}
           path: frontend/test-results
