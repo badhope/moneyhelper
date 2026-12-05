@@ -86,6 +86,13 @@ def _local_vault_passphrase() -> str:
 async def lifespan(app_ref: FastAPI):
     log.info("moneyhelper backend starting up")
     await db.init_db()
+    # 调用追踪生命周期：启动时清一次老记录（90 天 / 5 万行），失败不影响启动
+    try:
+        pruned = await db.prune_llm_calls()
+        if pruned:
+            log.info("llm_calls pruned=%s", pruned)
+    except Exception as e:  # noqa: BLE001 — 清理失败只是库大一点
+        log.warning("llm_calls prune failed: %s", e)
     # vault 初始化：优先环境变量；没设时用本机自动生成并持久化的口令，
     # 否则单机用户连 API Key 都存不进去（fail-closed 会把"能存"直接变成"不能存"）。
     vault_pass = os.getenv("VAULT_PASSPHRASE", "").strip()

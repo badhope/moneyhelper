@@ -14,6 +14,8 @@ type Call = {
   cost: number;
   latency_ms: number;
   fallback_count: number;
+  trim_clipped: number;
+  trim_dropped: number;
   status: string;
   error: string;
   created_at: string;
@@ -74,6 +76,7 @@ export function LlmTraceList() {
               <span className="shrink-0 text-muted-foreground">
                 {c.latency_ms}ms · {c.prompt_tokens}+{c.completion_tokens} tok · ${c.cost.toFixed(4)}
                 {c.fallback_count ? ` · fallback ×${c.fallback_count}` : ""}
+                {c.trim_clipped ? ` · ${t("settings.traceTrim")} ${c.trim_clipped}` : ""}
               </span>
               <span
                 className={

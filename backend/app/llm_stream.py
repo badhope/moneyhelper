@@ -40,6 +40,7 @@ def _kwargs(
     stream: bool = False,
     retries: int = 2,
     reserve: int = 0,
+    trim_out: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """统一的 acompletion 参数：端点/密钥/重试/超时只在这里定一次。
 
@@ -49,6 +50,8 @@ def _kwargs(
     messages, _trim = ctx_budget.fit(
         messages, model=cfg["litellm_model"], max_tokens=max_tokens, reserve=reserve
     )
+    if trim_out is not None and _trim:
+        trim_out.update(_trim)  # 交给调用方落进追踪：这轮是裁剪过的
     kw: dict[str, Any] = {
         "model": cfg["litellm_model"],
         "messages": messages,
@@ -135,6 +138,7 @@ async def _trace(
     error: str = "",
     fallbacks: int = 0,
     usage: Any = None,
+    trim: dict[str, int] | None = None,
 ) -> None:
     """记一条调用事实（best-effort，绝不影响问答）。"""
     try:
@@ -158,6 +162,8 @@ async def _trace(
             fallback_count=fallbacks,
             status=status,
             error=error,
+            trim_clipped=int((trim or {}).get("clipped", 0)),
+            trim_dropped=int((trim or {}).get("dropped", 0)),
         )
     except Exception:  # noqa: BLE001 — 追踪失败不影响主流程
         pass
@@ -175,6 +181,7 @@ async def _one_shot(
 ) -> Any:
     """非流式一次调用：统一追踪成功/失败，异常抛给调用方决定降级。"""
     started = time.monotonic()
+    trim: dict[str, int] = {}
     try:
         kw = _kwargs(
             cfg,
@@ -182,14 +189,15 @@ async def _one_shot(
             temperature=temperature,
             max_tokens=max_tokens,
             timeout=timeout,
+            trim_out=trim,
         )
         if response_format:
             kw["response_format"] = response_format
         resp = await litellm.acompletion(**kw)
     except Exception as e:  # noqa: BLE001 — 交调用方降级；此处只记失败
-        await _trace(kind, cfg, None, started, status="failed", error=str(e))
+        await _trace(kind, cfg, None, started, status="failed", error=str(e), trim=trim)
         raise
-    await _trace(kind, cfg, resp, started)
+    await _trace(kind, cfg, resp, started, trim=trim)
     return resp
 
 
@@ -218,6 +226,7 @@ async def stream_narrate(
     got_any = False
     last_err: Exception | None = None
     attempts = 0
+    trim: dict[str, int] = {}
     for model in _models(cfg):
         attempts += 1
         try:
@@ -231,6 +240,7 @@ async def stream_narrate(
                 max_tokens=2048,
                 timeout=30,
                 stream=True,
+                trim_out=trim,
             )
             kwargs["model"] = model
             try:
@@ -266,7 +276,10 @@ async def stream_narrate(
             if usage_out is not None:
                 usage_out["prompt"] = prompt
                 usage_out["completion"] = completion
-            await _trace("narrate", cfg, response, started, fallbacks=attempts - 1, usage=last_usage)
+            await _trace(
+                "narrate", cfg, response, started,
+                fallbacks=attempts - 1, usage=last_usage, trim=trim,
+            )
             return  # 成功了，不继续 fallback
 
         except Exception as e:  # noqa: BLE001 — 任何失败都走下一档
@@ -281,6 +294,7 @@ async def stream_narrate(
         await _trace(
             "narrate", cfg, None, started,
             status="failed", error=str(last_err or "empty stream"), fallbacks=attempts,
+            trim=trim,
         )
         yield fallback, "template"
 

@@ -17,6 +17,11 @@ async def _migrate_add_columns() -> None:
             "pinned": "INTEGER NOT NULL DEFAULT 0",
             "archived": "INTEGER NOT NULL DEFAULT 0",
         },
+        # 调用追踪加入"上下文裁剪"事实：回答变短时可分辨是历史太长还是工具太肥
+        "llm_calls": {
+            "trim_clipped": "INTEGER NOT NULL DEFAULT 0",
+            "trim_dropped": "INTEGER NOT NULL DEFAULT 0",
+        },
         "subscriptions": {"due_day": "TEXT NOT NULL DEFAULT ''"},
         "debts": {"due_day": "TEXT NOT NULL DEFAULT ''"},
         # 问答来源可溯源：route/llm 落库后历史回答也能显示真实来源（此前只能显示等级）

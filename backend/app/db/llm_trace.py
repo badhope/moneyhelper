@@ -28,6 +28,8 @@ async def record_llm_call(
     status: str = "ok",
     error: str = "",
     thread_id: str = "",
+    trim_clipped: int = 0,
+    trim_dropped: int = 0,
 ) -> None:
     try:
         # 只观测已建好的库：追踪是旁路，绝不为了记一条日志去建库/迁移；
@@ -40,8 +42,9 @@ async def record_llm_call(
         async with get_write_lock():
             await conn.execute(
                 "INSERT INTO llm_calls(user_id,thread_id,kind,model,provider,prompt_tokens,"
-                "completion_tokens,cost,latency_ms,fallback_count,status,error,created_at)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "completion_tokens,cost,latency_ms,fallback_count,status,error,"
+                "trim_clipped,trim_dropped,created_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     current_user_id(),
                     thread_id or "",
@@ -55,6 +58,8 @@ async def record_llm_call(
                     max(0, int(fallback_count)),
                     (status or "ok")[:10],
                     (error or "")[:200],
+                    max(0, int(trim_clipped)),
+                    max(0, int(trim_dropped)),
                     datetime.now().astimezone().isoformat(timespec="seconds"),
                 ),
             )
@@ -64,12 +69,36 @@ async def record_llm_call(
         pass
 
 
+async def prune_llm_calls(days: int = 90, keep_rows: int = 50_000) -> int:
+    """追踪表生命周期：先按天数删老记录，再按行数兜底。返回删除条数。"""
+    from datetime import timedelta
+
+    cutoff = (datetime.now().astimezone() - timedelta(days=max(1, int(days)))).isoformat(
+        timespec="seconds"
+    )
+    conn = await _core._conn()
+    async with get_write_lock():
+        cur = await conn.execute(
+            "DELETE FROM llm_calls WHERE user_id=? AND created_at<?", (current_user_id(), cutoff)
+        )
+        deleted = int(cur.rowcount or 0)
+        # 高频调用（每天上千条）90 天也可能过大：再按 id 从旧到新裁掉超出的
+        cur = await conn.execute(
+            "DELETE FROM llm_calls WHERE user_id=? AND id IN ("
+            " SELECT id FROM llm_calls WHERE user_id=? ORDER BY id DESC LIMIT -1 OFFSET ?)",
+            (current_user_id(), current_user_id(), max(1, int(keep_rows))),
+        )
+        deleted += int(cur.rowcount or 0)
+        await conn.commit()
+    return deleted
+
+
 async def recent_llm_calls(limit: int = 50) -> list[dict]:
     """最近 N 次调用（当前租户）。limit 夹在 1..200。"""
     limit = max(1, min(int(limit or 50), 200))
     return await fetch_all(
         "SELECT id, kind, model, provider, prompt_tokens, completion_tokens, cost,"
-        " latency_ms, fallback_count, status, error, created_at"
+        " latency_ms, fallback_count, trim_clipped, trim_dropped, status, error, created_at"
         " FROM llm_calls WHERE user_id=? ORDER BY id DESC LIMIT ?",
         (current_user_id(), limit),
     )

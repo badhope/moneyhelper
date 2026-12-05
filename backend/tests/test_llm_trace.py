@@ -110,3 +110,54 @@ async def test_trace_failure_does_not_break_call(temp_db, monkeypatch) -> None: 
     monkeypatch.setattr("app.db.llm_trace.record_llm_call", boom)
     # 追踪写失败不应让调用本身失败
     assert await llm_stream._trace("json", {"model": "x"}, None, 0.0) is None
+
+
+async def test_trace_keeps_trim_facts(temp_db) -> None:  # noqa: ARG001 — 需要库
+    """裁剪事实落库：回答变短时能分辨是历史太长还是工具太肥。"""
+    from app import db
+
+    await db.record_llm_call(
+        kind="tool", model="gpt-4o-mini", trim_clipped=1200, trim_dropped=3
+    )
+    row = (await db.recent_llm_calls(5))[0]
+    assert row["trim_clipped"] == 1200
+    assert row["trim_dropped"] == 3
+
+
+async def test_prune_llm_calls_days_and_rows(temp_db) -> None:  # noqa: ARG001 — 需要库
+    """生命周期：超龄与超量都被清掉，最近的不动。"""
+    from app import db
+
+    await db.record_llm_call(kind="json", model="old", trim_clipped=0)
+    # 把刚才那条改成 200 天前
+    from app.db import _core
+
+    conn = await _core._conn()
+    await conn.execute("UPDATE llm_calls SET created_at='2026-01-01T00:00:00+08:00'")
+    await conn.commit()
+    for _ in range(3):
+        await db.record_llm_call(kind="json", model="new")
+
+    assert await db.prune_llm_calls(days=90, keep_rows=2_000) == 1
+    models = [r["model"] for r in await db.recent_llm_calls(10)]
+    assert "old" not in models and models.count("new") == 3
+
+    # 只靠行数兜底：留 2 条最新的
+    assert await db.prune_llm_calls(days=90, keep_rows=2) == 1
+    assert len(await db.recent_llm_calls(10)) == 2
+
+
+def test_kwargs_reports_trim(monkeypatch) -> None:
+    """参数组装把裁剪事实回传给追踪，而不是静默丢掉。"""
+    monkeypatch.setenv("LLM_CONTEXT_LIMIT", "2000")
+    trim: dict[str, int] = {}
+    cfg = {"model": "m", "litellm_model": "openai/gpt-4o-mini", "api_key": "k"}
+    msgs = [
+        {"role": "system", "content": "系统提示"},
+        {"role": "tool", "content": "工具结果" * 3000},
+        {"role": "user", "content": "结论是什么"},
+    ]
+    kw = llm_stream._kwargs(
+        cfg, msgs, temperature=0.2, max_tokens=256, timeout=30, trim_out=trim
+    )
+    assert kw["messages"] and trim.get("clipped", 0) > 0

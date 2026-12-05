@@ -15,6 +15,13 @@ import { LocalModelSection } from "./LocalModelSection";
 import { LlmTraceList } from "./LlmTraceList";
 
 /** AI 配置（启用开关 / 供应商预设 / base URL / key / 模型 / 模型点亮），走独立保存 */
+/** 到 80% 就该提前说一声：等到 100% 静默降级，用户只会觉得"回答变差了"。 */
+function nearLimit(u: { used_today: number; daily_limit: number; used_month: number; monthly_limit: number }): boolean {
+  const daily = u.daily_limit ? u.used_today / u.daily_limit : 0;
+  const monthly = u.monthly_limit ? u.used_month / u.monthly_limit : 0;
+  return daily >= 0.8 || monthly >= 0.8;
+}
+
 export function AiSection({
   form,
   onField,
@@ -319,6 +326,11 @@ export function AiSection({
               />
             </Row>
           </div>
+          {usage && nearLimit(usage) && !usage.exhausted ? (
+            <p className="mt-2 text-[11px] text-amber-500">
+              {t("settings.tokenBudgetNear")}
+            </p>
+          ) : null}
           {usage ? (
             <p className={cn("mt-2 text-[11px]", usage.exhausted ? "text-amber-500" : "text-muted-foreground")}>
               {t("settings.tokenBudgetUsed")} {usage.used_today.toLocaleString()}
