@@ -7,7 +7,7 @@ vi.mock("@/lib/i18n", () => ({
 vi.mock("@/lib/api", () => ({ api: vi.fn() }));
 
 import { api } from "@/lib/api";
-import { LlmTraceList } from "./LlmTraceList";
+import { LlmTraceList, slowestTools } from "./LlmTraceList";
 
 const CALL = (over: Record<string, unknown>) => ({
   id: 1, kind: "tool", model: "gpt-4o-mini", provider: "openai",
@@ -17,9 +17,28 @@ const CALL = (over: Record<string, unknown>) => ({
   ...over,
 });
 
+describe("slowestTools", () => {
+  it("按平均耗时降序、跳过没跑过的工具", () => {
+    expect(
+      slowestTools({
+        a: { count: 1, avg_ms: 100, max_ms: 100, errors: 0 },
+        b: { count: 2, avg_ms: 900, max_ms: 1000, errors: 0 },
+        c: { count: 0, avg_ms: 0, max_ms: 0, errors: 0 },
+      })
+    ).toEqual([
+      ["b", { count: 2, avg_ms: 900, max_ms: 1000, errors: 0 }],
+      ["a", { count: 1, avg_ms: 100, max_ms: 100, errors: 0 }],
+    ]);
+  });
+});
+
 describe("LlmTraceList", () => {
   it("汇总行把子代理/工具/裁剪量算对，子代理行显示可读名", async () => {
     (api as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      tool_ms: {
+        get_kline: { count: 2, avg_ms: 1200, max_ms: 1500, errors: 0 },
+        get_quote: { count: 1, avg_ms: 400, max_ms: 400, errors: 1 },
+      },
       calls: [
         CALL({ id: 1 }),
         CALL({ id: 2, kind: "subagent", cost: 0.003, trim_clipped: 500 }),
@@ -33,5 +52,6 @@ describe("LlmTraceList", () => {
     expect(screen.getByText(/settings.traceTrim 500 tok/)).toBeTruthy();
     expect(screen.getAllByText(/settings.traceKindSubagent/).length).toBe(2);
     expect(screen.getByText("settings.traceFailed")).toBeTruthy();
+    expect(screen.getByText(/get_kline 1200ms×2/)).toBeTruthy();
   });
 });

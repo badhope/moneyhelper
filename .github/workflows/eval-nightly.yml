@@ -1,0 +1,47 @@
+name: eval-nightly
+
+# 真模型评测：花钱、慢，所以不进每次 push 的 CI，只在夜间跑并留基线。
+on:
+  schedule:
+    - cron: "0 18 * * *" # 02:00 Asia/Shanghai
+  workflow_dispatch:
+
+concurrency:
+  group: eval-nightly
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MONEYHELPER_DATA_DIR: ${{ github.workspace }}/.tmp/eval-data
+      PYTHONPATH: backend
+      VAULT_PASSPHRASE: ci-test-passphrase-12345678
+      MONEYHELPER_DISABLE_RATE_LIMIT: "1"
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r backend/requirements.txt
+      - name: Seed demo ledger
+        run: python scripts/seed-demo.py
+      - name: Run real-model eval
+        # 无 baseline 文件时只出分；有 baseline 时逐题回归，超容忍即失败
+        run: |
+          python scripts/ai_finance_eval.py --json \
+            --save-baseline eval-latest.json \
+            --baseline backend/eval/baseline.json
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-latest
+          path: eval-latest.json
+          if-no-files-found: warn
+          retention-days: 30

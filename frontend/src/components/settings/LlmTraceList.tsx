@@ -26,19 +26,34 @@ type Call = {
  * 最近模型调用：回答"钱花在哪、为什么慢"。
  * 只展示事实（模型/延迟/用量/成本/成败），不展示 prompt 正文——正文含财务明细。
  */
+type ToolMs = { count: number; avg_ms: number; max_ms: number; errors: number };
+
+/** 最慢的三个工具：只挑有耗时的，按平均耗时降序（回答"时间花在哪"）。 */
+export function slowestTools(tool_ms: Record<string, ToolMs> | undefined, limit = 3) {
+  return Object.entries(tool_ms ?? {})
+    .filter(([, v]) => v.count > 0)
+    .sort((a, b) => b[1].avg_ms - a[1].avg_ms)
+    .slice(0, limit);
+}
+
 export function LlmTraceList() {
   const { t } = useI18n();
   const [calls, setCalls] = useState<Call[]>([]);
+  const [tools, setTools] = useState<Record<string, ToolMs>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const sum = summarize(calls);
+  const slowest = slowestTools(tools);
 
   async function load() {
     setLoading(true);
     setError("");
     try {
-      const res = await api<{ calls: Call[] }>("/api/llm/traces?limit=20");
+      const res = await api<{ calls: Call[]; tool_ms?: Record<string, ToolMs> }>(
+        "/api/llm/traces?limit=20"
+      );
       setCalls(res.calls ?? []);
+      setTools(res.tool_ms ?? {});
     } catch (e) {
       setError(String(e));
     } finally {
@@ -69,6 +84,17 @@ export function LlmTraceList() {
           {sum.byKind.subagent ?? 0} · {t("settings.traceSumTool")} {sum.byKind.tool ?? 0}
           {` · $${sum.cost.toFixed(4)}`}
           {sum.trimmed ? ` · ${t("settings.traceTrim")} ${sum.trimmed} tok` : ""}
+        </p>
+      ) : null}
+      {slowest.length > 0 ? (
+        <p className="mb-1.5 text-[11px] text-muted-foreground">
+          {t("settings.traceSlowest")}：
+          {slowest.map(([name, v], i) => (
+            <span key={name}>
+              {i > 0 ? " · " : ""}
+              {name} {v.avg_ms}ms×{v.count}
+            </span>
+          ))}
         </p>
       ) : null}
       {!loading && calls.length === 0 ? (

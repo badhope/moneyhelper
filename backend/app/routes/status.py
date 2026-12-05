@@ -79,7 +79,14 @@ async def llm_traces(limit: int = Query(default=30, ge=1, le=200)) -> dict:
 
     只回事实，不回 prompt 正文——正文里有资产明细，不进任何列表接口。
     """
-    return {"calls": await db.recent_llm_calls(limit)}
+    from ..observability import snapshot
+
+    # 工具耗时复用进程内埋点（label 形如 tool.xxx / mcp.xxx），不另建统计表
+    stats = snapshot()
+    tool_ms = {
+        k.split(".", 1)[1]: v for k, v in stats.items() if k.startswith(("tool.", "mcp.")) and "." in k
+    }
+    return {"calls": await db.recent_llm_calls(limit), "tool_ms": tool_ms}
 
 
 @router.get("/api/llm/plan-stats")

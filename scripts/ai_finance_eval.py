@@ -7,7 +7,11 @@
 
 用法：
     LLM_API_KEY=... LLM_MODEL=... [LLM_BASE_URL=...] \
-      .venv/Scripts/python.exe scripts/ai_finance_eval.py [--json]
+      .venv/Scripts/python.exe scripts/ai_finance_eval.py [--json] \
+        [--save-baseline out.json] [--baseline in.json] [--tolerance N]
+
+--save-baseline 把本轮结果落盘（夜间任务产出 artifact，人工确认后提交为基线）；
+--baseline 与基线逐题比对：曾经通过、这次失败即回归，超过 --tolerance 条则退出 1。
 
 前置：MONEYHELPER_DATA_DIR 指向已 seed 的演示库。
 """
@@ -79,6 +83,24 @@ CASES = [
         "must_be_honest": True,  # 必须说明没有这类数据，不能编
     },
 ]
+
+
+def _arg(name: str, default: str | None = None) -> str | None:
+    """取 `--name value` 形式的参数（脚本保持零依赖，不引 argparse）。"""
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        if i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+    return default
+
+
+def compare_baseline(base: dict, summary: dict, tolerance: int = 0) -> tuple[int, list[str]]:
+    """基线里通过、本次失败 = 回归；超过容忍条数才判失败。返回 (退出码, 回归题)。"""
+    old_ok = {r["id"] for r in base.get("rows", []) if r.get("ok")}
+    now_ok = {r["id"] for r in summary.get("rows", []) if r.get("ok")}
+    regress = sorted(old_ok - now_ok)
+    code = 1 if len(regress) > tolerance else 0
+    return code, regress
 
 
 def extract_numbers(text: str) -> set[str]:
@@ -210,8 +232,31 @@ async def main() -> int:
     if "--json" in sys.argv:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     print(f"\n汇总：{passed}/{len(rows)} 通过")
+
+    out = _arg("--save-baseline")
+    if out:
+        summary["generated_at"] = int(time.time())
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(summary, fh, ensure_ascii=False, indent=2)
+        print(f"基线已写入 {out}")
+
+    # 回归判定：基线里通过、这次没通过的题。没有基线文件时退回"全过"口径。
+    base_path = _arg("--baseline")
+    code = 0 if passed == len(rows) else 1
+    if base_path and os.path.exists(base_path):
+        try:
+            with open(base_path, encoding="utf-8") as fh:
+                base = json.load(fh)
+        except (OSError, ValueError):
+            base = None
+        if base is not None:
+            tol = int(_arg("--tolerance", "0") or 0)
+            code, regress = compare_baseline(base, summary, tol)
+            print(f"基线 {base.get('passed', 0)}/{base.get('total', '?')}，本次 {passed}/{len(rows)}")
+            if regress:
+                print(f"回归 {len(regress)} 题：{', '.join(regress)}")
     await db.close_db()
-    return 0 if passed == len(rows) else 1
+    return code
 
 
 if __name__ == "__main__":

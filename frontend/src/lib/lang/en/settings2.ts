@@ -361,6 +361,7 @@ export const en_settings2: Record<string, string> = {
   "settings.traceOk": "ok",
   "settings.traceFailed": "failed",
   "settings.traceTrim": "trimmed",
+  "settings.traceSlowest": "slowest",
   "settings.planStatsWindow": "Last 30 days",
   "settings.planStatsPlans": "plans",
   "settings.planStatsDone": "done",

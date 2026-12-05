@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import pytest
 from app import llm, llm_stream
 
 
@@ -161,3 +162,22 @@ def test_kwargs_reports_trim(monkeypatch) -> None:
         cfg, msgs, temperature=0.2, max_tokens=256, timeout=30, trim_out=trim
     )
     assert kw["messages"] and trim.get("clipped", 0) > 0
+
+
+async def test_traces_expose_tool_latency(client) -> None:  # noqa: ARG001 — 需要 ASGI
+    """追踪接口把 tool.* 埋点按工具名汇总，前端据此回答"时间花在哪"。"""
+    from app import observability
+
+    observability.reset()
+    with observability.timed("tool.get_kline"):
+        pass
+    with pytest.raises(RuntimeError), observability.timed("tool.get_quote"):
+        raise RuntimeError("boom")
+    try:
+        res = await client.get("/api/llm/traces?limit=5")
+        body = res.json()
+    finally:
+        observability.reset()
+    assert res.status_code == 200
+    assert body["tool_ms"]["get_kline"]["count"] == 1
+    assert body["tool_ms"]["get_quote"]["errors"] == 1
