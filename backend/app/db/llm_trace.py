@@ -1,0 +1,75 @@
+"""模型调用级追踪：回答"钱花在哪、为什么慢"。
+
+只记调用事实（模型/延迟/token/成本/是否走了备选/成败），不记 prompt 正文——
+财务问答里 prompt 含资产负债明细，落库会把"数据不出本机"的边界又撕开一道口子。
+写入 best-effort：追踪失败绝不影响问答。
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime
+
+from . import _core
+from ._core import fetch_all, get_write_lock
+from .tenant import current_user_id
+
+
+async def record_llm_call(
+    *,
+    kind: str,
+    model: str,
+    provider: str = "",
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    cost: float = 0.0,
+    latency_ms: int = 0,
+    fallback_count: int = 0,
+    status: str = "ok",
+    error: str = "",
+    thread_id: str = "",
+) -> None:
+    try:
+        # 只观测已建好的库：追踪是旁路，绝不为了记一条日志去建库/迁移；
+        # 连接若属于别的事件循环（测试多次 asyncio.run），直接放弃而不是挂死。
+        if not _core._inited or _core._db is None:
+            return
+        if _core._db_loop is not asyncio.get_running_loop():
+            return
+        conn = await _core._conn()
+        async with get_write_lock():
+            await conn.execute(
+                "INSERT INTO llm_calls(user_id,thread_id,kind,model,provider,prompt_tokens,"
+                "completion_tokens,cost,latency_ms,fallback_count,status,error,created_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    current_user_id(),
+                    thread_id or "",
+                    (kind or "")[:16],
+                    (model or "")[:80],
+                    (provider or "")[:24],
+                    max(0, int(prompt_tokens)),
+                    max(0, int(completion_tokens)),
+                    max(0.0, float(cost)),
+                    max(0, int(latency_ms)),
+                    max(0, int(fallback_count)),
+                    (status or "ok")[:10],
+                    (error or "")[:200],
+                    datetime.now().astimezone().isoformat(timespec="seconds"),
+                ),
+            )
+            await conn.commit()
+    except Exception:  # noqa: BLE001 — 追踪不该影响问答
+        # 调用量大，这里不打 warning（否则日志比业务还吵）
+        pass
+
+
+async def recent_llm_calls(limit: int = 50) -> list[dict]:
+    """最近 N 次调用（当前租户）。limit 夹在 1..200。"""
+    limit = max(1, min(int(limit or 50), 200))
+    return await fetch_all(
+        "SELECT id, kind, model, provider, prompt_tokens, completion_tokens, cost,"
+        " latency_ms, fallback_count, status, error, created_at"
+        " FROM llm_calls WHERE user_id=? ORDER BY id DESC LIMIT ?",
+        (current_user_id(), limit),
+    )

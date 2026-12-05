@@ -1,0 +1,94 @@
+import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+
+type Call = {
+  id: number;
+  kind: string;
+  model: string;
+  provider: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost: number;
+  latency_ms: number;
+  fallback_count: number;
+  status: string;
+  error: string;
+  created_at: string;
+};
+
+/**
+ * 最近模型调用：回答"钱花在哪、为什么慢"。
+ * 只展示事实（模型/延迟/用量/成本/成败），不展示 prompt 正文——正文含财务明细。
+ */
+export function LlmTraceList() {
+  const { t } = useI18n();
+  const [calls, setCalls] = useState<Call[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await api<{ calls: Call[] }>("/api/llm/traces?limit=20");
+      setCalls(res.calls ?? []);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // 只在挂载时拉一次；切换页签回来不会重复请求
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="pt-2 border-t border-border/60">
+      <div className="mb-2 flex items-center justify-between">
+        <div className="text-xs font-medium text-foreground/90">{t("settings.traceTitle")}</div>
+        <Button variant="ghost" size="sm" onClick={load} disabled={loading}>
+          <RefreshCw className={"h-3 w-3 " + (loading ? "animate-spin" : "")} />
+          {t("settings.traceRefresh")}
+        </Button>
+      </div>
+      <p className="mb-2 text-xs text-muted-foreground/70">{t("settings.traceHint")}</p>
+      {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
+      {!loading && calls.length === 0 ? (
+        <p className="text-[11px] text-muted-foreground">{t("settings.traceEmpty")}</p>
+      ) : (
+        <div className="space-y-1">
+          {calls.map((c) => (
+            <div
+              key={c.id}
+              className="flex items-center justify-between gap-2 rounded border border-border/50 px-2 py-1 text-[11px]"
+            >
+              <span className="truncate text-muted-foreground">
+                {c.model || "-"} · {c.kind}
+              </span>
+              <span className="shrink-0 text-muted-foreground">
+                {c.latency_ms}ms · {c.prompt_tokens}+{c.completion_tokens} tok · ${c.cost.toFixed(4)}
+                {c.fallback_count ? ` · fallback ×${c.fallback_count}` : ""}
+              </span>
+              <span
+                className={
+                  c.status === "ok"
+                    ? "shrink-0 text-emerald-500"
+                    : "shrink-0 text-destructive"
+                }
+                title={c.error || ""}
+              >
+                {c.status === "ok" ? t("settings.traceOk") : t("settings.traceFailed")}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

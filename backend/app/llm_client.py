@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from typing import Any
 
 import litellm
@@ -109,8 +110,36 @@ class _CompatCompletions:
             # 每次迭代产出 OpenAI-compatible chunk: chunk.choices[0].delta.content
             return await litellm.acompletion(**litellm_kwargs)
 
-        response = await litellm.acompletion(**litellm_kwargs)
+        # 非流式（工具决策轮）：记一条调用事实，供"钱花在哪/为什么慢"面板使用
+        started = time.monotonic()
+        try:
+            response = await litellm.acompletion(**litellm_kwargs)
+        except Exception as e:
+            await _trace(cfg, None, started, "failed", str(e))
+            raise
+        await _trace(cfg, response, started, "ok", "")
         return response
+
+
+async def _trace(cfg: dict[str, Any], resp: Any, started: float, status: str, error: str) -> None:
+    """工具循环的调用追踪（best-effort）。"""
+    try:
+        from .db.llm_trace import record_llm_call
+
+        usage = getattr(resp, "usage", None) if resp is not None else None
+        await record_llm_call(
+            kind="tool",
+            model=str(cfg.get("model") or ""),
+            provider=str(cfg.get("provider") or ""),
+            prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0,
+            completion_tokens=int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0,
+            cost=float((getattr(resp, "_hidden_params", {}) or {}).get("response_cost") or 0),
+            latency_ms=int((time.monotonic() - started) * 1000),
+            status=status,
+            error=error,
+        )
+    except Exception:  # noqa: BLE001 — 追踪失败不影响工具循环
+        pass
 
 def _extra_body() -> dict[str, Any] | None:
     """解析 LLM_EXTRA_BODY（JSON 对象）；非法时只告警、不影响主流程。"""

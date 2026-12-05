@@ -16,6 +16,17 @@ from app.routes.settings import put_settings
 SSE_HEAD = {"content-type": "text/event-stream"}
 
 
+@pytest.fixture(autouse=True)
+async def _fresh_db(temp_db):
+    """每个用例独占一个已初始化的库。
+
+    预算闸 allow() 会读 settings，若库从未初始化就会在调用中途懒建库+迁移，
+    单独跑本文件时会卡在 aiosqlite 连接上（全量跑时被别的用例先初始化而掩盖）。
+    显式给出隔离库，用例顺序就无关了。
+    """
+    yield temp_db
+
+
 def _sse(*deltas: str) -> bytes:
     body = "".join(
         f"data: {json.dumps({'choices': [{'delta': {'content': d}}]})}\n\n" for d in deltas

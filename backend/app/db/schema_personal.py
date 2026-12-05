@@ -308,5 +308,23 @@ CREATE TABLE IF NOT EXISTS family_votes (
     PRIMARY KEY (user_id, motion_id, member_id)
 );
 -- 目标配置（再平衡）：每个标的的目标权重；symbol=CASH 表示现金目标
+
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id            INTEGER NOT NULL DEFAULT 0,
+    thread_id          TEXT NOT NULL DEFAULT '',
+    kind               TEXT NOT NULL DEFAULT '',   -- narrate/summary/json/chat/tool
+    model              TEXT NOT NULL DEFAULT '',
+    provider           TEXT NOT NULL DEFAULT '',
+    prompt_tokens      INTEGER NOT NULL DEFAULT 0,
+    completion_tokens  INTEGER NOT NULL DEFAULT 0,
+    cost               REAL NOT NULL DEFAULT 0,
+    latency_ms         INTEGER NOT NULL DEFAULT 0,
+    fallback_count     INTEGER NOT NULL DEFAULT 0,
+    status             TEXT NOT NULL DEFAULT 'ok',  -- ok/failed
+    error              TEXT NOT NULL DEFAULT '',
+    created_at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_llm_calls_user ON llm_calls(user_id, id);
 """
 

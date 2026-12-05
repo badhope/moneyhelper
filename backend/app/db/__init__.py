@@ -65,6 +65,7 @@ from .authz_shadow import (
     shadow_summary,
 )
 from .backup import export_data, import_backup, monthly_trend
+from .llm_trace import recent_llm_calls, record_llm_call
 from .banking import (
     bank_create,
     bank_get,
@@ -706,6 +707,8 @@ __all__ = [
     "search_runs",
     "session_thread_id",
     "session_usage",
+    "record_llm_call",
+    "recent_llm_calls",
     "set_active_member",
     "set_active_tenant",
     "set_attachment_indexed",

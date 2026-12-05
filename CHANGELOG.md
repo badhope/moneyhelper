@@ -8,6 +8,8 @@
 
 - **模型用量预算闸**（`llm_budget.py`）：按租户统计 `runs` 表真实回传的 token，日/月预算（0=不限）超限后自动降级为内置分析/模板，四个调用路径（流式叙述、短文本、JSON、agent 工具循环）共用一个 `allow()`；检查失败一律放行（fail-open），60s 缓存避免扫表。设置页可配"每日/每月上限"并显示今日/本月已用。
 - **备选模型链可配**：`model_fallback`（逗号分隔）优先于内置廉价档；`LLM_FALLBACK_MODELS` 环境变量兜底。
+- **调用级追踪（llm_calls）**：每次模型调用落一条事实记录（模型/供应商/token/成本/延迟/是否走备选/成败），不记 prompt 正文（财务明细不出本机）。`GET /api/llm/traces` 与设置页"最近模型调用"面板可查；写入 best-effort，库未初始化或跨事件循环时直接跳过，绝不影响问答。
+- **JSON 结构化输出**：`json_complete(schema=...)` 支持严格 JSON Schema——qwen/doubao/anthropic/gemini 与官方 OpenAI 端点用 `json_schema`，其余先退 `json_object`，再退无 `response_format`，最后保留正则兜底；问题路由分类已用上枚举约束。
 - **评测门禁进入 CI**：`scripts/eval-gate.py` 校验 50 题题库完整性（ID 唯一/6 维度/判据类型）+ 8 条金标判分（全角数字、亏损无负号、互斥词），不调模型、不花钱；hygiene 作业与 `verify-all.sh` 同步执行。
 
 ### 变更

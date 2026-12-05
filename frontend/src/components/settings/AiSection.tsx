@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { AlertBanner } from "@/components/ui/alert";
 import { Section, Row, inputCls, labelCls, PRESET_PROVIDERS, type ProviderKey } from "./shared";
 import { LocalModelSection } from "./LocalModelSection";
+import { LlmTraceList } from "./LlmTraceList";
 
 /** AI 配置（启用开关 / 供应商预设 / base URL / key / 模型 / 模型点亮），走独立保存 */
 export function AiSection({
@@ -329,6 +330,7 @@ export function AiSection({
             </p>
           ) : null}
         </div>
+        <LlmTraceList />
         <div className="pt-2 border-t border-border/60">
           <div className="mb-2 text-xs font-medium text-foreground/90">{t("settings.agentBehavior")}</div>
           <p className="mb-2 text-xs text-muted-foreground/70">{t("settings.agentBehaviorHint")}</p>

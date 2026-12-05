@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from .. import db, llm, llm_budget, scheduler
@@ -71,6 +71,15 @@ def _enabled_model_list(settings: dict[str, str]) -> list[str]:
         return llm.default_enabled_models()
     catalog = {m["model"] for m in llm.model_catalog()}
     return [x for x in (s.strip() for s in raw.split(",")) if x and x in catalog]
+
+
+@router.get("/api/llm/traces")
+async def llm_traces(limit: int = Query(default=30, ge=1, le=200)) -> dict:
+    """最近 N 次模型调用（当前租户）：模型/延迟/token/成本/成败。
+
+    只回事实，不回 prompt 正文——正文里有资产明细，不进任何列表接口。
+    """
+    return {"calls": await db.recent_llm_calls(limit)}
 
 
 @router.get("/api/bootstrap")

@@ -25,7 +25,7 @@ class _FakeLLM:
     async def llm_available(self) -> bool:
         return self.available
 
-    async def json_complete(self, system: str, user: str, timeout: float = 20.0):
+    async def json_complete(self, system: str, user: str, timeout: float = 20.0, schema: dict | None = None):
         self.calls.append((system, user))
         if self.raises:
             raise RuntimeError("llm exploded")
