@@ -165,3 +165,28 @@ async def test_deep_research_delegates_to_subagent(temp_db, monkeypatch) -> None
     assert "12.3" in tool_contents[0] and "{" not in tool_contents[0]
     assert any(e["type"] == "tool" and e["data"]["name"] == "delegate_read"
                and e["data"]["status"] == "done" for e in events)
+
+
+async def test_plan_stats_rate(temp_db) -> None:  # noqa: ARG001 — 需要库
+    """完成率口径：只算写过计划的轮次，空计划不进分母。"""
+    from app import db
+
+    # 先测空库口径：没有计划时是 0，不是 1（不把"没用计划"算成失败）
+    assert (await db.plan_stats(days=1))["plans"] == 0
+
+    await db.save_run(thread_id="t-stat", question="q1", answer="a", level="ok")
+    await db.save_run(
+        thread_id="t-stat", question="q2", answer="a", level="ok",
+        plan=[
+            {"id": "s1", "title": "查", "detail": "", "status": "done"},
+            {"id": "s2", "title": "写", "detail": "", "status": "pending"},
+        ],
+    )
+    await db.save_run(
+        thread_id="t-stat", question="q3", answer="a", level="ok",
+        plan=[{"id": "s1", "title": "查", "detail": "", "status": "done"}],
+    )
+    s = await db.plan_stats(days=3650)
+    assert s["plans"] == 2 and s["steps"] == 3 and s["done"] == 2
+    assert s["rate"] == 0.667 and s["avg_steps"] == 1.5
+

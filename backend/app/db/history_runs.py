@@ -174,6 +174,41 @@ async def claim_pending_nl(thread_id: str) -> bool:
     await conn.commit()
     return cur.rowcount == 1
 
+async def plan_stats(days: int = 30, limit: int = 200) -> dict[str, Any]:
+    """计划完成率：只看窗口内真的写过清单的轮次，空计划不算分母。
+
+    口径全是事实——跑了几个计划、共几步、勾掉几步，不推断"该不该完成"。
+    """
+    from datetime import timedelta
+
+    days = max(1, min(int(days), 365))
+    cutoff = (datetime.now().astimezone() - timedelta(days=days)).isoformat(timespec="seconds")
+    rows = await fetch_all(
+        "SELECT plan_json FROM runs WHERE user_id=? AND plan_json<>'[]' AND created_at>=?"
+        " ORDER BY id DESC LIMIT ?",
+        (current_user_id(), cutoff, max(1, min(int(limit), 500))),
+    )
+    plans = steps = done = 0
+    for r in rows:
+        try:
+            items = json.loads(r["plan_json"] or "[]")
+        except Exception:  # noqa: BLE001 — 坏行当没写过计划
+            continue
+        if not isinstance(items, list) or not items:
+            continue
+        plans += 1
+        steps += len(items)
+        done += sum(1 for i in items if isinstance(i, dict) and i.get("status") == "done")
+    return {
+        "days": days,
+        "plans": plans,
+        "steps": steps,
+        "done": done,
+        "rate": round(done / steps, 3) if steps else 0.0,
+        "avg_steps": round(steps / plans, 1) if plans else 0.0,
+    }
+
+
 def _hydrate_run(r: dict[str, Any]) -> dict[str, Any]:
     """把 runs 行的 JSON 列反序列化（flags/tools/actions），返回可序列化 dict。"""
     out = dict(r)

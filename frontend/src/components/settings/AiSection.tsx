@@ -13,6 +13,7 @@ import { AlertBanner } from "@/components/ui/alert";
 import { Section, Row, inputCls, labelCls, PRESET_PROVIDERS, type ProviderKey } from "./shared";
 import { LocalModelSection } from "./LocalModelSection";
 import { LlmTraceList } from "./LlmTraceList";
+import { PlanStats } from "./PlanStats";
 
 /** AI 配置（启用开关 / 供应商预设 / base URL / key / 模型 / 模型点亮），走独立保存 */
 /** 到 80% 就该提前说一声：等到 100% 静默降级，用户只会觉得"回答变差了"。 */
@@ -350,6 +351,7 @@ export function AiSection({
             <Row label={t("settings.agentPlan")} hint={t("settings.agentPlanHint")}>
               <Switch checked={form.agent_plan !== "off"} onChange={() => onToggle("agent_plan")} label={t("settings.agentPlan")} />
             </Row>
+            <PlanStats />
             <Row label={t("settings.agentReflect")} hint={t("settings.agentReflectHint")}>
               <Switch checked={form.agent_reflect !== "off"} onChange={() => onToggle("agent_reflect")} label={t("settings.agentReflect")} />
             </Row>

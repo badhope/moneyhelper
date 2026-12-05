@@ -29,6 +29,7 @@ from .history_runs import (  # noqa: F401,E402
     feedback_summary,
     list_runs,
     list_scheduled_runs,
+    plan_stats,
     save_run,
     save_run_feedback,
     search_runs,

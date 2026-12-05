@@ -82,6 +82,15 @@ async def llm_traces(limit: int = Query(default=30, ge=1, le=200)) -> dict:
     return {"calls": await db.recent_llm_calls(limit)}
 
 
+@router.get("/api/llm/plan-stats")
+async def llm_plan_stats(days: int = Query(default=30, ge=1, le=365)) -> dict:
+    """计划完成率（近 N 天）：跑了几个清单、共几步、勾掉几步。
+
+    只统计真的写过计划的轮次；没有计划的问答不进分母，避免把"没用计划"算成失败。
+    """
+    return await db.plan_stats(days)
+
+
 @router.get("/api/bootstrap")
 async def bootstrap() -> dict:
     settings = await db.get_settings()
