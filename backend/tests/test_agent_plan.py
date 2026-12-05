@@ -190,3 +190,56 @@ async def test_plan_stats_rate(temp_db) -> None:  # noqa: ARG001 — 需要库
     assert s["plans"] == 2 and s["steps"] == 3 and s["done"] == 2
     assert s["rate"] == 0.667 and s["avg_steps"] == 1.5
 
+
+
+def test_block_marks_current_step() -> None:
+    """工具失败只把当前那步加注，不改状态、不替模型写方案。"""
+    st = agent_plan.PlanState()
+    st.apply({"items": [{"title": "查持仓", "status": "done"}, {"title": "取行情"}]})
+    assert st.block("get_quote", "timeout") is True
+    assert st.steps[0]["detail"] == ""           # 已完成的不动
+    assert "get_quote 失败" in st.steps[1]["detail"]
+    assert st.block("get_quote", "timeout") is False  # 同一备注不重复追加
+
+
+async def test_tool_failure_marks_plan(temp_db, monkeypatch) -> None:  # noqa: ARG001
+    """调用失败后计划卡即时更新（卡在哪一步看得见），模型拿到改写指令后收口。"""
+
+    async def boom(_args):
+        raise RuntimeError("quote down")
+
+    import app.agent_tooling as tooling_mod
+
+    monkeypatch.setitem(tooling_mod.ALLOWED_IMPL, "get_market_view", boom)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        tool_msgs = [m for m in body["messages"] if m["role"] == "tool"]
+        if not tool_msgs:
+            return _chat_resp(
+                tool_calls=[
+                    _tc("todo_write", {"items": [{"title": "查持仓"}, {"title": "写结论"}]}, "c-plan"),
+                ]
+            )
+        if len(tool_msgs) == 1:
+            return _chat_resp(tool_calls=[_tc("get_market_view", {}, call_id="c-view")])
+        # 失败后的反思消息必须包含改写计划的指令
+        sys_text = " ".join(str(m.get("content")) for m in body["messages"] if m["role"] == "system")
+        assert "todo_write" in sys_text
+        return _chat_resp(content="行情接口暂时不可用，先给结论。")
+
+    _inject(monkeypatch, handler)
+    llm._cfg = {
+        "base": "http://mock.invalid/v1", "key": "sk-test", "model": "gpt-4o-mini",
+        "provider": "openai", "litellm_model": "openai/gpt-4o-mini",
+    }
+    events: list[dict] = []
+
+    async def emit(e: dict) -> None:
+        events.append(e)
+
+    result = await agent.run_agent("帮我查持仓并给结论", emit)
+    assert "不可用" in result["answer"]
+    failed_plan = [e for e in events if e["type"] == "plan"
+                   and "get_market_view 失败" in (e["data"]["steps"][0]["detail"] + e["data"]["steps"][1]["detail"])]
+    assert failed_plan, "失败后必须推一版标了卡点的计划"

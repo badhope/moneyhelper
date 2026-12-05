@@ -573,6 +573,9 @@ async def run_agent(    question: str,
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
             # 反思重试（可配置）：工具失败时明确提示模型修正参数/换思路，下一轮自纠（防反复撞同一个错）
             if status == "error" and reflect:
+                # 自动重规划：失败那步标成"待换方式"并推给前端，再让模型自己改写计划
+                if plan and plan_state.block(name, str(result)[:80]):
+                    await emit(plan_state.event(route))
                 # 参考经验库里的历史踩坑点，避免重复同一个错误
                 lessons = await db.list_reflections(limit=5)
                 lesson_txt = ""
@@ -584,7 +587,8 @@ async def run_agent(    question: str,
                     "role": "system",
                     "content": (
                         "上一次工具调用失败了。请反思原因（参数、关键词、流程），修正后重试，"
-                        "不要重复同样的错误；若确实无法完成，如实告诉用户。"
+                        "不要重复同样的错误；若计划里有这一步，请用 todo_write 把它改写成替代方案"
+                        "或标记保留；若确实无法完成，如实告诉用户。"
                         + (lesson_txt or "")
                     ),
                 })

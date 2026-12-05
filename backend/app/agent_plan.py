@@ -80,6 +80,20 @@ class PlanState:
         done = sum(1 for s in steps if s["status"] == "done")
         return f"计划已更新：{len(steps)} 步，完成 {done} 步。继续执行未完成项，每完成一步回来标记 done。"
 
+    def block(self, tool: str, error: str = "") -> bool:
+        """工具失败就把当前那一步标成"待换方式"，让模型和用户都看得见卡在哪。
+
+        只改细节不加步骤：自动重写由模型用 todo_write 完成，代码不替它编方案。
+        """
+        for step in self.steps:
+            if step["status"] != "done":
+                note = f"（{tool} 失败{': ' + error if error else ''}）"
+                if note in step["detail"]:
+                    return False
+                step["detail"] = (step["detail"] + note)[:120]
+                return True
+        return False
+
     def event(self, route: str = "") -> dict[str, Any]:
         """前端 plan 事件：复用既有卡（label/detail），新增 status 让勾选可见。"""
         return {
