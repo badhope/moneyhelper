@@ -30,14 +30,16 @@ test.describe("财报：按总账自动出表", () => {
     // 先造一张草稿凭证：本测试要验的正是"有草稿 → 系统替你过账 → 出指标"，
     // 空库上点两次不可能变出报表（此前脚本在空库上跑，第 2 步必然失败）。
     const ctx = await request.newContext({ baseURL: "http://127.0.0.1:8788" });
-    const boot = await ctx.post("/api/gl/bootstrap", { data: { ref_date: "2026-11-20" } });
+    const today = new Date();
+    const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+    const boot = await ctx.post("/api/gl/bootstrap", { data: { ref_date: `${ym}-20` } });
     if (!boot.ok()) throw new Error(`建账失败: ${await boot.text()}`);
     const accounts = await (await ctx.get("/api/gl/accounts")).json();
     const list = (accounts.accounts || []) as { id: number }[];
     if (list.length < 2) throw new Error("科目表少于 2 个，无法造凭证");
     const entry = await ctx.post("/api/gl/entries", {
       data: {
-        entry_date: "2026-11-20",
+        entry_date: `${ym}-20`,
         description: `E2E草稿 ${Date.now()}`,
         lines: [
           { account_id: list[0].id, debit: 1200, memo: "E2E" },
