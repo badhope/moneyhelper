@@ -32,6 +32,8 @@ async def save_run(
     actions: list[dict[str, Any]] | None = None,
     attachments: list[dict[str, Any]] | None = None,
     skip_session: bool = False,
+    # tokens 仅记录"成文那一次"的用量，供上下文估算与历史展示；**不参与预算计费**。
+    # 计费口径是 llm_calls（每次真实调用一条），见 llm_budget._sum_since。
     tokens: dict[str, int] | None = None,
     sources: list[dict[str, Any]] | None = None,
     steps: list[dict[str, Any]] | None = None,

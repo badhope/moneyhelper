@@ -128,3 +128,19 @@ async def test_real_budget_blocks_when_usage_exceeds(temp_db, monkeypatch) -> No
     assert st["used_today"] == 120
     assert st["exhausted"] is True and st["reason"] == "daily"
     assert await llm_budget.allow() is False
+
+
+async def test_sum_counts_legacy_runs_without_double_counting(temp_db) -> None:
+    """升级当天：runs 里的历史用量要算进来，但同一次成文不能算两遍。"""
+    from app import db
+
+    await db.save_run("t1", "q", "a", "", tokens={"prompt": 60, "completion": 40})
+    assert await llm_budget._sum_since("2000-01-01T00:00:00+08:00") == 100
+
+    # 升级后同一次成文在 llm_calls 也留了 narrate 行 → 去重后仍是 100
+    await db.record_llm_call(kind="narrate", model="m", prompt_tokens=60, completion_tokens=40)
+    assert await llm_budget._sum_since("2000-01-01T00:00:00+08:00") == 100
+
+    # 工具轮多出来的部分照常计入
+    await db.record_llm_call(kind="tool", model="m", prompt_tokens=200, completion_tokens=0)
+    assert await llm_budget._sum_since("2000-01-01T00:00:00+08:00") == 300

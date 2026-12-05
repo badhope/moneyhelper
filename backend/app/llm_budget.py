@@ -50,15 +50,25 @@ def _month_start(now: datetime) -> str:
 
 
 async def _sum_since(since: str) -> int:
+    """某时间点之后的 token 总量（当前租户）。
+
+    口径：llm_calls 覆盖全部调用；runs 只含"成文那一次"，是升级前唯一的记账来源。
+    升级当天两者并存：以本租户**第一条调用追踪**为界，界前的 runs 行是历史用量、
+    必须算；界后的 runs 行都能在 llm_calls 找到对应 narrate 行，忽略即可——
+    既不漏算历史，也不会把同一次成文算两遍。追踪表为空时边界取极大值，全走 runs。
+    """
     from .db import fetch_one
 
-    # 每条 llm_calls 就是一次真实调用；created_at 与 since 同为本地时区 ISO 串，可直接比较
     row = await fetch_one(
-        "SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS n FROM llm_calls"
-        " WHERE user_id=? AND created_at>=?",
-        (_tenant(), since),
+        "SELECT (SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM llm_calls"
+        "         WHERE user_id=? AND created_at>=?)"
+        " + (SELECT COALESCE(SUM(tokens_in + tokens_out), 0) FROM runs"
+        "    WHERE user_id=? AND created_at>=?"
+        "      AND created_at < COALESCE("
+        "        (SELECT MIN(created_at) FROM llm_calls WHERE user_id=?), '9999')) AS n",
+        (_tenant(), since, _tenant(), since, _tenant()),
     )
-    return int(row["n"] or 0) if row else 0
+    return max(0, int(row["n"] or 0)) if row else 0
 
 
 async def state(force: bool = False) -> dict[str, Any]:
