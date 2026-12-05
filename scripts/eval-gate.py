@@ -9,10 +9,17 @@
 from __future__ import annotations
 
 import sys
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
+
+# 只借用题库/判分这两个纯模块，不触发 app/__init__ 的第三方依赖导入
+# （CI 的 hygiene 作业不装后端依赖，否则为了校验 50 道题要装 60 个包）。
+_pkg = types.ModuleType("app")
+_pkg.__path__ = [str(ROOT / "backend" / "app")]
+sys.modules.setdefault("app", _pkg)
 
 from app.eval_bank import QUESTIONS  # noqa: E402
 from app.eval_bank_types import Expect, Question  # noqa: E402
