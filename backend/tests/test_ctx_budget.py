@@ -50,3 +50,19 @@ def test_fit_never_drops_last_user_or_system(monkeypatch) -> None:
     assert out[0]["content"] == "sys"
     assert out[-1]["content"] == "最后的问题"
     assert ctx_budget.count_messages_tokens(out) <= info["budget"]  # 压进预算
+
+
+def test_section_quota_clips_memory_only(monkeypatch) -> None:
+    """记忆超自己那份配额时只压记忆，不动系统提示与问题。"""
+    monkeypatch.setenv("LLM_CONTEXT_LIMIT", "1200")
+    mem_block = "用户长期记忆（按与本问的相关度检索）：\n" + "- 事实" * 2000
+    msgs = [
+        {"role": "system", "content": "你是财务助手，先查数据再回答"},
+        {"role": "system", "content": mem_block},
+        {"role": "user", "content": "我房贷多少"},
+    ]
+    out, info = ctx_budget.fit(msgs, model="m", max_tokens=256)
+    assert info["clipped"] > 0
+    assert out[0]["content"] == "你是财务助手，先查数据再回答"
+    assert out[-1]["content"] == "我房贷多少"
+    assert len(out[1]["content"]) < len(mem_block)

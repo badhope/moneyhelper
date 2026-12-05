@@ -538,3 +538,22 @@ async def test_new_session_inherits_previous_summary(temp_db, monkeypatch):
     joined = "\n".join(str(m["content"]) for m in hist)
     assert "房贷每月 6000" in joined
     assert "不是本会话" in joined
+
+
+async def test_cross_session_retrieval_on_reference(temp_db):
+    """说到"上次"才翻历史会话，且取的是相关片段。"""
+    await db.save_run("old", "茅台现在多少钱", "1800 元左右", "")
+    from app.agent_context import build_turn_context
+
+    msgs, _, _ = await build_turn_context(
+        "上次我们聊的茅台怎么样了", lang="zh", system=None, inject_memories=True,
+        history=[], cfg={},
+    )
+    joined = "\n".join(str(m["content"]) for m in msgs if m["role"] == "system")
+    assert "历史会话片段" in joined and "茅台" in joined
+
+    # 没有指代词就不翻，避免噪声
+    msgs2, _, _ = await build_turn_context(
+        "今天天气怎么样", lang="zh", system=None, inject_memories=True, history=[], cfg={},
+    )
+    assert "历史会话片段" not in "\n".join(str(m["content"]) for m in msgs2)

@@ -27,6 +27,15 @@ log = get_logger("ctx_budget")
 _SAFETY = 128  # 给 chat 模板与角色前缀留的余量
 _SYSTEM_SHARE = 0.25
 _TOOL_SHARE = 0.50
+# 分段配额：按注入内容的前缀识别，各占窗口一份，避免某一段把其他段挤没
+_SECTION_SHARES: tuple[tuple[str, float], ...] = (
+    ("用户长期记忆", 0.10),
+    ("同一会话历史", 0.20),
+    ("以下是从用户知识库", 0.15),
+    ("本会话项目卡", 0.10),
+    ("上一次会话", 0.06),
+    ("历史会话片段", 0.08),
+)
 _CLIP_TAIL = 800  # 工具结果/超长消息保留尾部：结论通常在末尾
 
 
@@ -95,6 +104,18 @@ def fit(
 
     info = {"before": before, "budget": budget, "dropped": 0, "clipped": 0}
 
+    # 0) 分段配额：记忆/历史/知识库各自封顶，超了只压自己，不挤别人
+    for i, m in enumerate(messages):
+        if m.get("role") != "system":
+            continue
+        text = str(m.get("content", ""))
+        share = next((s for prefix, s in _SECTION_SHARES if prefix in text), 0.0)
+        cap = int(budget * share) if share else 0
+        if cap and count_tokens(text) > cap:
+            new = _clip(text, cap)
+            info["clipped"] += count_tokens(text) - count_tokens(new)
+            messages[i] = {**m, "content": new}
+
     # 1) 工具结果先压：它们最肥、信息密度最低
     messages, released = _shrink(messages, int(budget * _TOOL_SHARE))
     info["clipped"] += released
@@ -125,6 +146,27 @@ def fit(
             break
         info["dropped"] += 1
         messages = messages[:drop_idx] + messages[drop_idx + 1:]
+
+    # 3.5) 丢完还超：把最肥的那条非首 system 拦腰砍，最多三轮
+    for _ in range(3):
+        if count_messages_tokens(messages) <= budget:
+            break
+        big = max(
+            (
+                (i, count_tokens(str(m.get("content", ""))))
+                for i, m in enumerate(messages)
+                if i != 0 and i != len(messages) - 1
+            ),
+            default=None,
+            key=lambda x: x[1],
+        )
+        if not big or big[1] < 2:
+            break
+        i, _size = big
+        half = max(200, _size // 2)
+        new = _clip(str(messages[i].get("content", "")), half)
+        info["clipped"] += count_tokens(str(messages[i]["content"])) - count_tokens(new)
+        messages[i] = {**messages[i], "content": new}
 
     # 4) 还超：只能截当前问题，留尾部（用户真正的诉求常在最后）
     if count_messages_tokens(messages) > budget and messages[-1].get("role") == "user":

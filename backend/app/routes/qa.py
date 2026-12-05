@@ -220,6 +220,13 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
             )
         except Exception:  # noqa: BLE001 — 落库失败不打断交付
             log.exception("save_run failed")
+        # 自动记忆（后台异步）：只抽用户关于自己的稳定事实，规则命中才写
+        try:
+            from .. import mem
+
+            spawn_background(mem.remember_from_turn(question))
+        except Exception:  # noqa: BLE001 — 记忆调度失败不影响交付
+            log.warning("auto remember schedule failed")
         # 长会话压缩（后台异步）：轮次超阈值时把较早轮次折叠成摘要落库，
         # 不阻塞 SSE 交付；失败静默（ensure_session_summary 内部已兜底）。
         # 通过 spawn_background 持有强引用，防止任务被 GC 静默取消。
