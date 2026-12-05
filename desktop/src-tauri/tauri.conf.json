@@ -40,7 +40,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/Morningstar202604/moneyhelper/releases/latest/download/latest.json",
+        "https://github.com/badhope/moneyhelper/releases/latest/download/latest.json",
         "https://gitcode.com/badhope/moneyhelper/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAxNTc0NUFGQTk4QzkxQUIKUldTcmtZeXByMFZYQWJGamdBTjU1S1JYbDU4dndBNVhITHgvZEtMZGxDMnc2aWJtYWJidVVsSVkK"

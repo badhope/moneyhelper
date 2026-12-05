@@ -6,6 +6,7 @@ health-check 五维报告、agent 新工具（get_goals / save_user_memory / get
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -80,7 +81,11 @@ async def test_goal_validation(client) -> None:
 
 
 def test_goal_progress_monthly_suggest() -> None:
-    now_goals = [{"name": "存款", "target": 12000, "saved": 0, "deadline": "2026-12"}]
+    # 截止月取“当前月 +3”：写死月份会让用例在跨月后变成假红（2026-12-05 实测）
+    now = datetime.now()
+    total = now.month + 3
+    deadline = f"{now.year + (total - 1) // 12}-{(total - 1) % 12 + 1:02d}"
+    now_goals = [{"name": "存款", "target": 12000, "saved": 0, "deadline": deadline}]
     out = analysis.goal_progress(now_goals)
     assert out[0]["done"] is False
     assert out[0]["monthly_suggest"] > 0

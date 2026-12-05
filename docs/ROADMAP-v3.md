@@ -8,7 +8,7 @@
 > 本文其他已完成项也不再回改，避免历史文档与现状互相矛盾。
 >
 > 现状拓扑（2026-10 更新）：本地 remote 为 **origin=GitCode badhope**、**gitee=Gitee badhope**、**gh-api=GitHub badhope**；
-> 另两个 GitHub 镜像仓（Morningstar202604/moneyhelper、X33834/moneyhelper）不入 remote，CI 只同步 tag（`release.yml` 的 mirror-tags）；
+> 另两个 GitHub 镜像仓（badhope/moneyhelper、badhope/moneyhelper）不入 remote，CI 只同步 tag（`release.yml` 的 mirror-tags）；
 > 需要时由 `scripts/push-all.sh` 按 URL 直推 main + tags（本地一键脚本共 5 个目标，GitHub 三仓走本机代理）。
 
 ## 〇、定位修正（响应共识 6）
@@ -26,7 +26,7 @@
 - ✅ 本地 remote：origin=GitCode/badhope、gitee=Gitee/badhope、gh-api=GitHub/badhope
 - ✅ `.github/workflows/mirror-sync.yml` 在 GitHub 主仓 push 后自动镜像 GitCode + Gitee
 - ✅ `scripts/push-all.sh` 本地一键推 main + tags 到 5 个远端（GitHub 三仓 + GitCode + Gitee）
-- ✅ GitHub 镜像仓 Morningstar202604/moneyhelper、X33834/moneyhelper 仅同步 tag（`release.yml` 的 mirror-tags job），不入 remote
+- ✅ GitHub 镜像仓 badhope/moneyhelper、badhope/moneyhelper 仅同步 tag（`release.yml` 的 mirror-tags job），不入 remote
 - 计划：semantic-release 版本管理（conventional commits 已具备）→ tag 自动发 Release 附带 EXE 产物；changelog 自动生成
 
 ## 二、模块化架构（共识 2，改造蓝图）

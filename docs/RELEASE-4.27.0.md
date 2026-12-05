@@ -144,4 +144,4 @@ Linux 运行时需要 `libwebkit2gtk-4.1-0`（Ubuntu 22.04 在 `jammy-updates` �
 
 最终 Linux `.deb` 在本机 Ubuntu 22.04 实测：安装成功、窗口 11s 出、`/api/health` 200、上传 PDF 返回 `text_extracted: true`（pypdf 已进 sidecar）、关窗后桌面与 sidecar 全部退出、无残留端口。
 
-`latest.json` 可从 `https://github.com/Morningstar202604/moneyhelper/releases/latest/download/latest.json` 直接读取，三个平台键齐全；macOS 用 `.app.tar.gz`，Windows 用 NSIS `-setup.exe`，Linux 用 AppImage。
+`latest.json` 可从 `https://github.com/badhope/moneyhelper/releases/latest/download/latest.json` 直接读取，三个平台键齐全；macOS 用 `.app.tar.gz`，Windows 用 NSIS `-setup.exe`，Linux 用 AppImage。

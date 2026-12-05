@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复）
+
+### 变更
+
+- **同步范围收口到三平台**：GitHub（badhope）为唯一主仓，GitCode / Gitee 为只读镜像。`mirror-sync.yml` 删除已 404 的两个 GitHub 镜像账号 job，`release.yml` 的 tag 同步改为 GitCode + Gitee（用 `oauth2` 认证，不再依赖弃用账号的 token）。
+- **桌面更新链路止血**：`tauri.conf.json` 的 updater 端点与 `releases/*/latest.json` 的下载地址此前指向已弃用账号（404），现改回 `github.com/badhope/moneyhelper`；GitCode 作为第二来源保留。桌面"检查更新"在废弃账号下必然失败，这是用户可见故障，不是配置洁癖。
+- **文档同步**：`BASELINE.md` 的"五远端"改为"三平台同步"的当前口径；其余引用了弃用账号链接的文档统一回主仓。
+
+### 修正
+
+- **跨月假红**：`test_banking_flow` / `test_procurement_flow` / `test_gl_autopilot` / `test_goals_memory` 把账期写死为 2026-11，2026-12-05 全量回归实测 6 项失败（单据号变成 `PAY-202612-`、2026-11 期间未打开、截止月=当月的目标建议额为 `None`）。用例改为按当前月份生成账期与日期，服务端行为未变。
+
 ## [4.27.2] - 2026-11-25（更新入口打磨）
 
 ### 修正

@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from app import auth, db
+
+_YM = datetime.now().strftime("%Y-%m")  # 账期跟随当前月份，避免跨月后用例假红
+
+
+def _ymd(day: int) -> str:
+    """当期账期内的某一天。"""
+    return f"{_YM}-{day:02d}"
+
+
 
 
 async def _user(username: str, role: str = "user") -> tuple[int, str]:
@@ -31,7 +42,7 @@ async def _setup_local(client) -> tuple[int, int, int]:
         headers=headers,
     )
     cash = int(r.json()["account"]["id"])
-    r = await client.post("/api/gl/periods", json={"year": 2026, "month": 11})
+    r = await client.post("/api/gl/periods", json={"year": int(_YM[:4]), "month": int(_YM[5:7])})
     assert r.status_code == 200, r.text
     r = await client.post(
         "/api/expenses",
@@ -46,7 +57,7 @@ async def _setup_local(client) -> tuple[int, int, int]:
     claim_id = int(r.json()["claim"]["id"])
     await client.post(f"/api/expenses/{claim_id}/submit")
     r = await client.post(
-        f"/api/expenses/{claim_id}/approve", json={"entry_date": "2026-11-20"}
+        f"/api/expenses/{claim_id}/approve", json={"entry_date": _ymd(20)}
     )
     assert r.status_code == 200, r.text
     return claim_id, expense, cash
@@ -60,14 +71,14 @@ async def test_local_payment_bank_match_and_summary(client) -> None:
     )
     assert r.status_code == 200, r.text
     payment = r.json()["payment"]
-    assert payment["payment_no"].startswith("PAY-202611-")
+    assert payment["payment_no"].startswith(f"PAY-{_YM.replace('-', '')}-")
     assert payment["amount"] == 1000.0
 
     r = await client.post(
         "/api/bank/transactions",
         json={
             "bank_account_id": cash,
-            "txn_date": "2026-11-21",
+            "txn_date": _ymd(21),
             "direction": "out",
             "amount": 1000,
             "counterparty": "员工",
@@ -112,7 +123,7 @@ async def test_payment_duplicate_and_match_mismatch(client) -> None:
         "/api/bank/transactions",
         json={
             "bank_account_id": cash,
-            "txn_date": "2026-11-21",
+            "txn_date": _ymd(21),
             "direction": "out",
             "amount": 999,
         },
@@ -262,7 +273,7 @@ async def test_payment_bank_reconciliation_backup_roundtrip(client) -> None:
         "/api/bank/transactions",
         json={
             "bank_account_id": cash,
-            "txn_date": "2026-11-21",
+            "txn_date": _ymd(21),
             "direction": "out",
             "amount": 1000,
         },

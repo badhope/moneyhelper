@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from app import auth, db
 from app.calculations.chart import DEFAULT_CHART, pick_account_code
+
+_YM = datetime.now().strftime("%Y-%m")  # 账期跟随当前月份，避免跨月后用例假红
+
+
+def _ymd(day: int) -> str:
+    """当期账期内的某一天。"""
+    return f"{_YM}-{day:02d}"
 
 
 def test_chart_is_minimal_and_typed() -> None:
@@ -64,8 +73,8 @@ async def test_import_creates_balanced_draft_entries(client) -> None:
 
     csv_text = (
         "date,amount,direction,counterparty,memo\n"
-        "2026-11-03,-300,out,房东,11月房租\n"
-        "2026-11-10,500,in,公司,工资\n"
+        f"{_ymd(3)},-300,out,房东,房租\n"
+        f"{_ymd(10)},500,in,公司,工资\n"
     )
     resp = await client.post(
         "/api/bank/import",
@@ -98,7 +107,10 @@ async def test_import_then_report_without_any_manual_step(client) -> None:
     accounts = (await client.get("/api/gl/accounts", headers=_headers(token))).json()["accounts"]
     bank = next(a for a in accounts if a["code"] == "1001")
 
-    csv_text = "date,amount,direction,counterparty,memo\n2026-11-05,-200,out,餐厅,午餐\n"
+    csv_text = (
+        "date,amount,direction,counterparty,memo\n"
+        f"{_ymd(5)},-200,out,餐厅,午餐\n"
+    )
     resp = await client.post(
         "/api/bank/import",
         json={"bank_account_id": bank["id"], "csv": csv_text},

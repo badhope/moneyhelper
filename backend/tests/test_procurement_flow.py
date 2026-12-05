@@ -6,8 +6,18 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
 from app import auth, db
+
+_YM = datetime.now().strftime("%Y-%m")  # 账期跟随当前月份，避免跨月后用例假红
+
+
+def _ymd(day: int) -> str:
+    """当期账期内的某一天。"""
+    return f"{_YM}-{day:02d}"
+
+
 
 
 async def _user(username: str, role: str = "user") -> tuple[int, str]:
@@ -47,7 +57,7 @@ async def _accounts(
     )
     assert r.status_code == 200, r.text
     bank = int(r.json()["account"]["id"])
-    r = await client.post("/api/gl/periods", json={"year": 2026, "month": 11}, headers=h)
+    r = await client.post("/api/gl/periods", json={"year": int(_YM[:4]), "month": int(_YM[5:7])}, headers=h)
     assert r.status_code == 200, r.text
     return expense, payable, bank
 
@@ -68,8 +78,8 @@ async def _approved_po(client, vendor_id: int, headers: dict[str, str] | None = 
         "/api/procurement/orders",
         json={
             "vendor_id": vendor_id,
-            "order_date": "2026-11-05",
-            "expected_date": "2026-11-15",
+            "order_date": _ymd(5),
+            "expected_date": _ymd(15),
             "amount": 5000,
             "description": "办公用品",
         },
@@ -100,7 +110,7 @@ async def _approved_payable(
             "vendor_id": vendor_id,
             "po_id": po_id,
             "invoice_no": "INV-2026-001",
-            "invoice_date": "2026-11-10",
+            "invoice_date": _ymd(10),
             "due_date": "2026-12-10",
             "amount": 5000,
             "tax": 300,
@@ -135,7 +145,7 @@ async def test_local_procurement_to_payment_and_bank_match(client) -> None:
     row = r.json()["payables"][0]
     assert row["id"] == payable_id
     assert row["status"] == "approved"
-    assert row["po_no"].startswith("PO-202611-")
+    assert row["po_no"].startswith(f"PO-{_YM.replace('-', '')}-")
     assert row["vendor_name"] == "测试供应商"
     assert row["gl_status"] == "draft"
 
@@ -156,7 +166,7 @@ async def test_local_procurement_to_payment_and_bank_match(client) -> None:
     assert r.status_code == 200, r.text
     paid = r.json()["payable"]
     assert paid["status"] == "paid"
-    assert paid["payment_no"].startswith("PAY-202611-")
+    assert paid["payment_no"].startswith(f"PAY-{_YM.replace('-', '')}-")
 
     # 付款列表能认出这是应付付款，而不是报销付款
     payments = (await client.get("/api/payments")).json()["payments"]
@@ -180,7 +190,7 @@ async def test_local_procurement_to_payment_and_bank_match(client) -> None:
         "/api/bank/transactions",
         json={
             "bank_account_id": bank,
-            "txn_date": "2026-11-12",
+            "txn_date": _ymd(12),
             "direction": "out",
             "amount": 5000,
             "counterparty": "测试供应商",
@@ -214,7 +224,7 @@ async def test_procurement_status_gates(client) -> None:
         "/api/procurement/orders",
         json={
             "vendor_id": vendor,
-            "order_date": "2026-11-06",
+            "order_date": _ymd(6),
             "amount": 800,
         },
     )
@@ -224,7 +234,7 @@ async def test_procurement_status_gates(client) -> None:
         json={
             "vendor_id": vendor,
             "po_id": draft_po,
-            "invoice_date": "2026-11-10",
+            "invoice_date": _ymd(10),
             "amount": 800,
             "expense_account_id": expense,
             "payable_account_id": payable_account,
@@ -238,7 +248,7 @@ async def test_procurement_status_gates(client) -> None:
         "/api/procurement/payables",
         json={
             "vendor_id": vendor,
-            "invoice_date": "2026-11-10",
+            "invoice_date": _ymd(10),
             "amount": 800,
             "expense_account_id": expense,
             "payable_account_id": payable_account,
@@ -258,7 +268,7 @@ async def test_procurement_status_gates(client) -> None:
         "/api/procurement/payables",
         json={
             "vendor_id": vendor,
-            "invoice_date": "2026-11-10",
+            "invoice_date": _ymd(10),
             "amount": 100,
             "expense_account_id": expense,
             "payable_account_id": bank,
@@ -304,7 +314,7 @@ async def test_procurement_roles_and_cross_tenant(client) -> None:
         json={
             "vendor_id": vendor,
             "po_id": po,
-            "invoice_date": "2026-11-10",
+            "invoice_date": _ymd(10),
             "amount": 1200,
             "expense_account_id": expense,
             "payable_account_id": payable_account,
