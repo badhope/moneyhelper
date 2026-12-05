@@ -112,12 +112,11 @@ class TestSignals:
         closes = list(range(100, 70, -1)) + list(range(71, 101))
         pts = _points(closes)
         ma5 = sma(closes, 5)
-        ma10 = sma(closes, 10)
         ma20 = sma(closes, 20)
         dif = [None] * len(closes)
         dea = [None] * len(closes)
         rsi_vals = [50.0] * len(closes)
         boll = {"upper": [None] * len(closes), "lower": [None] * len(closes), "mid": [None] * len(closes)}
         kdj_vals = {"k": [50.0] * len(closes), "d": [50.0] * len(closes), "j": [50.0] * len(closes)}
-        sig = build_signals(pts, ma5, ma10, ma20, dif, dea, rsi_vals, boll, kdj_vals)
+        sig = build_signals(pts, ma5, ma20, dif, dea, rsi_vals, boll, kdj_vals)
         assert any(s["code"] == "MA_CROSS" and s["side"] == "bull" for s in sig)

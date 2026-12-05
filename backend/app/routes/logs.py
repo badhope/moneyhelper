@@ -32,8 +32,8 @@ async def get_logs(
     此前任何登录用户都能读——等于任意租户可窥探他人操作；也更不能让
     任意用户清空全实例日志（破坏审计证据）。
 
-    用 require_instance_admin 而非 admin_only：本机单用户模式没有 JWT，
-    admin_only 会 401，导致设置页「日志」一打开就弹口令框（实测缺陷）。
+    用 require_instance_admin：本机单用户模式没有 JWT，只认 JWT 的管理员
+    守卫会 401，导致设置页「日志」一打开就弹口令框（实测缺陷）。
     """
     lines = read_log_lines(min(max(1, limit), 1000))
     return {"lines": lines, "total": len(lines)}

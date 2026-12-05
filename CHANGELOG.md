@@ -4,6 +4,11 @@
 
 ## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复 + 模型层治理）
 
+### 清理：死代码与重复实现归零
+
+- 删除从未被生产调用的遗留：`context.trim_messages`（已被 ctx_budget 取代）、`dept_models.to_orders`（`_sanitize` 的弱化副本）、`dept_dispatch.parse_plan_json`（与 llm 层 JSON 提取重复）、`auth.admin_only`、`logging_utils.log_path`、`audit_report._fmt_amount`、observability 的 `_init/flush` 空壳与 Langfuse 残留注释。
+- 删除从未使用的参数（回测 `_metrics.cost_unused`、信号 `build_signals.ma10`）与不可达分支（发票二维码解码 else）；vulture 高置信死代码扫描归零。
+
 ### 评测与可观测：基线可回归、耗时可归因
 
 - **夜间真模型评测**（`eval-nightly`，02:00 CST）：真模型跑 9 道财务题，判「调对工具 / 数字来自库 / 缺数据诚实」；不花每次 push 的钱，只在夜间出分并留 artifact。`ai_finance_eval.py` 新增 `--save-baseline/--baseline/--tolerance`，基线里通过的题这次失败即回归失败；空基线不设门禁，避免用未验证分数卡住提交。

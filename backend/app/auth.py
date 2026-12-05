@@ -104,7 +104,6 @@ async def me(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
 
 
 from .auth_guard import (  # noqa: F401,E402 — 对外同名导出
-    admin_only,
     get_current_user,
     require_instance_admin,
     require_user,

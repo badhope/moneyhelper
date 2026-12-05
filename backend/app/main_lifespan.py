@@ -110,10 +110,6 @@ async def lifespan(app_ref: FastAPI):
     # 首次启动无用户时，从环境变量创建管理员（可选）
     await _maybe_create_admin()
     await scheduler.start()
-    # Langfuse 观测：懒初始化（没配 env 就 no-op）
-    from . import observability
-
-    observability._init()
     # Agent 配置：初始化默认角色/skills/工具配置
     await agent_config.init_default_config()
     # Studio 默认包：提示词 / 约束 / Hook / 内置工具（非空起步）
@@ -146,8 +142,6 @@ async def lifespan(app_ref: FastAPI):
     await llm.aclose()
     vault.reset_cache()
     await db.close_db()
-    # Langfuse flush：把缓存的 trace 刷出去
-    observability.flush()
     log.info("moneyhelper backend shutdown complete")
     # 关闭 agent HITL 进程内注册表持有的磁盘连接（同步 sqlite3，需在 loop 关闭前清理）
     from .agent_graph import close_checkpoints

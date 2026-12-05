@@ -271,23 +271,3 @@ def _shrink_kept_tool_outputs(kept: list[dict], clip: int = 900) -> list[dict]:
         else:
             out.append({**m, "content": text[:clip] + "\n…（工具结果过长，已截断；完整值以工具原始返回为准）"})
     return out
-
-
-def trim_messages(
-    messages: list[dict],
-    max_tokens: int = DEFAULT_MAX_TOKENS,
-    reserve_recent: int = DEFAULT_RESERVE_RECENT,
-) -> list[dict]:
-    """同步裁剪（保留旧签名给不依赖模型的调用方）。
-
-    仅做确定性摘要，不调用模型——需要模型摘要请用 async compact_messages。
-    """
-    total = count_messages_tokens(messages)
-    if total <= max_tokens:
-        return messages
-    system_msgs = [m for m in messages if m.get("role") == "system"]
-    other = [m for m in messages if m.get("role") != "system"]
-    if len(other) <= reserve_recent:
-        return messages
-    old, kept = other[:-reserve_recent], other[-reserve_recent:]
-    return [*system_msgs, {"role": "system", "content": deterministic_summary(old)}, *kept]

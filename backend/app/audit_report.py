@@ -22,13 +22,6 @@ def _esc(v: Any) -> str:
     return html.escape("" if v is None else str(v))
 
 
-def _fmt_amount(v: Any) -> str:
-    try:
-        return f"{float(v):,.2f}"
-    except (TypeError, ValueError):
-        return "—"
-
-
 def _diff_rows(before: dict | None, after: dict | None) -> list[tuple[str, str, str]]:
     """比较前后快照，只列出真正变化的字段。"""
     b = before or {}

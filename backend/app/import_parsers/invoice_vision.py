@@ -119,8 +119,6 @@ def decode_qr_from_image(raw: bytes) -> dict[str, Any]:
         pass
     except Exception as exc:  # noqa: BLE001 — 解码失败换下一个解码器
         cv_error = f"{type(exc).__name__}: {exc}"
-    else:
-        cv_error = ""
 
     # 2) pyzbar（需要 zbar 动态库）
     try:

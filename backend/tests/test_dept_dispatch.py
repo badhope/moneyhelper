@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import pytest
 from app import dept_dispatch
-from app.dept_models import DispatchPlan
 
 
 class _FakeLLM:
@@ -207,29 +206,6 @@ async def test_fallback_on_invalid_plan(patch_llm, bad_response):
     orders, src = await dept_dispatch.dispatch("盘一下")
     assert src == "rules"
     assert orders
-
-
-# ---------------------------------------------------------------------------
-# 解析容错（模型常见的前后废话）
-# ---------------------------------------------------------------------------
-
-
-def test_parse_plan_strips_code_fence():
-    text = '```json\n{"orders":[{"dept":"risk","task":"扫风险"}]}\n```'
-    plan = dept_dispatch.parse_plan_json(text)
-    assert isinstance(plan, DispatchPlan)
-    assert plan.orders[0].dept == "risk"
-
-
-def test_parse_plan_extracts_from_prose():
-    text = '好的，我建议这样派工：{"orders":[{"dept":"invest","task":"看持仓"}]} 以上。'
-    plan = dept_dispatch.parse_plan_json(text)
-    assert plan is not None and plan.orders[0].dept == "invest"
-
-
-def test_parse_plan_rejects_garbage():
-    assert dept_dispatch.parse_plan_json("我无法完成这个任务") is None
-    assert dept_dispatch.parse_plan_json("") is None
 
 
 # ---------------------------------------------------------------------------

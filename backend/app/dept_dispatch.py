@@ -27,8 +27,6 @@
 
 from __future__ import annotations
 
-import json
-
 from . import llm
 from .dept_models import DEPARTMENTS, DEPT_TITLES, DispatchPlan, WorkOrder
 from .logging_utils import get_logger
@@ -147,33 +145,3 @@ async def dispatch(
         "dispatch.llm_ok: depts=%s", ",".join(o.dept for o in orders)
     )
     return orders, "llm"
-
-
-def parse_plan_json(text: str) -> DispatchPlan | None:
-    """从模型返回的文本里解析派工计划（供测试与离线校验）。
-
-    模型有时会把 JSON 包在 ```json 代码块里，这里一并容忍。
-    """
-    if not text:
-        return None
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        # 去掉首尾围栏
-        cleaned = cleaned.split("\n", 1)[-1]
-        if cleaned.rstrip().endswith("```"):
-            cleaned = cleaned.rstrip()[:-3]
-    try:
-        data = json.loads(cleaned)
-    except json.JSONDecodeError:
-        # 退一步：从全文里截取第一个 {...}
-        start, end = cleaned.find("{"), cleaned.rfind("}")
-        if start < 0 or end <= start:
-            return None
-        try:
-            data = json.loads(cleaned[start : end + 1])
-        except json.JSONDecodeError:
-            return None
-    try:
-        return DispatchPlan.model_validate(data)
-    except Exception:  # noqa: BLE001
-        return None

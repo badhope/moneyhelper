@@ -69,11 +69,3 @@ def snapshot() -> dict[str, dict[str, float]]:
 def reset() -> None:
     _stats.clear()
 
-
-# ---- 兼容旧调用点（main.py 曾在 lifespan 里调用 _init/flush）----------------
-def _init() -> None:
-    """保留空实现：调用方无需改动，实际统计在首次 timed() 时自然开始。"""
-
-
-def flush() -> None:
-    """保留空实现：统计常驻内存，由 /api/metrics 或日志直接读取。"""

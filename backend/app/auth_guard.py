@@ -100,12 +100,6 @@ async def require_user(
 # --- 登录防暴力破解：滑动窗口 rate limiter (内存版) ---
 
 
-async def admin_only(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
-    if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="需要管理员权限")
-    return user
-
-
 async def require_instance_admin(
     user: dict[str, Any] | None = Depends(get_current_user),
 ) -> dict[str, Any]:
@@ -116,7 +110,7 @@ async def require_instance_admin(
     - 已登录的 admin 用户；
     - 本机单用户模式：未设 API_TOKEN 且实例内还没有任何账号。
 
-    其余一律 401/403。这里不复用 admin_only，因为单机无账号模式没有 JWT，
+    其余一律 401/403。不能只认 JWT 管理员：单机无账号模式没有 JWT，
     但它确实是本机所有者，不能被误伤。
     """
     if user is None:
