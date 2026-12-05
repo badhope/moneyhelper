@@ -23,12 +23,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
-import time
 from typing import Any
 
-from . import db, llm, mcp_client, tools
+from . import db, llm, mcp_client
 
 # 写类工具已被确定性分支覆盖（记账/记忆/买卖/设置/备份/晨报都有前置 action/record/memory
 # 节点拦截），agent 模式只暴露读类 + 自选维护工具，防止模型在追问/分析语境里越权落库。
@@ -44,6 +42,7 @@ from .agent_turn import RepeatGuard, final_answer_result, wrap_up_answer
 from .llm_client import llm_tool_limit
 from .logging_utils import get_logger
 from .observability import timed
+from .tool_exec import exec_many, exec_tool
 from .tool_schemas import validate_tool_args
 
 _log = get_logger("agent")
@@ -124,34 +123,6 @@ def select_task_model(
     )
     key = "model_route_deep" if wants_deep else ("model_route_economy" if wants_economy else "")
     return str(settings.get(key) or "").strip() if key else ""
-
-
-async def _exec_tool(
-    name: str,
-    args: dict[str, Any],
-    impl: Any,
-    mcp_hit: tuple[str, str] | None = None,
-) -> tuple[str, str, int, Exception | None]:
-    """执行一次工具：返回 (状态, 结果文本, 耗时ms, 异常)。
-
-    独立出来是为了让同一轮的多个只读工具能并发跑——串行等于白等。
-    """
-    started = time.monotonic()
-    try:
-        if mcp_hit is not None:
-            with timed(f"mcp.{mcp_hit[1]}", tool=name):
-                out = await mcp_client.call_mcp_tool(mcp_hit[0], mcp_hit[1], args)
-        else:
-            with timed(f"tool.{name}", tool=name):
-                out = tools.truncate_tool_result(await impl(args))
-        return "done", out, int((time.monotonic() - started) * 1000), None
-    except Exception as exc:  # noqa: BLE001 — 工具失败回填错误，不让循环崩
-        return (
-            "error",
-            f"工具执行失败：{type(exc).__name__}: {exc}",
-            int((time.monotonic() - started) * 1000),
-            exc,
-        )
 
 
 async def run_agent(    question: str,
@@ -441,12 +412,10 @@ async def run_agent(    question: str,
                     break
                 cand.append((tc, nm, a))
             if len(cand) >= 2:
-                outs = await asyncio.gather(
-                    *[_exec_tool(nm, a, tool_map.get(nm) or internal_impl[nm]) for _, nm, a in cand]
-                )
-                batch = {
-                    tc.id: (nm, a, *out) for (tc, nm, a), out in zip(cand, outs, strict=True)
+                impls = {
+                    nm: (tool_map.get(nm) or internal_impl[nm]) for _, nm, _ in cand
                 }
+                batch = await exec_many([(tc.id, nm, a) for tc, nm, a in cand], impls)
                 _log.info("agent.parallel_tools names=%s", [nm for _, nm, _ in cand])
 
         for tc in tool_calls:
@@ -618,10 +587,10 @@ async def run_agent(    question: str,
                 },
             })
             if tc.id in batch:
-                _nm, _a, status, result, duration_ms, exc = batch[tc.id]
+                status, result, duration_ms, exc = batch[tc.id]
             else:
-                status, result, duration_ms, exc = await _exec_tool(
-                    name, args, impl, mcp_hit
+                status, result, duration_ms, exc = await exec_tool(
+                    name, args, impl, mcp_hit, retry=name in READ_NAMES_SET
                 )
             if status == "error" and exc is not None:
                 # P1 经验库：把失败「踩坑点」记入 reflections，供下次反思参考（异步不阻塞）
@@ -697,4 +666,6 @@ from .agent_tooling import (  # noqa: F401,E402 — 对外同名导出
     WRITE_EXCLUDED,
     _tool_summary,
 )
+
+READ_NAMES_SET = {t["function"]["name"] for t in READ_TOOLS}
 

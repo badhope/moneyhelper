@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -14,6 +15,7 @@ import litellm
 
 from .agent_tooling import READ_TOOLS
 from .llm_stream import _kwargs, _trace
+from .tool_exec import exec_tool
 
 DELEGATE_TOOL: dict[str, Any] = {
     "type": "function",
@@ -98,14 +100,14 @@ async def run_task(
                 out = f"工具不可用（子代理只读白名单外）：{name}"
             else:
                 try:
-                    import json
-
                     args = json.loads(c.function.arguments or "{}")
                     if not isinstance(args, dict):
                         args = {}
-                    out = str(await fn(args))[:_MAX_RESULT]
-                except Exception as e:  # noqa: BLE001
-                    out = f"工具失败：{type(e).__name__}: {e}"
+                except json.JSONDecodeError:
+                    args = {}
+                # 与主循环共用同一个执行器（瞬时重试/截断/耗时一致，不维护第二套）
+                _status, out, _ms, _exc = await exec_tool(name, args, fn, retry=True)
+                out = str(out)[:_MAX_RESULT]
             messages.append({"role": "tool", "tool_call_id": c.id, "content": out})
     # 轮次用尽：让子代理就已有结果收口一次（不带工具，避免再发散）
     try:
