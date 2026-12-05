@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import time
 from typing import Any
@@ -97,15 +96,6 @@ class _CompatCompletions:
         if max_tokens:
             litellm_kwargs["max_tokens"] = max_tokens
 
-        # 可选透传体（LLM_EXTRA_BODY，JSON）：本地/国产端点的采样与模板开关差异很大，
-        # 例如 MiniCPM5 默认 Think 会把 token 全花在推理里、一个工具都不调，
-        # 需要 {"chat_template_kwargs":{"enable_thinking":false}} 才走 No-Think。
-        # 放在环境变量而不是写死：不同端点（vLLM/SGLang/llama.cpp）支持的字段不同，
-        # 写死一个就等于把某家的私有字段塞进通用请求。
-        extra = _extra_body()
-        if extra:
-            litellm_kwargs["extra_body"] = extra
-
         if stream:
             # 流式：返回 LiteLLM 的异步 chunk 迭代器
             # 每次迭代产出 OpenAI-compatible chunk: chunk.choices[0].delta.content
@@ -120,19 +110,6 @@ class _CompatCompletions:
             raise
         await _trace("tool", cfg, response, started)
         return response
-
-
-def _extra_body() -> dict[str, Any] | None:
-    """解析 LLM_EXTRA_BODY（JSON 对象）；非法时只告警、不影响主流程。"""
-    raw = os.getenv("LLM_EXTRA_BODY", "").strip()
-    if not raw:
-        return None
-    try:
-        parsed = json.loads(raw)
-    except ValueError:
-        _log.warning("LLM_EXTRA_BODY 不是合法 JSON，已忽略")
-        return None
-    return parsed if isinstance(parsed, dict) and parsed else None
 
 
 def llm_timeout(explicit: float | None = None) -> float:

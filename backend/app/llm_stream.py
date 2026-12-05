@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from collections.abc import AsyncIterator
@@ -58,7 +59,31 @@ def _kwargs(
         kw["api_key"] = cfg["key"]
     if cfg.get("provider") == "doubao":
         kw["stream_timeout"] = 60  # 豆包首包慢，单独放宽流式超时
+    if stream:
+        # 流式默认不返回 usage：不显式要，流式那几笔在追踪里就永远是 0 token
+        kw["stream_options"] = {"include_usage": True}
+    extra = _extra_body()
+    if extra:
+        kw["extra_body"] = extra  # 本地端点 No-Think 等开关对所有路径一致生效
     return kw
+
+
+def _extra_body() -> dict[str, Any] | None:
+    """解析 LLM_EXTRA_BODY（JSON 对象）；非法时只告警、不影响主流程。
+
+    本地/国产端点的采样与模板开关差异很大：MiniCPM5 默认 Think 会把 token 全花在
+    推理里、一个工具都不调，需要 {"chat_template_kwargs":{"enable_thinking":false}}。
+    放环境变量而不是写死，因为 vLLM/SGLang/llama.cpp 支持的字段各家不同。
+    """
+    raw = os.getenv("LLM_EXTRA_BODY", "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        _log.warning("LLM_EXTRA_BODY 不是合法 JSON，已忽略")
+        return None
+    return parsed if isinstance(parsed, dict) and parsed else None
 
 
 def _models(cfg: dict[str, Any]) -> list[str]:
@@ -74,11 +99,24 @@ def _models(cfg: dict[str, Any]) -> list[str]:
     return [primary] + [m for m in configured + builtin if m != primary]
 
 
-def _usage_of(resp: Any) -> tuple[int, int, float]:
-    usage = getattr(resp, "usage", None) if resp is not None else None
-    prompt = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
-    completion = int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0
+def _usage_of(cfg: dict[str, Any] | None, resp: Any, usage: Any = None) -> tuple[int, int, float]:
+    """从响应（或流式最后一枚 usage 块）取 token 与成本。
+
+    流式不给 usage 时成本为 0，这里用 LiteLLM 本地价目表按 token 折算，
+    免得"流式回答"在成本面板上永远是免费。
+    """
+    u = usage if usage is not None else (getattr(resp, "usage", None) if resp is not None else None)
+    prompt = int(getattr(u, "prompt_tokens", 0) or 0)
+    completion = int(getattr(u, "completion_tokens", 0) or 0)
     cost = float((getattr(resp, "_hidden_params", {}) or {}).get("response_cost") or 0)
+    if not cost and (prompt or completion) and cfg and cfg.get("litellm_model"):
+        try:
+            p_cost, c_cost = litellm.cost_per_token(
+                model=cfg["litellm_model"], prompt_tokens=prompt, completion_tokens=completion
+            )
+            cost = float(p_cost or 0) + float(c_cost or 0)
+        except Exception:  # noqa: BLE001 — 价目表缺这款模型就按 0 记，不影响调用
+            cost = 0.0
     return prompt, completion, cost
 
 
@@ -91,12 +129,13 @@ async def _trace(
     status: str = "ok",
     error: str = "",
     fallbacks: int = 0,
+    usage: Any = None,
 ) -> None:
     """记一条调用事实（best-effort，绝不影响问答）。"""
     try:
         from .db.llm_trace import record_llm_call
 
-        prompt, completion, cost = _usage_of(resp)
+        prompt, completion, cost = _usage_of(cfg, resp, usage)
         latency = int((time.monotonic() - started) * 1000)
         if cost:
             _log.info(
@@ -189,9 +228,21 @@ async def stream_narrate(
                 stream=True,
             )
             kwargs["model"] = model
-            response = await litellm.acompletion(**kwargs)
+            try:
+                response = await litellm.acompletion(**kwargs)
+            except Exception:
+                # 有的端点不认 stream_options（include_usage）：同一模型退一次再发，
+                # 不能让"要不要用量"把整条回答打成模板。
+                if "stream_options" not in kwargs:
+                    raise
+                kwargs.pop("stream_options")
+                _log.warning("stream_options rejected, retry without usage (model=%s)", model)
+                response = await litellm.acompletion(**kwargs)
 
+            last_usage: Any = None
             async for chunk in response:
+                if getattr(chunk, "usage", None) is not None:
+                    last_usage = chunk.usage  # include_usage 的最后一枚（choices 为空）
                 if not chunk.choices:
                     continue
                 delta = chunk.choices[0].delta
@@ -206,11 +257,11 @@ async def stream_narrate(
                     got_any = True
                     yield text, "llm"
 
-            prompt, completion, _ = _usage_of(response)
+            prompt, completion, _ = _usage_of(cfg, response, last_usage)
             if usage_out is not None:
                 usage_out["prompt"] = prompt
                 usage_out["completion"] = completion
-            await _trace("narrate", cfg, response, started, fallbacks=attempts - 1)
+            await _trace("narrate", cfg, response, started, fallbacks=attempts - 1, usage=last_usage)
             return  # 成功了，不继续 fallback
 
         except Exception as e:  # noqa: BLE001 — 任何失败都走下一档

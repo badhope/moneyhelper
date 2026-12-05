@@ -114,6 +114,14 @@ def _inject(monkeypatch, handler) -> None:
                         ),
                     )
 
+            if (kwargs.get("stream_options") or {}).get("include_usage"):
+                # 真实端点在 include_usage 时会补一枚 choices 为空、只带 usage 的尾块
+                chunks.append(
+                    SimpleNamespace(
+                        choices=[], usage=SimpleNamespace(prompt_tokens=7, completion_tokens=2)
+                    )
+                )
+
             async def _gen():
                 for chunk in chunks:
                     yield chunk
@@ -375,3 +383,37 @@ async def test_compat_create_honors_per_call_timeout_and_retries(temp_db, monkey
     assert seen["timeout"] == 45
     assert seen["num_retries"] == 0
     assert seen["api_base"] == cfg["base"] and seen["api_key"] == cfg["key"]
+
+
+async def test_stream_records_usage_and_cost(temp_db, monkeypatch) -> None:
+    """流式也要有 token/成本：不显式要 include_usage，追踪里永远是 0。"""
+    async def handler(request) -> httpx.Response:
+        return httpx.Response(200, headers=SSE_HEAD, content=_sse("好"))
+
+    _inject(monkeypatch, handler)
+    llm._cfg = {"base": "http://mock.invalid/v1", "key": "sk-test", "model": "gpt-4o-mini",
+                "provider": "openai", "litellm_model": "openai/gpt-4o-mini"}
+    out = [x async for x in llm.stream_narrate("sys", "user", "模板")]
+    assert out == [("好", "llm")]
+
+    from app import db
+
+    rows = await db.recent_llm_calls(5)
+    assert rows[0]["kind"] == "narrate"
+    assert rows[0]["prompt_tokens"] == 7
+    assert rows[0]["completion_tokens"] == 2
+    assert rows[0]["cost"] >= 0
+
+
+async def test_stream_survives_stream_options_rejection(temp_db, monkeypatch) -> None:
+    """端点不认 stream_options 时同一模型退一次，不能把回答打成模板。"""
+    async def handler(request) -> httpx.Response:
+        if "stream_options" in json.loads(request.content):
+            return httpx.Response(400, json={"error": {"message": "unknown field stream_options"}})
+        return httpx.Response(200, headers=SSE_HEAD, content=_sse("ok"))
+
+    _inject(monkeypatch, handler)
+    llm._cfg = {"base": "http://mock.invalid/v1", "key": "sk-test", "model": "gpt-4o-mini",
+                "provider": "openai", "litellm_model": "openai/gpt-4o-mini"}
+    out = [x async for x in llm.stream_narrate("sys", "user", "模板")]
+    assert out == [("ok", "llm")]
