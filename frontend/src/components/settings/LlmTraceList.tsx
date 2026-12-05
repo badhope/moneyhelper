@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { summarize } from "@/lib/trace-summary";
 
 type Call = {
   id: number;
@@ -30,6 +31,7 @@ export function LlmTraceList() {
   const [calls, setCalls] = useState<Call[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const sum = summarize(calls);
 
   async function load() {
     setLoading(true);
@@ -61,6 +63,14 @@ export function LlmTraceList() {
       </div>
       <p className="mb-2 text-xs text-muted-foreground/70">{t("settings.traceHint")}</p>
       {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
+      {calls.length > 0 ? (
+        <p className="mb-1.5 text-[11px] text-muted-foreground">
+          {sum.total} {t("settings.traceSumCalls")} · {t("settings.traceSumSubagent")}{" "}
+          {sum.byKind.subagent ?? 0} · {t("settings.traceSumTool")} {sum.byKind.tool ?? 0}
+          {` · $${sum.cost.toFixed(4)}`}
+          {sum.trimmed ? ` · ${t("settings.traceTrim")} ${sum.trimmed} tok` : ""}
+        </p>
+      ) : null}
       {!loading && calls.length === 0 ? (
         <p className="text-[11px] text-muted-foreground">{t("settings.traceEmpty")}</p>
       ) : (
@@ -71,7 +81,8 @@ export function LlmTraceList() {
               className="flex items-center justify-between gap-2 rounded border border-border/50 px-2 py-1 text-[11px]"
             >
               <span className="truncate text-muted-foreground">
-                {c.model || "-"} · {c.kind}
+                {c.model || "-"} ·{" "}
+                {c.kind === "subagent" ? t("settings.traceKindSubagent") : c.kind}
               </span>
               <span className="shrink-0 text-muted-foreground">
                 {c.latency_ms}ms · {c.prompt_tokens}+{c.completion_tokens} tok · ${c.cost.toFixed(4)}
