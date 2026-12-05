@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from typing import Any
@@ -123,6 +124,34 @@ def select_task_model(
     )
     key = "model_route_deep" if wants_deep else ("model_route_economy" if wants_economy else "")
     return str(settings.get(key) or "").strip() if key else ""
+
+
+async def _exec_tool(
+    name: str,
+    args: dict[str, Any],
+    impl: Any,
+    mcp_hit: tuple[str, str] | None = None,
+) -> tuple[str, str, int, Exception | None]:
+    """执行一次工具：返回 (状态, 结果文本, 耗时ms, 异常)。
+
+    独立出来是为了让同一轮的多个只读工具能并发跑——串行等于白等。
+    """
+    started = time.monotonic()
+    try:
+        if mcp_hit is not None:
+            with timed(f"mcp.{mcp_hit[1]}", tool=name):
+                out = await mcp_client.call_mcp_tool(mcp_hit[0], mcp_hit[1], args)
+        else:
+            with timed(f"tool.{name}", tool=name):
+                out = tools.truncate_tool_result(await impl(args))
+        return "done", out, int((time.monotonic() - started) * 1000), None
+    except Exception as exc:  # noqa: BLE001 — 工具失败回填错误，不让循环崩
+        return (
+            "error",
+            f"工具执行失败：{type(exc).__name__}: {exc}",
+            int((time.monotonic() - started) * 1000),
+            exc,
+        )
 
 
 async def run_agent(    question: str,
@@ -379,6 +408,47 @@ async def run_agent(    question: str,
                 ],
             }
         )
+        # 并行只读：同一轮多个只读取数互不依赖，串行等于白等（对齐主流 harness 的
+        # 同轮并发工具）。只在「全部是内置只读工具 + Hook 不拦截」时才预跑，
+        # 写工具、MCP、web_search、计划/子代理一律保持原串行语义。
+        batch: dict[str, tuple[str, dict[str, Any], str, int, Exception | None]] = {}
+        if len(tool_calls) >= 2:
+            read_names = {t["function"]["name"] for t in READ_TOOLS}
+            cand: list[tuple[Any, str, dict[str, Any]]] = []
+            for tc in tool_calls:
+                nm = tc.function.name
+                if nm in ("todo_write", "delegate_read", "web_search") or nm not in read_names:
+                    cand = []
+                    break
+                _impl = tool_map.get(nm) or internal_impl.get(nm)
+                if _impl is None or (mcp_schemas and mcp_client.resolve_mcp_tool(nm)):
+                    cand = []
+                    break
+                try:
+                    a = json.loads(tc.function.arguments or "{}")
+                    if not isinstance(a, dict):
+                        cand = []
+                        break
+                except json.JSONDecodeError:
+                    cand = []
+                    break
+                try:
+                    if (await studio_pre_tool(nm, a)).get("blocked"):
+                        cand = []
+                        break
+                except Exception:  # noqa: BLE001 — Hook 故障按原路径处理
+                    cand = []
+                    break
+                cand.append((tc, nm, a))
+            if len(cand) >= 2:
+                outs = await asyncio.gather(
+                    *[_exec_tool(nm, a, tool_map.get(nm) or internal_impl[nm]) for _, nm, a in cand]
+                )
+                batch = {
+                    tc.id: (nm, a, *out) for (tc, nm, a), out in zip(cand, outs, strict=True)
+                }
+                _log.info("agent.parallel_tools names=%s", [nm for _, nm, _ in cand])
+
         for tc in tool_calls:
             name = tc.function.name
             if name == "todo_write":
@@ -486,8 +556,9 @@ async def run_agent(    question: str,
             except json.JSONDecodeError:
                 args = {}
             # Studio pre_tool Hook：拦截 / 告警（默认拦截 shell、文件写入类外部工具）
+            # 预跑的只读批次已在预检时过了一遍 Hook，这里不重复调用
             try:
-                hook_result = await studio_pre_tool(name, args)
+                hook_result = {"blocked": False} if tc.id in batch else await studio_pre_tool(name, args)
                 if hook_result.get("blocked"):
                     messages.append(
                         {
@@ -546,19 +617,13 @@ async def run_agent(    question: str,
                     "status": "running", "node": "finalize", "ts": _now_ms(),
                 },
             })
-            started = time.monotonic()
-            try:
-                if mcp_hit is not None:
-                    # MCP 工具调用（外部服务器）
-                    with timed(f"mcp.{mcp_hit[1]}", tool=name):
-                        result = await mcp_client.call_mcp_tool(mcp_hit[0], mcp_hit[1], args)
-                else:
-                    with timed(f"tool.{name}", tool=name):
-                        result = tools.truncate_tool_result(await impl(args))
-                status = "done"
-            except Exception as exc:  # noqa: BLE001 — 工具失败回填错误，不让循环崩
-                result = f"工具执行失败：{type(exc).__name__}: {exc}"
-                status = "error"
+            if tc.id in batch:
+                _nm, _a, status, result, duration_ms, exc = batch[tc.id]
+            else:
+                status, result, duration_ms, exc = await _exec_tool(
+                    name, args, impl, mcp_hit
+                )
+            if status == "error" and exc is not None:
                 # P1 经验库：把失败「踩坑点」记入 reflections，供下次反思参考（异步不阻塞）
                 try:
                     await db.add_reflection(
@@ -569,7 +634,6 @@ async def run_agent(    question: str,
                     )
                 except Exception:  # noqa: BLE001 — 记录失败不影响主流程
                     pass
-            duration_ms = int((time.monotonic() - started) * 1000)
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
             # 反思重试（可配置）：工具失败时明确提示模型修正参数/换思路，下一轮自纠（防反复撞同一个错）
             if status == "error" and reflect:
