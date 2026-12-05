@@ -329,6 +329,8 @@ export interface AgentPlanStep {
   id: string;
   label: string;
   detail: string;
+  /** 执行计划勾选状态：静态计划卡没有这个字段（不展示勾选） */
+  status?: "pending" | "doing" | "done";
 }
 
 export interface AnswerMeta {

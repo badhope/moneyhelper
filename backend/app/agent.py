@@ -194,6 +194,7 @@ async def run_agent(    question: str,
         turn_cap = max(turn_cap, 10)
     search_cap = 6 if deep_research else 2
     reflect = (_s.get("agent_reflect") or "on") != "off"
+    plan = (_s.get("agent_plan") or "on") != "off"
     # 上下文预算：按 token 而不是消息条数判断。工具结果（持仓 JSON/K 线）通常
     # 一条就上千 token，用条数判断会等到模型已经超窗才压缩。
     try:
@@ -223,6 +224,13 @@ async def run_agent(    question: str,
     tool_schemas, tool_map, internal_impl, mcp_schemas = await build_toolset(
         tools_list, impl_map, route=route
     )
+    # 执行计划（对齐 Claude Code TodoWrite）：多步任务由模型自己写清单并勾选，
+    # 单步问题不写；开关复用设置页「展示执行计划」，关掉就不给这个工具。
+    plan_state = agent_plan.PlanState()
+    if plan and len(tool_schemas) >= 2:
+        if not any((t.get("function") or {}).get("name") == "todo_write" for t in tool_schemas):
+            tool_schemas = [*tool_schemas, agent_plan.TODO_TOOL]
+        messages.append({"role": "system", "content": agent_plan.PROMPT})
     # 用户显式开启「联网搜索」：无论财务还是通用分支，都给工具面补上 web_search
     if web_on:
         names = {str((t.get("function") or {}).get("name")) for t in tool_schemas}
@@ -367,6 +375,19 @@ async def run_agent(    question: str,
         )
         for tc in tool_calls:
             name = tc.function.name
+            if name == "todo_write":
+                # 计划不进工具执行链：改完状态就回一句"已记录"，前端卡同步刷新
+                try:
+                    plan_args = json.loads(tc.function.arguments or "{}")
+                    if not isinstance(plan_args, dict):
+                        plan_args = {}
+                except json.JSONDecodeError:
+                    plan_args = {}
+                messages.append(
+                    {"role": "tool", "tool_call_id": tc.id, "content": plan_state.apply(plan_args)}
+                )
+                await emit(plan_state.event(route))
+                continue
             if name == "web_search":
                 # 工具面在 cap 后已摘掉 web_search，但模型可能仍按惯性调用；
                 # 执行层再守一次，避免「schema 已移除、实际还在搜」。
@@ -549,13 +570,16 @@ async def run_agent(    question: str,
         # 每轮工具结果回填后按 token 预算压缩：真正会让上下文膨胀的是 tool 结果，
         # 而不是循环开始前那一条 user 问题。压缩只动旧轮次/超长工具头部，
         # 不拆 assistant(tool_calls)→tool 配对，避免压缩后请求被端点判 400。
-        messages = await _compress_history(messages, cfg, max_tokens=context_budget)
+        messages = agent_plan.reinject(
+            await _compress_history(messages, cfg, max_tokens=context_budget), plan_state
+        )
 
     # 轮次用尽：不要让整次问答作废，交给收尾请求兜底成文（失败抛降级）。
     return await wrap_up_answer(
         client, cfg, messages, emit, steps=steps, max_turns=MAX_TURNS
     )
 
+from . import agent_plan  # noqa: F401,E402 — 执行计划
 from .agent_history import _compress_history  # noqa: F401,E402 — run_agent 使用
 from .agent_tooling import (  # noqa: F401,E402 — 对外同名导出
     ALLOWED_IMPL,
