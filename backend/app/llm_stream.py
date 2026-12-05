@@ -52,6 +52,7 @@ def _kwargs(
     )
     if trim_out is not None and _trim:
         trim_out.update(_trim)  # 交给调用方落进追踪：这轮是裁剪过的
+    messages = cache_mark(messages, cfg["litellm_model"])
     kw: dict[str, Any] = {
         "model": cfg["litellm_model"],
         "messages": messages,
@@ -74,6 +75,44 @@ def _kwargs(
     if extra:
         kw["extra_body"] = extra  # 本地端点 No-Think 等开关对所有路径一致生效
     return kw
+
+
+def cache_mark(messages: list[dict[str, Any]], model: str) -> list[dict[str, Any]]:
+    """给 Anthropic 系模型的稳定前缀打缓存断点（system 是最大的稳定块）。
+
+    工具循环每轮重发同一份 system+tools，命中缓存的部分按 ~1/10 计价。
+    OpenAI 系端点自动前缀缓存、无需标记；其他端点不认 cache_control，原样返回。
+    只动最后一条 system：断点之前的内容（tools/system）整体进缓存。
+    """
+    name = (model or "").lower()
+    if "claude" not in name and not name.startswith("anthropic/"):
+        return messages
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i]
+        if m.get("role") != "system":
+            continue
+        content = m.get("content")
+        if isinstance(content, str) and content:
+            out = list(messages)
+            out[i] = {
+                **m,
+                "content": [
+                    {"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}
+                ],
+            }
+            return out
+        break  # 已是块形态或空内容：不重复标记
+    return messages
+
+
+def _cached_of(u: Any) -> int:
+    """缓存命中的 prompt token：OpenAI 形态在 prompt_tokens_details，
+    Anthropic 原生字段是 cache_read_input_tokens（LiteLLM 两种都可能回传）。"""
+    if u is None:
+        return 0
+    det = getattr(u, "prompt_tokens_details", None)
+    n = det.get("cached_tokens", 0) if isinstance(det, dict) else getattr(det, "cached_tokens", 0)
+    return int(n or getattr(u, "cache_read_input_tokens", 0) or 0)
 
 
 def _extra_body() -> dict[str, Any] | None:
@@ -145,6 +184,8 @@ async def _trace(
         from .db.llm_trace import record_llm_call
 
         prompt, completion, cost = _usage_of(cfg, resp, usage)
+        u = usage if usage is not None else (getattr(resp, "usage", None) if resp is not None else None)
+        cached = _cached_of(u)
         latency = int((time.monotonic() - started) * 1000)
         if cost:
             _log.info(
@@ -164,6 +205,7 @@ async def _trace(
             error=error,
             trim_clipped=int((trim or {}).get("clipped", 0)),
             trim_dropped=int((trim or {}).get("dropped", 0)),
+            cached_tokens=cached,
         )
     except Exception:  # noqa: BLE001 — 追踪失败不影响主流程
         pass

@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from . import db, llm, mcp_client
+from . import agent_stop, db, llm, mcp_client
 
 # 写类工具已被确定性分支覆盖（记账/记忆/买卖/设置/备份/晨报都有前置 action/record/memory
 # 节点拦截），agent 模式只暴露读类 + 自选维护工具，防止模型在追问/分析语境里越权落库。
@@ -139,12 +139,14 @@ async def run_agent(    question: str,
     llm_options: dict[str, Any] | None = None,
     images: list[dict[str, Any]] | None = None,
     route: str | None = None,
+    thread_id: str | None = None,
 ) -> dict[str, Any]:
     """跑一轮 agent：模型自主调用工具后成文。失败抛 AgentUnavailable。
 
     默认走财务技能包（AGENT_SYSTEM + READ_TOOLS + 长期记忆注入）；
     general 分支通过 system/tools_list/impl_map/inject_memories 装配通用技能包。
     """
+    agent_stop.bind(thread_id)  # 优雅停止：本轮归属哪个会话（后台任务不绑定）
     cfg = await llm._config()  # noqa: SLF001 — 同一包内复用配置读取
     if cfg is None:
         raise AgentUnavailable("未接入模型")
@@ -265,6 +267,17 @@ async def run_agent(    question: str,
     vision_fallback = False
 
     for _turn in range(turn_cap):
+        # 用户点了停止：不再发起下一轮模型调用，已做的工具步照常落库
+        if agent_stop.stopped():
+            return {
+                "answer": "已停止生成。",
+                "steps": steps,
+                "tools_used": used_tools,
+                "tool_counts": tool_counts,
+                "llm": "llm",
+                "plan": plan_state.steps,
+                "stopped": True,
+            }
         # 联网检索硬上限：普通问答 2 次（避免小模型反复搜拖慢首字），深研 6 次
         # （3 个角度起步，允许补搜反方证据）。到上限就从工具面摘掉 web_search，
         # 逼它用已有结果成文。

@@ -205,6 +205,8 @@ export interface RunRecord {
   route_reason?: string;
   /** 本轮调用过的工具（agent 模式落库） */
   tools?: string[];
+  /** 用户主动停止（1=部分回答）：历史回看能分辨"没答完" */
+  stopped?: number;
   /** 工具执行轨迹（名称/参数/结果摘要）：历史回看还原“它做了哪几步” */
   steps?: AgentToolStep[];
   /** 当轮执行计划（含勾选状态）：历史回看能看到它当时打算怎么做、做完没 */

@@ -171,6 +171,7 @@ async def _run_general(
                 impl_map=agent_mod.GENERAL_IMPL if tools else {},
                 inject_memories=False,
                 images=images,
+                thread_id=thread_id,
             )
             result.update(
                 {

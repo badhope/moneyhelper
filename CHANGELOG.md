@@ -4,6 +4,11 @@
 
 ## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复 + 模型层治理）
 
+### 成本与可控：提示缓存 + 优雅停止
+
+- **Anthropic 提示缓存**：`cache_mark` 给 claude 系模型的稳定前缀（system）打 `cache_control` 断点，工具循环每轮重发的同一份提示按缓存计价；OpenAI 系自动前缀缓存无需标记，其他端点原样透传。缓存命中 token 落 `llm_calls.cached_tokens`，追踪面板汇总行与单条行显示"缓存 N tok"。
+- **优雅停止**（`POST /api/ask/stop`）：停止信号按会话注册（ContextVar 绑定，后台任务不受影响），agent 在每轮开头与每个流式 token 处收口——部分回答照常走 final/落库，`runs.stopped` 让历史回看分辨"没答完"；停止后不再发收尾请求。前端停止按钮改为先通知后端收口（按钮置灰"正在停止…"），通知失败才硬断连兜底；切会话/卸载仍是硬取消。
+
 ### 清理：死代码与重复实现归零
 
 - 删除从未被生产调用的遗留：`context.trim_messages`（已被 ctx_budget 取代）、`dept_models.to_orders`（`_sanitize` 的弱化副本）、`dept_dispatch.parse_plan_json`（与 llm 层 JSON 提取重复）、`auth.admin_only`、`logging_utils.log_path`、`audit_report._fmt_amount`、observability 的 `_init/flush` 空壳与 Langfuse 残留注释。

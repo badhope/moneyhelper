@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from typing import Any
 
+from . import agent_stop
 from .agent_errors import AgentUnavailable
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
@@ -37,6 +39,11 @@ async def _stream_final_answer(
             timeout=timeout,
         )
         async for chunk in stream:
+            if agent_stop.stopped():
+                # 优雅停止：关掉上游流，已吐出的部分作为回答返回（照常落库）
+                with suppress(Exception):
+                    await stream.close()
+                break
             delta = chunk.choices[0].delta.content if chunk.choices else None
             if delta:
                 full_parts.append(delta)

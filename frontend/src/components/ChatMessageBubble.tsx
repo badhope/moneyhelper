@@ -74,6 +74,8 @@ export interface ChatMessage {
   /** 确认结果：executed / cancelled / expired */
   pendingResult?: "executed" | "cancelled" | "expired";
   error?: string;
+  /** 用户主动停止：这是部分回答，不是完整结论 */
+  stopped?: boolean;
   created_at?: string;
   /** 对应后端 runs.id：历史跳转定位到本条时用 */
   runId?: number;
@@ -477,6 +479,7 @@ function BubbleInner({
           <>
             <div className="mb-1 flex items-center gap-2 text-[12px] text-muted-foreground">
               <span className="font-medium text-foreground/80">{assistantName}</span>
+              {m.stopped && <Badge variant="muted">{tr("chat.badgeStopped")}</Badge>}
               {m.meta?.llm === "template" && <Badge variant="muted">{tr("chat.badgeRule")}</Badge>}
               {m.agentStatus === "running" && (
                 <span className="inline-flex items-center gap-1 text-primary">

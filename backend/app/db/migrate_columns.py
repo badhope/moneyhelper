@@ -21,6 +21,8 @@ async def _migrate_add_columns() -> None:
         "llm_calls": {
             "trim_clipped": "INTEGER NOT NULL DEFAULT 0",
             "trim_dropped": "INTEGER NOT NULL DEFAULT 0",
+            # 缓存命中的 prompt token：回答"缓存省了多少"
+            "cached_tokens": "INTEGER NOT NULL DEFAULT 0",
         },
         "subscriptions": {"due_day": "TEXT NOT NULL DEFAULT ''"},
         "debts": {"due_day": "TEXT NOT NULL DEFAULT ''"},
@@ -35,6 +37,8 @@ async def _migrate_add_columns() -> None:
             "attachments_json": "TEXT NOT NULL DEFAULT '[]'",
             # 当轮执行计划（历史回看能看到清单与勾选结果）
             "plan_json": "TEXT NOT NULL DEFAULT '[]'",
+            # 用户主动停止：部分回答落库后历史回看能分辨"没答完"
+            "stopped": "INTEGER NOT NULL DEFAULT 0",
             # harness：按轮 token 计量（模型真实回传，无模型时保持 0）
             "tokens_in": "INTEGER NOT NULL DEFAULT 0",
             "tokens_out": "INTEGER NOT NULL DEFAULT 0",

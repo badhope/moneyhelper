@@ -17,6 +17,7 @@ type Call = {
   fallback_count: number;
   trim_clipped: number;
   trim_dropped: number;
+  cached_tokens?: number;
   status: string;
   error: string;
   created_at: string;
@@ -84,6 +85,7 @@ export function LlmTraceList() {
           {sum.byKind.subagent ?? 0} · {t("settings.traceSumTool")} {sum.byKind.tool ?? 0}
           {` · $${sum.cost.toFixed(4)}`}
           {sum.trimmed ? ` · ${t("settings.traceTrim")} ${sum.trimmed} tok` : ""}
+          {sum.cached ? ` · ${t("settings.traceCached")} ${sum.cached} tok` : ""}
         </p>
       ) : null}
       {slowest.length > 0 ? (
@@ -114,6 +116,7 @@ export function LlmTraceList() {
                 {c.latency_ms}ms · {c.prompt_tokens}+{c.completion_tokens} tok · ${c.cost.toFixed(4)}
                 {c.fallback_count ? ` · fallback ×${c.fallback_count}` : ""}
                 {c.trim_clipped ? ` · ${t("settings.traceTrim")} ${c.trim_clipped}` : ""}
+                {c.cached_tokens ? ` · ${t("settings.traceCached")} ${c.cached_tokens}` : ""}
               </span>
               <span
                 className={

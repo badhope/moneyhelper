@@ -77,6 +77,8 @@ export function useChatView({
   const patchMsg = (id: number, patch: Partial<ChatMessage>) =>
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
 
+  // 优雅停止进行中：按钮置灰，等后端在检查点收口（部分回答照常落库）
+  const [stopping, setStopping] = useState(false);
   const stream = useStreamingMutate<{
     question: string;
     thread_id: string;
@@ -90,6 +92,7 @@ export function useChatView({
     run: (payload, onEvent, signal) =>
       apiStream("/api/ask", { ...payload, thread_id: threadId }, onEvent, signal),
     onSettled: (_payload, _aborted, err) => {
+      setStopping(false);
       // 首条消息发出后会话才真正落库（标题也会被首个问题覆盖），此时刷新侧栏
       void store.refreshSessions();
       if (err) {
@@ -277,6 +280,7 @@ export function useChatView({
   closeSessionsRef.current = () => setShowSessions(false);
   const liveInput = useRef(""); liveInput.current = input;
   const stopRef = useRef(stream.stop); stopRef.current = stream.stop;
+  const threadIdRef = useRef(threadId); threadIdRef.current = threadId;
 
   const stableSend = useCallback(
     (text: string, opts?: { regenerate?: boolean; attachments?: RunAttachment[] }) =>
@@ -308,7 +312,18 @@ export function useChatView({
   const stableToggleSessions = useCallback(() => toggleSessionsRef.current(), []);
   const stableCloseSessions = useCallback(() => closeSessionsRef.current(), []);
   const stableSendInput = useCallback(() => void sendRef.current(liveInput.current), []);
-  const stableStop = useCallback(() => stopRef.current(), []);
+  const stableStop = useCallback(() => {
+    // 优雅停止：通知后端在最近的检查点收口，部分回答保留并落库；
+    // 通知失败才硬断连兜底（切会话/卸载仍走 stream.stop 的硬取消）。
+    setStopping(true);
+    void api("/api/ask/stop", {
+      method: "POST",
+      body: JSON.stringify({ thread_id: threadIdRef.current }),
+    }).catch(() => {
+      setStopping(false);
+      stopRef.current();
+    });
+  }, []);
 
   const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
   const streamingId: number | null =
@@ -352,7 +367,7 @@ export function useChatView({
     // harness：会话 token 用量（轮次变化后重新拉取，失败静默）
     usage,
     // stream
-    stream, streamingMsg, finishedMessages, panelMsg,
+    stream, streamingMsg, finishedMessages, panelMsg, stopping,
     // callbacks
     send, stableSend, stableEdit, stableRegenerate, stableExport, stableDecide,
     stableToggleVoice, stableToggleSteps, stableToggleSessions,

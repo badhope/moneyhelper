@@ -362,6 +362,7 @@ export const zh_settings2: Record<string, string> = {
   "settings.traceFailed": "失败",
   "settings.traceTrim": "裁剪",
   "settings.traceSlowest": "最慢工具",
+  "settings.traceCached": "缓存",
   "settings.planStatsWindow": "近 30 天",
   "settings.planStatsPlans": "个计划",
   "settings.planStatsDone": "完成",

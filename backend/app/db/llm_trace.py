@@ -30,6 +30,7 @@ async def record_llm_call(
     thread_id: str = "",
     trim_clipped: int = 0,
     trim_dropped: int = 0,
+    cached_tokens: int = 0,
 ) -> None:
     try:
         # 只观测已建好的库：追踪是旁路，绝不为了记一条日志去建库/迁移；
@@ -43,8 +44,8 @@ async def record_llm_call(
             await conn.execute(
                 "INSERT INTO llm_calls(user_id,thread_id,kind,model,provider,prompt_tokens,"
                 "completion_tokens,cost,latency_ms,fallback_count,status,error,"
-                "trim_clipped,trim_dropped,created_at)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "trim_clipped,trim_dropped,cached_tokens,created_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     current_user_id(),
                     thread_id or "",
@@ -60,6 +61,7 @@ async def record_llm_call(
                     (error or "")[:200],
                     max(0, int(trim_clipped)),
                     max(0, int(trim_dropped)),
+                    max(0, int(cached_tokens)),
                     datetime.now().astimezone().isoformat(timespec="seconds"),
                 ),
             )
@@ -98,7 +100,7 @@ async def recent_llm_calls(limit: int = 50) -> list[dict]:
     limit = max(1, min(int(limit or 50), 200))
     return await fetch_all(
         "SELECT id, kind, model, provider, prompt_tokens, completion_tokens, cost,"
-        " latency_ms, fallback_count, trim_clipped, trim_dropped, status, error, created_at"
+        " latency_ms, fallback_count, trim_clipped, trim_dropped, cached_tokens, status, error, created_at"
         " FROM llm_calls WHERE user_id=? ORDER BY id DESC LIMIT ?",
         (current_user_id(), limit),
     )

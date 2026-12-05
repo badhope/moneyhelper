@@ -10,7 +10,7 @@ import uuid
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from .. import db, service
+from .. import agent_stop, db, service
 from ..logging_utils import get_logger as _get_logger
 from ..middleware import spawn_background
 from .qa_confirm import router as confirm_router
@@ -38,6 +38,19 @@ router = APIRouter()
 @router.post("/api/ask")
 async def ask(payload: dict):
     return await _ask_impl(payload, protocol="internal")
+
+
+@router.post("/api/ask/stop")
+async def ask_stop(payload: dict):
+    """优雅停止：置位该会话的停止信号，agent 在最近的检查点收口。
+
+    部分回答照常走 final/落库路径；硬断连（切会话/关页）仍由 SSE 层取消任务。
+    """
+    tid = str((payload or {}).get("thread_id") or "").strip()
+    if not tid:
+        return JSONResponse({"error": "thread_id required"}, status_code=400)
+    agent_stop.request(tid)
+    return {"ok": True}
 
 
 @router.post("/api/ask/agui")
@@ -146,6 +159,7 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
             attached_text = "\n\n".join(parts)
 
     async def runner(emit) -> None:
+        agent_stop.clear(thread_id)  # 新一轮开始：清掉上一轮可能残留的停止信号
         # 重新生成：先移除该会话最后一条问答，再以同一问题重新作答（替换而非追加）
         replaced_attachments: list[dict[str, object]] = []
         if regenerate:
@@ -218,6 +232,7 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
                 sources=sources,
                 steps=result.get("steps") or [],
                 plan=result.get("plan") or [],
+                stopped=bool(result.get("stopped")),
             )
         except Exception:  # noqa: BLE001 — 落库失败不打断交付
             log.exception("save_run failed")
@@ -253,6 +268,8 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
                 # 待确认写操作：前端拿 token 显示确认卡片，确认后走 /api/confirm 执行
                 "pending_token": result.get("pending_token", ""),
                 "pending_summary": result.get("pending_summary", ""),
+                # 用户主动停止：前端给这条回答打"已停止"标记（部分回答）
+                "stopped": bool(result.get("stopped")),
                 # harness：本轮 token 用量（模板轮为 {}，前端仪表按需显示）
                 "tokens": result.get("tokens") or {},
                 # 备份口令：只在当次 final 事件下发一次（不落库、不进历史），

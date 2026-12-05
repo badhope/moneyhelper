@@ -40,7 +40,7 @@ describe("LlmTraceList", () => {
         get_quote: { count: 1, avg_ms: 400, max_ms: 400, errors: 1 },
       },
       calls: [
-        CALL({ id: 1 }),
+        CALL({ id: 1, cached_tokens: 400 }),
         CALL({ id: 2, kind: "subagent", cost: 0.003, trim_clipped: 500 }),
         CALL({ id: 3, kind: "subagent", status: "failed", error: "timeout" }),
       ],
@@ -53,5 +53,8 @@ describe("LlmTraceList", () => {
     expect(screen.getAllByText(/settings.traceKindSubagent/).length).toBe(2);
     expect(screen.getByText("settings.traceFailed")).toBeTruthy();
     expect(screen.getByText(/get_kline 1200ms×2/)).toBeTruthy();
+    // 汇总行与单条行都显示缓存命中
+    expect(screen.getByText(/settings.traceCached 400 tok/)).toBeTruthy();
+    expect(screen.getAllByText(/settings.traceCached 400/).length).toBe(2);
   });
 });

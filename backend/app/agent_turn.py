@@ -9,6 +9,7 @@ import asyncio
 import json
 from typing import Any
 
+from . import agent_stop
 from .agent_errors import AgentUnavailable
 from .agent_stream import Emit
 from .agent_studio import studio_post_answer
@@ -63,15 +64,21 @@ async def final_answer_result(
         client, cfg, messages, None, emit
     )
     if not full_answer:
-        raise AgentUnavailable("模型未产出回答")
+        if agent_stop.stopped():
+            full_answer = "已停止生成。"
+        else:
+            raise AgentUnavailable("模型未产出回答")
     await studio_post_answer(full_answer)
-    return {
+    out = {
         "answer": full_answer,
         "steps": steps,
         "tools_used": used_tools,
         "tool_counts": tool_counts,
         "llm": "llm",
     }
+    if agent_stop.stopped():
+        out["stopped"] = True
+    return out
 
 
 async def wrap_up_answer(
@@ -84,6 +91,15 @@ async def wrap_up_answer(
     max_turns: int,
 ) -> dict[str, Any]:
     """工具轮次用尽：再给一次「禁止调工具」的收尾请求，失败则抛降级。"""
+    if agent_stop.stopped():
+        # 用户已叫停：不再花一次收尾请求，直接如实收口
+        return {
+            "answer": "已停止生成。",
+            "steps": steps,
+            "tools_used": sorted({s["name"] for s in steps}),
+            "llm": "llm",
+            "stopped": True,
+        }
     wrap_up = [
         *messages,
         {
@@ -109,10 +125,13 @@ async def wrap_up_answer(
     except (Exception, asyncio.TimeoutError):  # noqa: BLE001 — 收尾失败走调用方降级
         final = ""
     if final:
-        return {
+        out = {
             "answer": final,
             "steps": steps,
             "tools_used": sorted({s["name"] for s in steps}),
             "llm": "llm",
         }
+        if agent_stop.stopped():
+            out["stopped"] = True
+        return out
     raise AgentUnavailable(f"工具循环超过 {max_turns} 轮未收敛")

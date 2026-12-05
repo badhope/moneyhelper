@@ -472,6 +472,8 @@ export const zh_entry: Record<string, string> = {
   "chat.voiceInput": "语音输入",
   "chat.inputPh": "问点什么…",
   "chat.stop": "停止回答",
+  "chat.stopping": "正在停止…",
+  "chat.badgeStopped": "已停止",
   "chat.send": "发送",
   "chat.enterHint": "Enter 发送 · Shift+Enter 换行",
   "chat.slashHint": "输入 / 打开指令",

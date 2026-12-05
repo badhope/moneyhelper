@@ -34,6 +34,8 @@ export interface ChatInputProps {
   input: string;
   onInputChange: (v: string) => void;
   busy: boolean;
+  /** 优雅停止进行中：等后端收口，按钮置灰防重复点击 */
+  stopping?: boolean;
   listening: boolean;
   voiceOn: boolean;
   llmConfigured: boolean;
@@ -88,6 +90,7 @@ export const ChatInput = memo(
     input,
     onInputChange,
     busy,
+    stopping,
     listening,
     voiceOn,
     inputRef,
@@ -583,8 +586,12 @@ export const ChatInput = memo(
                 <button
                   type="button"
                   onClick={onStop}
-                  aria-label={tr("chat.stop")}
-                  className="mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-80"
+                  disabled={stopping}
+                  aria-label={stopping ? tr("chat.stopping") : tr("chat.stop")}
+                  className={cn(
+                    "mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-80",
+                    stopping && "cursor-wait opacity-50",
+                  )}
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                 </button>
