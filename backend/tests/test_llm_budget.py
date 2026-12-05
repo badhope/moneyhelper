@@ -38,7 +38,7 @@ async def test_no_budget_means_allow(monkeypatch) -> None:
     monkeypatch.setattr(llm_budget, "_sum_since", fake_sum)
     st = await llm_budget.state()
     assert st["exhausted"] is False
-    assert calls == []  # 未设预算不应扫 runs 表
+    assert calls == []  # 未设预算不应扫用量表
     assert await llm_budget.allow() is True
 
 
@@ -102,3 +102,29 @@ async def test_cache_until_invalidate(monkeypatch) -> None:
     llm_budget.invalidate()
     await llm_budget.state()
     assert calls["n"] == 2
+
+
+async def test_sum_reads_llm_calls(temp_db) -> None:
+    """预算口径以 llm_calls 为准：叙述、JSON、工具轮的花费都要算进去。"""
+    from app import db
+
+    await db.record_llm_call(kind="narrate", model="gpt-4o-mini", prompt_tokens=100, completion_tokens=50)
+    await db.record_llm_call(kind="tool", model="gpt-4o-mini", prompt_tokens=200, completion_tokens=30)
+    assert await llm_budget._sum_since("2000-01-01T00:00:00+08:00") == 380
+
+
+async def test_real_budget_blocks_when_usage_exceeds(temp_db, monkeypatch) -> None:
+    """真库口径：有没有超限要由 llm_calls 的真实行数决定，而不是永远 fail-open。"""
+    from app import db
+
+    async def fake_settings():
+        return {llm_budget.DAILY_KEY: "100", llm_budget.MONTHLY_KEY: "0"}
+
+    monkeypatch.setattr("app.db.get_settings", fake_settings)
+    llm_budget.invalidate()
+    await db.record_llm_call(kind="narrate", model="m", prompt_tokens=80, completion_tokens=40)
+
+    st = await llm_budget.state()
+    assert st["used_today"] == 120
+    assert st["exhausted"] is True and st["reason"] == "daily"
+    assert await llm_budget.allow() is False

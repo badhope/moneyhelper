@@ -1,7 +1,9 @@
 """模型用量闸：按租户的日/月 token 预算做软熔断，超限降级到模板而不是烧钱。
 
 设计取向（与项目其余部分一致）：
-- 只统计 `runs` 表里模型真实回传的 token，不估算、不按字符折算；
+- 统计口径：`llm_calls` 表里每次模型调用真实回传的 token（叙述/摘要/JSON/工具/chat 全覆盖），
+  不估算、不按字符折算。升级前只有 `runs` 记录了成文那一次调用，漏了工具轮与 JSON，
+  因此预算一度只看到零头——改读 `llm_calls` 后闸门才和"实际花了多少"对齐；
 - 预算 = 0 表示不限（默认），升级不影响任何现有实例；
 - 检查失败一律放行（fail-open）：预算查不出来不能把财务问答卡死；
 - 结果按租户缓存 60s，避免每次调用都扫 runs 表（大表上 SUM 会拖慢首字）。
@@ -50,12 +52,13 @@ def _month_start(now: datetime) -> str:
 async def _sum_since(since: str) -> int:
     from .db import fetch_one
 
+    # 每条 llm_calls 就是一次真实调用；created_at 与 since 同为本地时区 ISO 串，可直接比较
     row = await fetch_one(
-        "SELECT COALESCE(SUM(tokens_in + tokens_out), 0) AS n FROM runs"
+        "SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS n FROM llm_calls"
         " WHERE user_id=? AND created_at>=?",
         (_tenant(), since),
     )
-    return int((row or {}).get("n") or 0)
+    return int(row["n"] or 0) if row else 0
 
 
 async def state(force: bool = False) -> dict[str, Any]:
