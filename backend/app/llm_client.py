@@ -56,6 +56,11 @@ class _CompatCompletions:
         **kwargs: Any,
     ) -> Any:
         """透传到 litellm.acompletion()，保持 OpenAI SDK 调用形态。"""
+        # 预算闸：agent 入口已检查，这里是兜底（并发/重试绕过入口时不再烧钱）
+        from .llm_budget import allow
+
+        if not await allow():
+            raise RuntimeError("AI_QUOTA_EXCEEDED")
         cfg = self._cfg
         call_model = cfg["litellm_model"]
         call_model_arg = model or call_model

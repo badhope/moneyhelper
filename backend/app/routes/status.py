@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from .. import db, llm, scheduler
+from .. import db, llm, llm_budget, scheduler
 from ..auth_guard import require_instance_admin
 from ..middleware import metrics_body
 from .settings import _mask_secret
@@ -83,6 +83,8 @@ async def bootstrap() -> dict:
         "health": {
             "llm_configured": await llm.llm_available(),
             "model": await _llm_model(),
+            # 用量闸状态：前端据此显示"今日已用 / 上限"，超限时 model 不再发起请求
+            "ai_usage": await llm_budget.state(),
         },
         # 模型点亮（P0）：目录 + 已点亮清单，前端据此渲染输入区快捷切换与设置页勾选
         "model_catalog": llm.model_catalog(),

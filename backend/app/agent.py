@@ -148,6 +148,11 @@ async def run_agent(    question: str,
     cfg = await llm._config()  # noqa: SLF001 — 同一包内复用配置读取
     if cfg is None:
         raise AgentUnavailable("未接入模型")
+    # 用量闸：超预算直接降级（模板/说明），不再发起请求
+    from .llm_budget import allow
+
+    if not await allow():
+        raise AgentUnavailable("模型用量已达上限（今日/本月 token 预算）")
 
     web_on = "联网搜索已开启" in question
     if web_on:

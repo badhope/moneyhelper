@@ -2,9 +2,20 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复）
+## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复 + 模型层治理）
+
+### 新增
+
+- **模型用量预算闸**（`llm_budget.py`）：按租户统计 `runs` 表真实回传的 token，日/月预算（0=不限）超限后自动降级为内置分析/模板，四个调用路径（流式叙述、短文本、JSON、agent 工具循环）共用一个 `allow()`；检查失败一律放行（fail-open），60s 缓存避免扫表。设置页可配"每日/每月上限"并显示今日/本月已用。
+- **备选模型链可配**：`model_fallback`（逗号分隔）优先于内置廉价档；`LLM_FALLBACK_MODELS` 环境变量兜底。
+- **评测门禁进入 CI**：`scripts/eval-gate.py` 校验 50 题题库完整性（ID 唯一/6 维度/判据类型）+ 8 条金标判分（全角数字、亏损无负号、互斥词），不调模型、不花钱；hygiene 作业与 `verify-all.sh` 同步执行。
 
 ### 变更
+
+- 模型调用参数组装收敛为 `llm_stream._kwargs` + `_models`：超时/温度/重试/端点只有一处定义，修掉"改超时只改两处"的重复隐患；`_config()` 的 DB/env 两段合并为 `_build_cfg()`。
+- 用量预算与备选链变更即时生效（设置保存时同时 `llm.invalidate()` 与 `llm_budget.invalidate()`）。
+
+### 变更（平台收口与交付）
 
 - **同步范围收口到三平台**：GitHub（badhope）为唯一主仓，GitCode / Gitee 为只读镜像。`mirror-sync.yml` 删除已 404 的两个 GitHub 镜像账号 job，`release.yml` 的 tag 同步改为 GitCode + Gitee（用 `oauth2` 认证，不再依赖弃用账号的 token）。
 - **桌面更新链路止血**：`tauri.conf.json` 的 updater 端点与 `releases/*/latest.json` 的下载地址此前指向已弃用账号（404），现改回 `github.com/badhope/moneyhelper`；GitCode 作为第二来源保留。桌面"检查更新"在废弃账号下必然失败，这是用户可见故障，不是配置洁癖。

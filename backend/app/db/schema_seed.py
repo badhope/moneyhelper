@@ -120,6 +120,11 @@ SEED_SETTINGS = {
     # 简单问答走轻量模型，深研/长文走深度模型，避免一刀切。
     "model_route_economy": "",
     "model_route_deep": "",
+    # 备选模型链（逗号分隔，同一端点内）；留空只用内置廉价档
+    "model_fallback": "",
+    # 用量预算（token，0=不限）：超限后降级为模板/内置分析，不再发起模型请求
+    "ai_daily_token_budget": "0",
+    "ai_monthly_token_budget": "0",
     # ---- 模型点亮：设置页可勾选启用哪些模型，逗号分隔的模型名（默认点亮前两个）----
     "enabled_models": "deepseek-chat,qwen-plus",
     # ---- Agent 行为（可配置化：工具轮次 / 规划展示 / 失败反思重试）----

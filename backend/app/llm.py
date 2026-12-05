@@ -76,6 +76,19 @@ def _tenant_key() -> int:
 # 供应商 prefix 映射（LiteLLM 用 "provider/model" 格式）
 
 
+def _build_cfg(base: str, model: str, key: str, fallback: str = "") -> dict[str, Any]:
+    """把「端点 + 模型名 + 密钥 + 备选清单」归一成一份可调用配置。"""
+    provider = _detect_provider(model, base)
+    return {
+        "key": key,
+        "model": model,
+        "provider": provider,
+        "base": base,
+        "litellm_model": _to_litellm_model(model, provider, base),
+        "fallback": fallback,
+    }
+
+
 async def _config() -> dict[str, Any] | None:
     """读取模型配置：DB 优先，环境变量兜底。返回 None 表示未接入。"""
     tk = _tenant_key()
@@ -107,14 +120,9 @@ async def _config() -> dict[str, Any] | None:
             else:
                 key = raw_key
         if s.get("ai_enabled") == "on" and key and model:
-            provider = _detect_provider(model, base)
-            _cfg_by_tenant[tk] = {
-                "key": key,
-                "model": model,
-                "provider": provider,
-                "base": base,
-                "litellm_model": _to_litellm_model(model, provider, base),
-            }
+            _cfg_by_tenant[tk] = _build_cfg(
+                base, model, key, str(s.get("model_fallback") or "")
+            )
             return _cfg_by_tenant[tk]
     except Exception as e:
         # DB 读取失败（schema 损坏 / 磁盘满 / 加密字段不可解析）不应静默吞掉——
@@ -126,14 +134,9 @@ async def _config() -> dict[str, Any] | None:
     key = os.getenv("LLM_API_KEY", "").strip()
     model = os.getenv("LLM_MODEL", "").strip()
     if key and model:
-        provider = _detect_provider(model, base)
-        _cfg_by_tenant[tk] = {
-            "key": key,
-            "model": model,
-            "provider": provider,
-            "base": base,
-            "litellm_model": _to_litellm_model(model, provider, base),
-        }
+        _cfg_by_tenant[tk] = _build_cfg(
+            base, model, key, os.getenv("LLM_FALLBACK_MODELS", "")
+        )
         return _cfg_by_tenant[tk]
 
     _cfg_by_tenant[tk] = {}  # 明确记录「本租户无配置」，避免反复查 DB

@@ -290,7 +290,20 @@ export interface SchedulerStatus {
 export interface BootstrapData {
   settings: Record<string, string>;
   scheduler: SchedulerStatus;
-  health: { llm_configured: boolean; model: string; auth_mode?: "token" | "accounts" | "local" };
+  health: {
+    llm_configured: boolean;
+    model: string;
+    auth_mode?: "token" | "accounts" | "local";
+    /** 模型用量闸状态（token 预算） */
+    ai_usage?: {
+      daily_limit: number;
+      monthly_limit: number;
+      used_today: number;
+      used_month: number;
+      exhausted: boolean;
+      reason: string;
+    };
+  };
   /** 模型目录（P0 模型点亮）：设置页勾选/输入区切换的候选清单 */
   model_catalog?: { id: string; name: string; provider: string; base: string; model: string }[];
   /** 已点亮模型（逗号分隔串解析后的列表） */

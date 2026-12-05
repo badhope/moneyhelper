@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { store } from "@/lib/store";
 import { useMutate } from "@/lib/use-mutate";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { BootstrapData } from "@/lib/types";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
@@ -31,6 +32,7 @@ export function AiSection({
   onSaved: () => void;
 }) {
   const { t } = useI18n();
+  const usage = health.ai_usage;
   const [providerSel, setProviderSel] = useState<ProviderKey>("custom");
   // 现场拉取：base+key 打 /models，返回什么就让人从下拉里挑，不再靠手打模型名
   const [remoteModels, setRemoteModels] = useState<{ id: string; owned_by: string }[]>([]);
@@ -59,6 +61,12 @@ export function AiSection({
             agent_context_tokens: String(Math.max(2000, Math.min(128000, Number(form.agent_context_tokens) || 12000))),
             model_route_economy: (form.model_route_economy ?? "").trim(),
             model_route_deep: (form.model_route_deep ?? "").trim(),
+            ai_daily_token_budget: String(
+              Math.max(0, Math.min(100_000_000, Number(form.ai_daily_token_budget) || 0)),
+            ),
+            ai_monthly_token_budget: String(
+              Math.max(0, Math.min(100_000_000, Number(form.ai_monthly_token_budget) || 0)),
+            ),
           },
         }),
       });
@@ -282,6 +290,44 @@ export function AiSection({
               />
             </Row>
           </div>
+        </div>
+        <div className="pt-2 border-t border-border/60">
+          <div className="mb-2 text-xs font-medium text-foreground/90">{t("settings.tokenBudget")}</div>
+          <p className="mb-2 text-xs text-muted-foreground/70">{t("settings.tokenBudgetHint")}</p>
+          <div className="space-y-2">
+            <Row label={t("settings.tokenBudgetDaily")} hint={t("settings.tokenBudgetOff")}>
+              <input
+                className={inputCls + " w-32 text-center"}
+                type="number"
+                min={0}
+                step={10000}
+                value={form.ai_daily_token_budget ?? "0"}
+                onChange={(e) => onField("ai_daily_token_budget", e.target.value)}
+                aria-label={t("settings.tokenBudgetDaily")}
+              />
+            </Row>
+            <Row label={t("settings.tokenBudgetMonthly")} hint={t("settings.tokenBudgetOff")}>
+              <input
+                className={inputCls + " w-32 text-center"}
+                type="number"
+                min={0}
+                step={100000}
+                value={form.ai_monthly_token_budget ?? "0"}
+                onChange={(e) => onField("ai_monthly_token_budget", e.target.value)}
+                aria-label={t("settings.tokenBudgetMonthly")}
+              />
+            </Row>
+          </div>
+          {usage ? (
+            <p className={cn("mt-2 text-[11px]", usage.exhausted ? "text-amber-500" : "text-muted-foreground")}>
+              {t("settings.tokenBudgetUsed")} {usage.used_today.toLocaleString()}
+              {usage.daily_limit ? ` / ${usage.daily_limit.toLocaleString()}` : ""}
+              {" · "}
+              {t("settings.tokenBudgetMonthUsed")} {usage.used_month.toLocaleString()}
+              {usage.monthly_limit ? ` / ${usage.monthly_limit.toLocaleString()}` : ""}
+              {usage.exhausted ? ` · ${t("settings.tokenBudgetExhausted")}` : ""}
+            </p>
+          ) : null}
         </div>
         <div className="pt-2 border-t border-border/60">
           <div className="mb-2 text-xs font-medium text-foreground/90">{t("settings.agentBehavior")}</div>

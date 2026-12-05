@@ -61,9 +61,11 @@ def test_rate_limit_counts_first_request(monkeypatch):
 def test_litellm_chat_uses_key_field():
     import inspect
 
-    from app import llm
+    from app import llm, llm_stream
 
-    src = inspect.getsource(llm.litellm_chat)
+    # 参数组装已统一到 llm_stream._kwargs，门面函数本身不再拼 api_key；
+    # 断言两处合起来的源码，保住"配置键名必须是 key"的原始意图。
+    src = inspect.getsource(llm.litellm_chat) + inspect.getsource(llm_stream._kwargs)
     assert 'cfg.get("api_key")' not in src, "配置键名必须是 key（与 _config 返回结构一致）"
     assert 'cfg.get("key")' in src
 
