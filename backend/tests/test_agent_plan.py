@@ -6,7 +6,6 @@ import json
 
 import httpx
 import pytest
-
 from app import agent, agent_plan, llm
 from tests.test_agent import _chat_resp, _inject, _tc
 
