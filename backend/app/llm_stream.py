@@ -18,6 +18,7 @@ from typing import Any
 
 import litellm
 
+from . import ctx_budget
 from . import llm as _facade
 from .llm_budget import allow
 from .logging_utils import get_logger
@@ -38,12 +39,16 @@ def _kwargs(
     timeout: float,
     stream: bool = False,
     retries: int = 2,
+    reserve: int = 0,
 ) -> dict[str, Any]:
     """统一的 acompletion 参数：端点/密钥/重试/超时只在这里定一次。
 
-    四个调用路径（narrate/summary/json/tool）都从这里出发，改超时或重试次数
-    只需要改这一处。
+    四条调用路径（narrate/summary/json/tool）都从这里出发，改超时或重试次数
+    只需要改这一处。messages 在这里过一次上下文预算（超窗先压，不等端点报错）。
     """
+    messages, _trim = ctx_budget.fit(
+        messages, model=cfg["litellm_model"], max_tokens=max_tokens, reserve=reserve
+    )
     kw: dict[str, Any] = {
         "model": cfg["litellm_model"],
         "messages": messages,

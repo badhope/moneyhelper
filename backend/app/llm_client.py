@@ -70,7 +70,11 @@ class _CompatCompletions:
             )
 
         # 端点/密钥/重试/超时统一取自 llm_stream._kwargs，工具循环不另起一套
+        from .context import count_tokens
         from .llm_stream import _kwargs, _trace
+
+        # 工具 schema 也占窗口：40 个工具的 JSON 是几千 token，不预留在压缩里就会把它们挤掉
+        tool_reserve = sum(count_tokens(str(t)) for t in tools) if tools else 0
 
         # 调用方可按次覆盖重试/超时（首轮带图探测用 45s、不重试，避免端点挂住）
         litellm_kwargs = _kwargs(
@@ -81,6 +85,7 @@ class _CompatCompletions:
             timeout=kwargs.get("timeout") or self._timeout,
             stream=stream,
             retries=kwargs.get("num_retries", 2),
+            reserve=tool_reserve,
         )
         litellm_kwargs["model"] = call_model_arg
         if tools:
