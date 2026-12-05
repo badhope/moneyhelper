@@ -504,3 +504,37 @@ async def test_save_pending_prunes_expired_rows(temp_db):
         return int(row[0])
 
     assert await agent_graph.asyncio.to_thread(_count_old) == 0
+
+
+async def test_memory_injection_prefers_relevant(temp_db):
+    """记忆按相关度检索，而不是把库里最早的 5 条无差别塞进去。"""
+    for t in ["我喜欢喝咖啡", "我养了两只猫", "我讨厌加班", "我常去健身房", "我用 iPhone",
+              "明年计划买房，首付预算 30 万"]:
+        await db.add_memory(t)
+
+    from app.agent_context import build_turn_context
+
+    msgs, _, _ = await build_turn_context(
+        "买房首付要准备多少", lang="zh", system=None, inject_memories=True,
+        history=[], cfg={},
+    )
+    joined = "\n".join(str(m["content"]) for m in msgs if m["role"] == "system")
+    assert "首付预算" in joined, "与问题相关的记忆必须被检索出来"
+    assert "喝咖啡" not in joined, "不相关记忆不该占 prompt"
+
+
+async def test_new_session_inherits_previous_summary(temp_db, monkeypatch):
+    """新会话开场带上一次会话的摘要，但只在没有本会话摘要时生效。"""
+    async def yes() -> bool:
+        return True
+
+    monkeypatch.setattr("app.llm.llm_available", yes)
+    from app import service_history
+
+    await db.set_conversation_summary("old", "上次聊到：房贷每月 6000，计划明年买房", "llm", 10)
+    await db.save_run("old", "q", "a", "", skip_session=True)
+
+    hist = await service_history._build_history("brand-new")
+    joined = "\n".join(str(m["content"]) for m in hist)
+    assert "房贷每月 6000" in joined
+    assert "不是本会话" in joined

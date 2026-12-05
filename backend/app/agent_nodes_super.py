@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import db, llm, mem, nlparse, service
+from . import db, llm, nlparse, service
 from .agent_graph import AgentState, _emit
 from .logging_utils import get_logger
 
@@ -47,19 +47,6 @@ async def supervisor(state: AgentState) -> dict[str, Any]:
                 else "大额审批：用户取消",
             }
         # claim 失败（已被并发回执消费）或原句不可解析：落回常规路由，不重复入账
-
-    # 长记忆 recall：把用户历史相关记忆注入 state，供后续节点参考
-    # （纯本地 BM25 检索，零网络；技能关闭时不召回，隐私与开关口径一致）
-    from . import agent_config
-
-    long_mem_on = await agent_config.is_skill_enabled("long_memory")
-    mem_hits = await mem.recall(q) if long_mem_on else []
-    if mem_hits:
-        log.info(
-            "mem.recalled count=%s sample=%s",
-            len(mem_hits),
-            mem_hits[0].get("memory", "")[:60],
-        )
 
     route, reason = service.route_question(q, state.get("lang", "zh"))
     if route == "general" and await service._is_finance_followup(q, tid):

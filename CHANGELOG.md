@@ -8,6 +8,8 @@
 
 - **模型用量预算闸**（`llm_budget.py`）：按租户统计 `runs` 表真实回传的 token，日/月预算（0=不限）超限后自动降级为内置分析/模板，四个调用路径（流式叙述、短文本、JSON、agent 工具循环）共用一个 `allow()`；检查失败一律放行（fail-open），60s 缓存避免扫表。设置页可配"每日/每月上限"并显示今日/本月已用。
 - **备选模型链可配**：`model_fallback`（逗号分隔）优先于内置廉价档；`LLM_FALLBACK_MODELS` 环境变量兜底。
+- **长期记忆按相关度注入**：此前把 `user_memory` 里最早的 5 条无差别塞进 system（400 字），而上游 super 节点算好的 BM25 召回结果只打了一条日志、从未进 prompt——检索白算、记忆多了还会把相关的那条挤出去。现在注入走 `mem.recall(question)` 取相关度前 5，上限 1200 字；super 里那段死召回删掉，记忆只在装配处检索一次。
+- **跨对话背景（新会话开场）**：本会话还没有摘要、且轮次 ≤2 时，自动带上"最近一次别的会话"的摘要（14 天内、600 字封顶），并明确标注"不是本会话、无关请忽略、数字以本轮工具为准"；通用分支（`only_route`）不注入，财务内容不出通用链路。
 - **上下文预算（`ctx_budget.py`）**：每次请求在发出去之前先过窗口守卫——窗口取 `LLM_CONTEXT_LIMIT` 覆盖 > LiteLLM 模型表；配额固定为 system ≤25%、工具消息 ≤50%，超出先截工具（留头尾）、再丢最旧对话、最后截当前问题，system 与最后一条 user 永不动。工具 schema 的 token 也预留，不再被压缩挤掉。压缩本身打 warning，便于回答"为什么这轮变短了"。
 - **调用级追踪（llm_calls）**：每次模型调用落一条事实记录（模型/供应商/token/成本/延迟/是否走备选/成败），不记 prompt 正文（财务明细不出本机）。`GET /api/llm/traces` 与设置页"最近模型调用"面板可查；写入 best-effort，库未初始化或跨事件循环时直接跳过，绝不影响问答。
 - **JSON 结构化输出**：`json_complete(schema=...)` 支持严格 JSON Schema——qwen/doubao/anthropic/gemini 与官方 OpenAI 端点用 `json_schema`，其余先退 `json_object`，再退无 `response_format`，最后保留正则兜底；问题路由分类已用上枚举约束。

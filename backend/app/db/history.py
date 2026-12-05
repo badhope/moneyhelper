@@ -14,6 +14,7 @@ from .history_pending import (  # noqa: F401,E402
     fork_session,
     get_conversation_summary,
     get_pending_action,
+    last_other_summary,
     mark_pending_action,
     session_usage,
     set_conversation_summary,

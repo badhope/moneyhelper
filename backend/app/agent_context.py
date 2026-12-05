@@ -114,14 +114,18 @@ async def build_turn_context(
     # 仅财务分支注入（inject_memories=True）；通用 agent 分支不注入，隐私边界不变。
     # 「设置 → Agent」关闭长期记忆技能后同样不注入（技能开关真正生效）。
     long_mem_on = await agent_config.is_skill_enabled("long_memory")
-    memories = await db.list_memory() if (inject_memories and long_mem_on) else []
+    # 按当前问题检索（本地 BM25），不是把库里前 5 条无差别塞进去：
+    # 记忆多了以后"先到先得"会把真正相关的挤出去，等于白存。
+    from . import mem
+
+    memories = await mem.recall(question, limit=5) if (inject_memories and long_mem_on) else []
     if memories:
-        mem_text = "\n".join(f"- {m['content']}" for m in memories[:5])
+        mem_text = "\n".join(f"- {m['memory']}" for m in memories if m.get("memory"))
         messages.append(
             {
                 "role": "system",
-                "content": "用户长期记忆（用户主动要求记住的，作上下文参考，需要精确数字仍以工具结果为准）：\n"
-                + mem_text[:400],
+                "content": "用户长期记忆（按与本问的相关度检索，作上下文参考；需要精确数字仍以工具结果为准）：\n"
+                + mem_text[:1200],
             }
         )
     # 自定义技能（设置页 AI 生成并启用）：注入个性化指令，仅财务分支（通用分支保持领域无关）
