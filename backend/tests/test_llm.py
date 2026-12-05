@@ -345,3 +345,33 @@ async def test_stream_narrate_splits_reasoning_from_content(monkeypatch) -> None
         ("reasoning", "先算一下总额…"),
         ("llm", "本月支出 3000 元。"),
     ]
+
+
+async def test_compat_create_honors_per_call_timeout_and_retries(temp_db, monkeypatch) -> None:
+    """工具循环调用方（agent）可按次覆盖超时/重试：首轮带图探测 45s、不重试。"""
+    from types import SimpleNamespace
+
+    import litellm
+
+    seen: dict = {}
+
+    async def fake_acompletion(**kwargs):
+        seen.update(kwargs)
+        msg = SimpleNamespace(content="ok", tool_calls=None)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+
+    monkeypatch.setattr(litellm, "acompletion", fake_acompletion)
+    cfg = {
+        "base": "http://mock.invalid/v1", "key": "sk-test", "model": "gpt-4o-mini",
+        "provider": "openai", "litellm_model": "openai/gpt-4o-mini",
+    }
+    client = llm._sdk(cfg, 60)
+    await client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role": "user", "content": "hi"}],
+        timeout=45,
+        num_retries=0,
+    )
+    assert seen["timeout"] == 45
+    assert seen["num_retries"] == 0
+    assert seen["api_base"] == cfg["base"] and seen["api_key"] == cfg["key"]

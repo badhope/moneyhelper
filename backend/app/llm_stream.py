@@ -30,24 +30,30 @@ _SCHEMA_PROVIDERS = {"qwen", "doubao", "anthropic", "gemini"}
 
 def _kwargs(
     cfg: dict[str, Any],
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
     temperature: float,
-    max_tokens: int,
+    max_tokens: int | None,
     timeout: float,
     stream: bool = False,
+    retries: int = 2,
 ) -> dict[str, Any]:
-    """统一的 acompletion 参数：端点/密钥/重试/超时只在这里定一次。"""
+    """统一的 acompletion 参数：端点/密钥/重试/超时只在这里定一次。
+
+    四个调用路径（narrate/summary/json/tool）都从这里出发，改超时或重试次数
+    只需要改这一处。
+    """
     kw: dict[str, Any] = {
         "model": cfg["litellm_model"],
         "messages": messages,
         "temperature": temperature,
         "stream": stream,
-        "max_tokens": max_tokens,
         "timeout": timeout,
-        "num_retries": 2,  # 429/5xx 由 LiteLLM 指数退避
+        "num_retries": retries,  # 429/5xx 由 LiteLLM 指数退避
         "api_base": cfg.get("base") or None,
     }
+    if max_tokens:
+        kw["max_tokens"] = max_tokens
     if cfg.get("key"):
         kw["api_key"] = cfg["key"]
     if cfg.get("provider") == "doubao":

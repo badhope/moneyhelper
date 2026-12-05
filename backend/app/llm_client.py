@@ -70,14 +70,20 @@ class _CompatCompletions:
                 f"{_PROVIDER_PREFIX.get(cfg['provider'], 'openai')}/{call_model_arg}"
             )
 
-        litellm_kwargs: dict[str, Any] = {
-            "model": call_model_arg,
-            "messages": messages,
-            "temperature": temperature,
-            "stream": stream,
-            "timeout": self._timeout,
-            "num_retries": 2,
-        }
+        # 端点/密钥/重试/超时统一取自 llm_stream._kwargs，工具循环不另起一套
+        from .llm_stream import _kwargs, _trace
+
+        # 调用方可按次覆盖重试/超时（首轮带图探测用 45s、不重试，避免端点挂住）
+        litellm_kwargs = _kwargs(
+            cfg,
+            messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            timeout=kwargs.get("timeout") or self._timeout,
+            stream=stream,
+            retries=kwargs.get("num_retries", 2),
+        )
+        litellm_kwargs["model"] = call_model_arg
         if tools:
             litellm_kwargs["tools"] = tools
             litellm_kwargs["tool_choice"] = tool_choice
@@ -100,11 +106,6 @@ class _CompatCompletions:
         if extra:
             litellm_kwargs["extra_body"] = extra
 
-        # api_base / api_key 对所有提供商统一传入（OpenAI 兼容端点都需要）
-        litellm_kwargs["api_base"] = cfg.get("base") or None
-        if cfg.get("key"):
-            litellm_kwargs["api_key"] = cfg["key"]
-
         if stream:
             # 流式：返回 LiteLLM 的异步 chunk 迭代器
             # 每次迭代产出 OpenAI-compatible chunk: chunk.choices[0].delta.content
@@ -115,31 +116,11 @@ class _CompatCompletions:
         try:
             response = await litellm.acompletion(**litellm_kwargs)
         except Exception as e:
-            await _trace(cfg, None, started, "failed", str(e))
+            await _trace("tool", cfg, None, started, status="failed", error=str(e))
             raise
-        await _trace(cfg, response, started, "ok", "")
+        await _trace("tool", cfg, response, started)
         return response
 
-
-async def _trace(cfg: dict[str, Any], resp: Any, started: float, status: str, error: str) -> None:
-    """工具循环的调用追踪（best-effort）。"""
-    try:
-        from .db.llm_trace import record_llm_call
-
-        usage = getattr(resp, "usage", None) if resp is not None else None
-        await record_llm_call(
-            kind="tool",
-            model=str(cfg.get("model") or ""),
-            provider=str(cfg.get("provider") or ""),
-            prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0,
-            completion_tokens=int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0,
-            cost=float((getattr(resp, "_hidden_params", {}) or {}).get("response_cost") or 0),
-            latency_ms=int((time.monotonic() - started) * 1000),
-            status=status,
-            error=error,
-        )
-    except Exception:  # noqa: BLE001 — 追踪失败不影响工具循环
-        pass
 
 def _extra_body() -> dict[str, Any] | None:
     """解析 LLM_EXTRA_BODY（JSON 对象）；非法时只告警、不影响主流程。"""
