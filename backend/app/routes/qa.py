@@ -217,6 +217,7 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
                 tokens=result.get("tokens") or None,
                 sources=sources,
                 steps=result.get("steps") or [],
+                plan=result.get("plan") or [],
             )
         except Exception:  # noqa: BLE001 — 落库失败不打断交付
             log.exception("save_run failed")

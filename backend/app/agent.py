@@ -231,6 +231,10 @@ async def run_agent(    question: str,
         if not any((t.get("function") or {}).get("name") == "todo_write" for t in tool_schemas):
             tool_schemas = [*tool_schemas, agent_plan.TODO_TOOL]
         messages.append({"role": "system", "content": agent_plan.PROMPT})
+    # 深研才开子代理（对齐 Claude Code subagents，按需打开而不是默认双层）：
+    # 只读取数交给独立上下文，主对话只收要点，工具原始 JSON 不占主上下文。
+    if deep_research and len(tool_schemas) >= 4:
+        tool_schemas = [*tool_schemas, agent_subagent.DELEGATE_TOOL]
     # 用户显式开启「联网搜索」：无论财务还是通用分支，都给工具面补上 web_search
     if web_on:
         names = {str((t.get("function") or {}).get("name")) for t in tool_schemas}
@@ -340,7 +344,7 @@ async def run_agent(    question: str,
                 )
             # 最终回答：流式输出（逐 token 推送到前端 markdown 渲染）
             # 先尝试流式；失败时退回非流式兜底
-            return await final_answer_result(
+            out = await final_answer_result(
                 client,
                 cfg,
                 messages,
@@ -350,6 +354,8 @@ async def run_agent(    question: str,
                 used_tools=used_tools,
                 tool_counts=tool_counts,
             )
+            out["plan"] = plan_state.steps  # 历史回看要能看到当轮清单与勾选
+            return out
 
         # 模型要求调用工具：先原样回填 assistant 消息，再执行工具并回填结果。
         # 若模型在调用工具的同时给出说明（如"我来查一下"），作为 thinking 过程展示。
@@ -387,6 +393,37 @@ async def run_agent(    question: str,
                     {"role": "tool", "tool_call_id": tc.id, "content": plan_state.apply(plan_args)}
                 )
                 await emit(plan_state.event(route))
+                continue
+            if name == "delegate_read":
+                try:
+                    task_args = json.loads(tc.function.arguments or "{}")
+                    task = str((task_args or {}).get("task") or "")[:500]
+                except json.JSONDecodeError:
+                    task = ""
+                await emit({
+                    "type": "tool",
+                    "data": {
+                        "id": tc.id, "name": name, "args": {"task": task},
+                        "status": "running", "node": "finalize", "ts": _now_ms(),
+                    },
+                })
+                brief = await agent_subagent.run_task(
+                    cfg, task, tool_schemas, {**tool_map, **internal_impl}
+                )
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": brief})
+                steps.append({
+                    "name": name, "args": {"task": task}, "summary": brief[:200],
+                    "status": "done", "duration_ms": 0,
+                })
+                await emit({
+                    "type": "tool",
+                    "node": "finalize",
+                    "data": {
+                        "id": tc.id, "name": name, "status": "done",
+                        "summary": brief[:200], "duration_ms": 0, "ts": _now_ms(),
+                    },
+                })
+                await emit({"type": "agent_step", "name": name, "args": {"task": task}, "summary": brief[:200]})
                 continue
             if name == "web_search":
                 # 工具面在 cap 后已摘掉 web_search，但模型可能仍按惯性调用；
@@ -575,11 +612,13 @@ async def run_agent(    question: str,
         )
 
     # 轮次用尽：不要让整次问答作废，交给收尾请求兜底成文（失败抛降级）。
-    return await wrap_up_answer(
+    out = await wrap_up_answer(
         client, cfg, messages, emit, steps=steps, max_turns=MAX_TURNS
     )
+    out["plan"] = plan_state.steps
+    return out
 
-from . import agent_plan  # noqa: F401,E402 — 执行计划
+from . import agent_plan, agent_subagent  # noqa: F401,E402 — 执行计划 / 只读子代理
 from .agent_history import _compress_history  # noqa: F401,E402 — run_agent 使用
 from .agent_tooling import (  # noqa: F401,E402 — 对外同名导出
     ALLOWED_IMPL,

@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS runs (
     steps_json    TEXT NOT NULL DEFAULT '[]',
     feedback_rating INTEGER NOT NULL DEFAULT 0,
     feedback_reason TEXT NOT NULL DEFAULT '',
-    feedback_at   TEXT NOT NULL DEFAULT ''
+    feedback_at   TEXT NOT NULL DEFAULT '',
+    plan_json     TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_runs_thread ON runs(thread_id, id);
 CREATE TABLE IF NOT EXISTS sessions (

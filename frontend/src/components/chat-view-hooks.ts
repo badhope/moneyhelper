@@ -46,6 +46,10 @@ export function mapRunsToMessages(runs: RunRecord[]): ChatMessage[] {
             summary: "",
             status: "done" as const,
           })),
+      // 当轮计划随回答落库：历史里也显示清单与勾选，而不是只在直播时有
+      plan: r.plan && r.plan.length
+        ? { steps: r.plan, mode: "agent" as const, route: r.route ?? "" }
+        : undefined,
       runId: r.id,
       // 来源随回答落库（route/llm/route_reason）：有就显示真实来源，
       // 旧记录或空值一律留空 —— 拿不到就不说，不猜。

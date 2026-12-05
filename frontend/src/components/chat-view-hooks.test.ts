@@ -35,6 +35,7 @@ function makeRun(over: Partial<RunRecord>): RunRecord {
     sources: over.sources ?? [],
     feedback_rating: over.feedback_rating ?? 0,
     feedback_reason: over.feedback_reason ?? "",
+    plan: over.plan,
   };
 }
 
@@ -74,6 +75,24 @@ describe("mapRunsToMessages", () => {
     expect(a.tools?.[0].args).toEqual({ account: "all" });
     expect(a.tools?.[0].status).toBe("error");
     expect(a.tools?.[0].duration_ms).toBe(87);
+  });
+
+  it("历史回答还原当轮执行计划（含勾选状态）", () => {
+    const msgs = mapRunsToMessages([
+      makeRun({
+        plan: [
+          { id: "s1", label: "查持仓", detail: "", status: "done" },
+          { id: "s2", label: "写结论", detail: "", status: "pending" },
+        ],
+      }),
+    ]);
+    const asst = msgs.find((m) => m.role === "assistant");
+    expect(asst?.plan?.steps[1]).toMatchObject({ label: "写结论", status: "pending" });
+  });
+
+  it("没有计划的老记录不渲染计划卡", () => {
+    const msgs = mapRunsToMessages([makeRun({})]);
+    expect(msgs.find((m) => m.role === "assistant")?.plan).toBeUndefined();
   });
 
   it("assistant 消息携带 runId / meta", () => {

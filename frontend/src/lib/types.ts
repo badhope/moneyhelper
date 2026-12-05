@@ -207,6 +207,8 @@ export interface RunRecord {
   tools?: string[];
   /** 工具执行轨迹（名称/参数/结果摘要）：历史回看还原“它做了哪几步” */
   steps?: AgentToolStep[];
+  /** 当轮执行计划（含勾选状态）：历史回看能看到它当时打算怎么做、做完没 */
+  plan?: AgentPlanStep[];
   /** 对话结果附带的页面跳转意图（对话中枢：结果一键去对应页面） */
   actions?: { tab: string }[];
   /** 这一轮用户消息挂过的附件：刷新/换端后仍能回看 */

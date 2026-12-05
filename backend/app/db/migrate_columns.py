@@ -33,6 +33,8 @@ async def _migrate_add_columns() -> None:
             "actions": "TEXT NOT NULL DEFAULT '[]'",
             # 已发送消息回看附件：只存 id/文件名/类型，正文仍在 attachments 表
             "attachments_json": "TEXT NOT NULL DEFAULT '[]'",
+            # 当轮执行计划（历史回看能看到清单与勾选结果）
+            "plan_json": "TEXT NOT NULL DEFAULT '[]'",
             # harness：按轮 token 计量（模型真实回传，无模型时保持 0）
             "tokens_in": "INTEGER NOT NULL DEFAULT 0",
             "tokens_out": "INTEGER NOT NULL DEFAULT 0",

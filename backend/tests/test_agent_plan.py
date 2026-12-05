@@ -101,3 +101,67 @@ async def test_loop_emits_plan_and_marks_done(temp_db, monkeypatch) -> None:  # 
     assert plans and plans[0]["data"]["steps"][0]["label"] == "查持仓"
     # 计划只发一次也够用；状态必须回到 pending/doing 而不是凭空 done
     assert plans[0]["data"]["steps"][0]["status"] in {"pending", "doing"}
+
+
+async def test_plan_persists_in_run_history(temp_db) -> None:  # noqa: ARG001 — 需要库
+    """当轮计划随回答落库：刷新/换端后历史里仍能看到清单与勾选。"""
+    from app import db
+
+    plan = [
+        {"id": "s1", "title": "查持仓", "detail": "", "status": "done"},
+        {"id": "s2", "title": "写结论", "detail": "", "status": "pending"},
+    ]
+    await db.save_run(
+        thread_id="t-plan", question="持仓怎么样", answer="见了", level="ok", plan=plan
+    )
+    runs = await db.list_runs("t-plan", 5)
+    assert runs[0]["plan"] == plan
+    # 老记录没有 plan 列值时返回空列表，不返回 None（前端直接 .length）
+    await db.save_run(thread_id="t-plan", question="空计划", answer="无", level="ok")
+    assert (await db.list_runs("t-plan", 5))[0]["plan"] == []
+
+
+async def test_deep_research_delegates_to_subagent(temp_db, monkeypatch) -> None:  # noqa: ARG001
+    """深研才给 delegate_read：主对话只收要点，子代理的取数过程不进主消息栈。"""
+    main_calls: list[dict] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        first = str(body["messages"][0].get("content") or "")
+        if "取数子代理" in first:  # 子代理自己的上下文
+            if any(m["role"] == "tool" for m in body["messages"]):
+                return _chat_resp(content="总市值 12.3 万元，2 只持仓，集中度 68%。")
+            return _chat_resp(tool_calls=[_tc("get_market_view", {}, call_id="c-sub")])
+        main_calls.append(body)
+        tool_msgs = [m for m in body["messages"] if m["role"] == "tool"]
+        if not tool_msgs:
+            assert "delegate_read" in {t["function"]["name"] for t in body.get("tools") or []}
+            return _chat_resp(
+                tool_calls=[_tc("delegate_read", {"task": "查持仓市值与集中度"}, call_id="c-del")]
+            )
+        return _chat_resp(content="你的持仓 12.3 万元，集中度偏高。")
+
+    _inject(monkeypatch, handler)
+    llm._cfg = {
+        "base": "http://mock.invalid/v1",
+        "key": "sk-test",
+        "model": "gpt-4o-mini",
+        "provider": "openai",
+        "litellm_model": "openai/gpt-4o-mini",
+    }
+    events: list[dict] = []
+
+    async def emit(e: dict) -> None:
+        events.append(e)
+
+    result = await agent.run_agent("深研：我的持仓结构怎么样，给个判断", emit, deep_research=True)
+    assert "集中度偏高" in result["answer"]
+    # 主对话拿到的工具结果只有要点，没有行情 JSON 原文
+    tool_contents = [
+        str(m["content"])
+        for m in main_calls[-1]["messages"]
+        if m["role"] == "tool"
+    ]
+    assert "12.3" in tool_contents[0] and "{" not in tool_contents[0]
+    assert any(e["type"] == "tool" and e["data"]["name"] == "delegate_read"
+               and e["data"]["status"] == "done" for e in events)
