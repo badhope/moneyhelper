@@ -472,6 +472,8 @@ export const en_entry: Record<string, string> = {
   "chat.voiceInput": "Voice input",
   "chat.inputPh": "Ask anything…",
   "chat.stop": "Stop",
+  "chat.stopping": "Stopping…",
+  "chat.badgeStopped": "Stopped",
   "chat.send": "Send",
   "chat.enterHint": "Enter to send · Shift+Enter for newline",
   "chat.slashHint": "Type / for commands",

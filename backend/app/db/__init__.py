@@ -65,6 +65,9 @@ from .authz_shadow import (
     shadow_summary,
 )
 from .backup import export_data, import_backup, monthly_trend
+from .eval_runs import leaderboard as eval_leaderboard, latest_eval, list_eval_runs, record_eval
+from .eval_pool import add_candidate, export_cases, list_candidates, set_candidate_status
+from .llm_trace import prune_llm_calls, recent_llm_calls, recent_turns, record_llm_call
 from .banking import (
     bank_create,
     bank_get,
@@ -267,6 +270,7 @@ from .history import (
     force_pending_status,
     fork_session,
     get_conversation_summary,
+    last_other_summary,
     get_pending_action,
     is_system_thread,
     list_runs,
@@ -274,6 +278,7 @@ from .history import (
     list_sessions,
     mark_pending_action,
     move_runs,
+    plan_stats,
     rename_session,
     save_run,
     save_run_feedback,
@@ -581,6 +586,7 @@ __all__ = [
     "get_attachment_blob",
     "get_conditional",
     "get_conversation_summary",
+    "last_other_summary",
     "get_invoice",
     "get_motion",
     "get_pending_action",
@@ -701,11 +707,24 @@ __all__ = [
     "save_invoice",
     "save_risk_settings",
     "save_run",
+    "plan_stats",
     "save_snapshot",
     "search_attachments",
     "search_runs",
     "session_thread_id",
     "session_usage",
+    "record_llm_call",
+    "recent_turns",
+    "recent_llm_calls",
+    "prune_llm_calls",
+    "add_candidate",
+    "record_eval",
+    "list_eval_runs",
+    "latest_eval",
+    "eval_leaderboard",
+    "list_candidates",
+    "export_cases",
+    "set_candidate_status",
     "set_active_member",
     "set_active_tenant",
     "set_attachment_indexed",

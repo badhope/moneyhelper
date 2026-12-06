@@ -185,6 +185,7 @@ async def enterprise(state: AgentState) -> dict[str, Any]:
                 tools_list=tools.ENTERPRISE_TOOLS,
                 impl_map=tools.ENTERPRISE_IMPL,
                 inject_memories=False,
+                thread_id=state.get("thread_id"),
             )
             return {
                 "result": {
@@ -196,6 +197,7 @@ async def enterprise(state: AgentState) -> dict[str, Any]:
                     "flags": [],
                     "llm": "llm",
                     "tools": result.get("tools_used", []),
+                    **({"stopped": True} if result.get("stopped") else {}),
                     "steps": result.get("steps", []),
                     "agent_steps": result.get("steps", []),
                     "actions": [],

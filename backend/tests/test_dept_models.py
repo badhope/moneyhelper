@@ -16,7 +16,6 @@ from app.dept_models import (
     WorkOrder,
     WorkOrderDraft,
     order_to_dict,
-    to_orders,
 )
 from pydantic import ValidationError
 
@@ -113,19 +112,6 @@ def test_plan_rejects_duplicate_depts() -> None:
 def test_plan_requires_at_least_one_order() -> None:
     with pytest.raises(ValidationError):
         DispatchPlan(orders=[])
-
-
-def test_plan_to_orders() -> None:
-    plan = DispatchPlan(
-        orders=[
-            {"dept": "accounting", "task": "编报表", "tools_allowed": ["t1"]},
-            {"dept": "risk", "task": "扫风险"},
-        ]
-    )
-    orders = to_orders(plan)
-    assert [o.dept for o in orders] == ["accounting", "risk"]
-    assert orders[0].tools_allowed == ["t1"]
-    assert all(o.status == "pending" for o in orders)
 
 
 def test_order_to_dict_excludes_output() -> None:

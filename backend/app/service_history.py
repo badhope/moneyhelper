@@ -56,6 +56,20 @@ async def _build_history(
                 + str(summary["summary"])[:SUMMARY_MAX_CHARS],
             }
         )
+    # 跨对话背景：新会话（本会话还没攒够轮次、也没有自己的摘要）时，
+    # 把最近一次别的会话的摘要带进来当背景。有长度上限、明确标注"不同会话、
+    # 无关请忽略"，且只作用在开场，避免旧结论污染新任务。
+    if not summary and not only_route and len(runs) <= 2:
+        prev = await db.last_other_summary(thread_id)
+        if prev and prev.get("summary"):
+            out.append(
+                {
+                    "role": "system",
+                    "content": "上一次会话（不是本会话）的摘要，仅作背景参考；"
+                    "与本问无关请忽略，数字一律以本轮工具结果为准：\n"
+                    + str(prev["summary"])[:600],
+                }
+            )
     for r in reversed(runs):  # list_runs 是倒序（最新在前），翻成时间正序
         q = str(r.get("question") or "").strip()
         a = str(r.get("answer") or "").strip()

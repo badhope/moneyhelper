@@ -6,6 +6,7 @@ health-check 五维报告、agent 新工具（get_goals / save_user_memory / get
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -80,7 +81,11 @@ async def test_goal_validation(client) -> None:
 
 
 def test_goal_progress_monthly_suggest() -> None:
-    now_goals = [{"name": "存款", "target": 12000, "saved": 0, "deadline": "2026-12"}]
+    # 截止月取“当前月 +3”：写死月份会让用例在跨月后变成假红（2026-12-05 实测）
+    now = datetime.now()
+    total = now.month + 3
+    deadline = f"{now.year + (total - 1) // 12}-{(total - 1) % 12 + 1:02d}"
+    now_goals = [{"name": "存款", "target": 12000, "saved": 0, "deadline": deadline}]
     out = analysis.goal_progress(now_goals)
     assert out[0]["done"] is False
     assert out[0]["monthly_suggest"] > 0
@@ -346,3 +351,32 @@ async def test_health_check_empty_data_score(_temp_db, monkeypatch) -> None:
     assert "综合评分" not in result["answer"], "空库不应给出分数体检报告"
     report = analysis.health_check(None, None, [], [])
     assert report["score"] == 0 and "数据不足" in report["summary"]
+
+
+def test_extract_facts_rules() -> None:
+    """自动记忆只抽稳定事实；疑问句与"记住"（已由记忆指令存过）不抽。"""
+    from app import mem
+
+    assert mem.extract_facts("我每月房贷还款 6000") != []
+    assert mem.extract_facts("我每月房贷还款 6000 吗？") == []
+    assert mem.extract_facts("记住我每月房贷 6000") == []
+    assert mem.extract_facts("茅台现在多少钱") == []
+
+
+async def test_remember_from_turn_respects_switch(temp_db, monkeypatch) -> None:
+    from app import agent_config, mem
+
+    await db.clear_memory()
+    async def off(_skill: str) -> bool:
+        return False
+
+    monkeypatch.setattr(agent_config, "is_skill_enabled", off)
+    assert await mem.remember_from_turn("我每月房租 3000") == 0
+    assert await db.list_memory() == []
+
+    async def on(_skill: str) -> bool:
+        return True
+
+    monkeypatch.setattr(agent_config, "is_skill_enabled", on)
+    assert await mem.remember_from_turn("我每月房租 3000") == 1
+    assert any("房租 3000" in m["content"] for m in await db.list_memory())

@@ -36,7 +36,6 @@ def clean_points(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def build_signals(
     points: list[dict[str, Any]],
     ma5: list[float | None],
-    ma10: list[float | None],
     ma20: list[float | None],
     dif: list[float | None],
     dea: list[float | None],

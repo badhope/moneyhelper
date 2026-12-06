@@ -7,8 +7,8 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
+import time
 from typing import Any
 
 import litellm
@@ -56,6 +56,11 @@ class _CompatCompletions:
         **kwargs: Any,
     ) -> Any:
         """透传到 litellm.acompletion()，保持 OpenAI SDK 调用形态。"""
+        # 预算闸：agent 入口已检查，这里是兜底（并发/重试绕过入口时不再烧钱）
+        from .llm_budget import allow
+
+        if not await allow():
+            raise RuntimeError("AI_QUOTA_EXCEEDED")
         cfg = self._cfg
         call_model = cfg["litellm_model"]
         call_model_arg = model or call_model
@@ -64,14 +69,27 @@ class _CompatCompletions:
                 f"{_PROVIDER_PREFIX.get(cfg['provider'], 'openai')}/{call_model_arg}"
             )
 
-        litellm_kwargs: dict[str, Any] = {
-            "model": call_model_arg,
-            "messages": messages,
-            "temperature": temperature,
-            "stream": stream,
-            "timeout": self._timeout,
-            "num_retries": 2,
-        }
+        # 端点/密钥/重试/超时统一取自 llm_stream._kwargs，工具循环不另起一套
+        from .context import count_tokens
+        from .llm_stream import _kwargs, _trace
+
+        # 工具 schema 也占窗口：40 个工具的 JSON 是几千 token，不预留在压缩里就会把它们挤掉
+        tool_reserve = sum(count_tokens(str(t)) for t in tools) if tools else 0
+        trim: dict[str, int] = {}
+
+        # 调用方可按次覆盖重试/超时（首轮带图探测用 45s、不重试，避免端点挂住）
+        litellm_kwargs = _kwargs(
+            cfg,
+            messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            timeout=kwargs.get("timeout") or self._timeout,
+            stream=stream,
+            retries=kwargs.get("num_retries", 2),
+            reserve=tool_reserve,
+            trim_out=trim,
+        )
+        litellm_kwargs["model"] = call_model_arg
         if tools:
             litellm_kwargs["tools"] = tools
             litellm_kwargs["tool_choice"] = tool_choice
@@ -85,39 +103,20 @@ class _CompatCompletions:
         if max_tokens:
             litellm_kwargs["max_tokens"] = max_tokens
 
-        # 可选透传体（LLM_EXTRA_BODY，JSON）：本地/国产端点的采样与模板开关差异很大，
-        # 例如 MiniCPM5 默认 Think 会把 token 全花在推理里、一个工具都不调，
-        # 需要 {"chat_template_kwargs":{"enable_thinking":false}} 才走 No-Think。
-        # 放在环境变量而不是写死：不同端点（vLLM/SGLang/llama.cpp）支持的字段不同，
-        # 写死一个就等于把某家的私有字段塞进通用请求。
-        extra = _extra_body()
-        if extra:
-            litellm_kwargs["extra_body"] = extra
-
-        # api_base / api_key 对所有提供商统一传入（OpenAI 兼容端点都需要）
-        litellm_kwargs["api_base"] = cfg.get("base") or None
-        if cfg.get("key"):
-            litellm_kwargs["api_key"] = cfg["key"]
-
         if stream:
             # 流式：返回 LiteLLM 的异步 chunk 迭代器
             # 每次迭代产出 OpenAI-compatible chunk: chunk.choices[0].delta.content
             return await litellm.acompletion(**litellm_kwargs)
 
-        response = await litellm.acompletion(**litellm_kwargs)
+        # 非流式（工具决策轮）：记一条调用事实，供"钱花在哪/为什么慢"面板使用
+        started = time.monotonic()
+        try:
+            response = await litellm.acompletion(**litellm_kwargs)
+        except Exception as e:
+            await _trace("tool", cfg, None, started, status="failed", error=str(e), trim=trim)
+            raise
+        await _trace("tool", cfg, response, started, trim=trim)
         return response
-
-def _extra_body() -> dict[str, Any] | None:
-    """解析 LLM_EXTRA_BODY（JSON 对象）；非法时只告警、不影响主流程。"""
-    raw = os.getenv("LLM_EXTRA_BODY", "").strip()
-    if not raw:
-        return None
-    try:
-        parsed = json.loads(raw)
-    except ValueError:
-        _log.warning("LLM_EXTRA_BODY 不是合法 JSON，已忽略")
-        return None
-    return parsed if isinstance(parsed, dict) and parsed else None
 
 
 def llm_timeout(explicit: float | None = None) -> float:

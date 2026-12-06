@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS runs (
     steps_json    TEXT NOT NULL DEFAULT '[]',
     feedback_rating INTEGER NOT NULL DEFAULT 0,
     feedback_reason TEXT NOT NULL DEFAULT '',
-    feedback_at   TEXT NOT NULL DEFAULT ''
+    feedback_at   TEXT NOT NULL DEFAULT '',
+    plan_json     TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_runs_thread ON runs(thread_id, id);
 CREATE TABLE IF NOT EXISTS sessions (
@@ -308,5 +309,54 @@ CREATE TABLE IF NOT EXISTS family_votes (
     PRIMARY KEY (user_id, motion_id, member_id)
 );
 -- 目标配置（再平衡）：每个标的的目标权重；symbol=CASH 表示现金目标
+
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id            INTEGER NOT NULL DEFAULT 0,
+    thread_id          TEXT NOT NULL DEFAULT '',
+    trace_id           TEXT NOT NULL DEFAULT '',   -- 一次问答的串联标记（run_trace）
+    kind               TEXT NOT NULL DEFAULT '',   -- narrate/summary/json/chat/tool
+    model              TEXT NOT NULL DEFAULT '',
+    provider           TEXT NOT NULL DEFAULT '',
+    prompt_tokens      INTEGER NOT NULL DEFAULT 0,
+    completion_tokens  INTEGER NOT NULL DEFAULT 0,
+    cost               REAL NOT NULL DEFAULT 0,
+    latency_ms         INTEGER NOT NULL DEFAULT 0,
+    fallback_count     INTEGER NOT NULL DEFAULT 0,
+    status             TEXT NOT NULL DEFAULT 'ok',  -- ok/failed
+    error              TEXT NOT NULL DEFAULT '',
+    created_at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_llm_calls_user ON llm_calls(user_id, id);
+-- 点踩回答转候选评测题：真实用户的 badcase 比拍脑袋写题更贴近故障面。
+-- qhash 去重：同一问题反复点踩只留一条。
+CREATE TABLE IF NOT EXISTS eval_candidates (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL DEFAULT 0,
+    question    TEXT NOT NULL,
+    tools       TEXT NOT NULL DEFAULT '[]',   -- 当时实际调用的工具（导出成 expect_tools）
+    reason      TEXT NOT NULL DEFAULT '',
+    run_id      INTEGER NOT NULL DEFAULT 0,
+    status      TEXT NOT NULL DEFAULT 'pending',  -- pending/accepted/rejected
+    qhash       TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_eval_cand_q ON eval_candidates(user_id, qhash);
+-- 评测记录：能力评测（50 题确定性判据）与工具评测（夜间真模型）共用一张表，
+-- 不再各存一套分数。kind 区分口径，details 只留判错明细。
+CREATE TABLE IF NOT EXISTS eval_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL DEFAULT 0,
+    kind        TEXT NOT NULL DEFAULT 'capability',  -- capability/agent
+    model       TEXT NOT NULL DEFAULT '',
+    total       INTEGER NOT NULL DEFAULT 0,
+    passed      INTEGER NOT NULL DEFAULT 0,
+    score_pct   REAL NOT NULL DEFAULT 0,
+    details     TEXT NOT NULL DEFAULT '[]',
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_eval_runs_user ON eval_runs(user_id, id);
+
+
 """
 

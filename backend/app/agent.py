@@ -24,10 +24,9 @@
 from __future__ import annotations
 
 import json
-import time
 from typing import Any
 
-from . import db, llm, mcp_client, tools
+from . import agent_stop, db, llm, mcp_client
 
 # 写类工具已被确定性分支覆盖（记账/记忆/买卖/设置/备份/晨报都有前置 action/record/memory
 # 节点拦截），agent 模式只暴露读类 + 自选维护工具，防止模型在追问/分析语境里越权落库。
@@ -43,6 +42,7 @@ from .agent_turn import RepeatGuard, final_answer_result, wrap_up_answer
 from .llm_client import llm_tool_limit
 from .logging_utils import get_logger
 from .observability import timed
+from .tool_exec import exec_many, exec_tool
 from .tool_schemas import validate_tool_args
 
 _log = get_logger("agent")
@@ -139,15 +139,22 @@ async def run_agent(    question: str,
     llm_options: dict[str, Any] | None = None,
     images: list[dict[str, Any]] | None = None,
     route: str | None = None,
+    thread_id: str | None = None,
 ) -> dict[str, Any]:
     """跑一轮 agent：模型自主调用工具后成文。失败抛 AgentUnavailable。
 
     默认走财务技能包（AGENT_SYSTEM + READ_TOOLS + 长期记忆注入）；
     general 分支通过 system/tools_list/impl_map/inject_memories 装配通用技能包。
     """
+    agent_stop.bind(thread_id)  # 优雅停止：本轮归属哪个会话（后台任务不绑定）
     cfg = await llm._config()  # noqa: SLF001 — 同一包内复用配置读取
     if cfg is None:
         raise AgentUnavailable("未接入模型")
+    # 用量闸：超预算直接降级（模板/说明），不再发起请求
+    from .llm_budget import allow
+
+    if not await allow():
+        raise AgentUnavailable("模型用量已达上限（今日/本月 token 预算）")
 
     web_on = "联网搜索已开启" in question
     if web_on:
@@ -189,6 +196,7 @@ async def run_agent(    question: str,
         turn_cap = max(turn_cap, 10)
     search_cap = 6 if deep_research else 2
     reflect = (_s.get("agent_reflect") or "on") != "off"
+    plan = (_s.get("agent_plan") or "on") != "off"
     # 上下文预算：按 token 而不是消息条数判断。工具结果（持仓 JSON/K 线）通常
     # 一条就上千 token，用条数判断会等到模型已经超窗才压缩。
     try:
@@ -218,6 +226,17 @@ async def run_agent(    question: str,
     tool_schemas, tool_map, internal_impl, mcp_schemas = await build_toolset(
         tools_list, impl_map, route=route
     )
+    # 执行计划（对齐 Claude Code TodoWrite）：多步任务由模型自己写清单并勾选，
+    # 单步问题不写；开关复用设置页「展示执行计划」，关掉就不给这个工具。
+    plan_state = agent_plan.PlanState()
+    if plan and len(tool_schemas) >= 2:
+        if not any((t.get("function") or {}).get("name") == "todo_write" for t in tool_schemas):
+            tool_schemas = [*tool_schemas, agent_plan.TODO_TOOL]
+        messages.append({"role": "system", "content": agent_plan.PROMPT})
+    # 深研才开子代理（对齐 Claude Code subagents，按需打开而不是默认双层）：
+    # 只读取数交给独立上下文，主对话只收要点，工具原始 JSON 不占主上下文。
+    if deep_research and len(tool_schemas) >= 4:
+        tool_schemas = [*tool_schemas, agent_subagent.DELEGATE_TOOL]
     # 用户显式开启「联网搜索」：无论财务还是通用分支，都给工具面补上 web_search
     if web_on:
         names = {str((t.get("function") or {}).get("name")) for t in tool_schemas}
@@ -248,6 +267,17 @@ async def run_agent(    question: str,
     vision_fallback = False
 
     for _turn in range(turn_cap):
+        # 用户点了停止：不再发起下一轮模型调用，已做的工具步照常落库
+        if agent_stop.stopped():
+            return {
+                "answer": "已停止生成。",
+                "steps": steps,
+                "tools_used": used_tools,
+                "tool_counts": tool_counts,
+                "llm": "llm",
+                "plan": plan_state.steps,
+                "stopped": True,
+            }
         # 联网检索硬上限：普通问答 2 次（避免小模型反复搜拖慢首字），深研 6 次
         # （3 个角度起步，允许补搜反方证据）。到上限就从工具面摘掉 web_search，
         # 逼它用已有结果成文。
@@ -327,7 +357,7 @@ async def run_agent(    question: str,
                 )
             # 最终回答：流式输出（逐 token 推送到前端 markdown 渲染）
             # 先尝试流式；失败时退回非流式兜底
-            return await final_answer_result(
+            out = await final_answer_result(
                 client,
                 cfg,
                 messages,
@@ -337,6 +367,8 @@ async def run_agent(    question: str,
                 used_tools=used_tools,
                 tool_counts=tool_counts,
             )
+            out["plan"] = plan_state.steps  # 历史回看要能看到当轮清单与勾选
+            return out
 
         # 模型要求调用工具：先原样回填 assistant 消息，再执行工具并回填结果。
         # 若模型在调用工具的同时给出说明（如"我来查一下"），作为 thinking 过程展示。
@@ -360,8 +392,91 @@ async def run_agent(    question: str,
                 ],
             }
         )
+        # 并行只读：同一轮多个只读取数互不依赖，串行等于白等（对齐主流 harness 的
+        # 同轮并发工具）。只在「全部是内置只读工具 + Hook 不拦截」时才预跑，
+        # 写工具、MCP、web_search、计划/子代理一律保持原串行语义。
+        batch: dict[str, tuple[str, dict[str, Any], str, int, Exception | None]] = {}
+        if len(tool_calls) >= 2:
+            read_names = {t["function"]["name"] for t in READ_TOOLS}
+            cand: list[tuple[Any, str, dict[str, Any]]] = []
+            for tc in tool_calls:
+                nm = tc.function.name
+                if nm in ("todo_write", "delegate_read", "web_search") or nm not in read_names:
+                    cand = []
+                    break
+                _impl = tool_map.get(nm) or internal_impl.get(nm)
+                if _impl is None or (mcp_schemas and mcp_client.resolve_mcp_tool(nm)):
+                    cand = []
+                    break
+                try:
+                    a = json.loads(tc.function.arguments or "{}")
+                    if not isinstance(a, dict):
+                        cand = []
+                        break
+                except json.JSONDecodeError:
+                    cand = []
+                    break
+                try:
+                    if (await studio_pre_tool(nm, a)).get("blocked"):
+                        cand = []
+                        break
+                except Exception:  # noqa: BLE001 — Hook 故障按原路径处理
+                    cand = []
+                    break
+                cand.append((tc, nm, a))
+            if len(cand) >= 2:
+                impls = {
+                    nm: (tool_map.get(nm) or internal_impl[nm]) for _, nm, _ in cand
+                }
+                batch = await exec_many([(tc.id, nm, a) for tc, nm, a in cand], impls)
+                _log.info("agent.parallel_tools names=%s", [nm for _, nm, _ in cand])
+
         for tc in tool_calls:
             name = tc.function.name
+            if name == "todo_write":
+                # 计划不进工具执行链：改完状态就回一句"已记录"，前端卡同步刷新
+                try:
+                    plan_args = json.loads(tc.function.arguments or "{}")
+                    if not isinstance(plan_args, dict):
+                        plan_args = {}
+                except json.JSONDecodeError:
+                    plan_args = {}
+                messages.append(
+                    {"role": "tool", "tool_call_id": tc.id, "content": plan_state.apply(plan_args)}
+                )
+                await emit(plan_state.event(route))
+                continue
+            if name == "delegate_read":
+                try:
+                    task_args = json.loads(tc.function.arguments or "{}")
+                    task = str((task_args or {}).get("task") or "")[:500]
+                except json.JSONDecodeError:
+                    task = ""
+                await emit({
+                    "type": "tool",
+                    "data": {
+                        "id": tc.id, "name": name, "args": {"task": task},
+                        "status": "running", "node": "finalize", "ts": _now_ms(),
+                    },
+                })
+                brief = await agent_subagent.run_task(
+                    cfg, task, tool_schemas, {**tool_map, **internal_impl}
+                )
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": brief})
+                steps.append({
+                    "name": name, "args": {"task": task}, "summary": brief[:200],
+                    "status": "done", "duration_ms": 0,
+                })
+                await emit({
+                    "type": "tool",
+                    "node": "finalize",
+                    "data": {
+                        "id": tc.id, "name": name, "status": "done",
+                        "summary": brief[:200], "duration_ms": 0, "ts": _now_ms(),
+                    },
+                })
+                await emit({"type": "agent_step", "name": name, "args": {"task": task}, "summary": brief[:200]})
+                continue
             if name == "web_search":
                 # 工具面在 cap 后已摘掉 web_search，但模型可能仍按惯性调用；
                 # 执行层再守一次，避免「schema 已移除、实际还在搜」。
@@ -423,8 +538,9 @@ async def run_agent(    question: str,
             except json.JSONDecodeError:
                 args = {}
             # Studio pre_tool Hook：拦截 / 告警（默认拦截 shell、文件写入类外部工具）
+            # 预跑的只读批次已在预检时过了一遍 Hook，这里不重复调用
             try:
-                hook_result = await studio_pre_tool(name, args)
+                hook_result = {"blocked": False} if tc.id in batch else await studio_pre_tool(name, args)
                 if hook_result.get("blocked"):
                     messages.append(
                         {
@@ -483,19 +599,13 @@ async def run_agent(    question: str,
                     "status": "running", "node": "finalize", "ts": _now_ms(),
                 },
             })
-            started = time.monotonic()
-            try:
-                if mcp_hit is not None:
-                    # MCP 工具调用（外部服务器）
-                    with timed(f"mcp.{mcp_hit[1]}", tool=name):
-                        result = await mcp_client.call_mcp_tool(mcp_hit[0], mcp_hit[1], args)
-                else:
-                    with timed(f"tool.{name}", tool=name):
-                        result = tools.truncate_tool_result(await impl(args))
-                status = "done"
-            except Exception as exc:  # noqa: BLE001 — 工具失败回填错误，不让循环崩
-                result = f"工具执行失败：{type(exc).__name__}: {exc}"
-                status = "error"
+            if tc.id in batch:
+                status, result, duration_ms, exc = batch[tc.id]
+            else:
+                status, result, duration_ms, exc = await exec_tool(
+                    name, args, impl, mcp_hit, retry=name in READ_NAMES_SET
+                )
+            if status == "error" and exc is not None:
                 # P1 经验库：把失败「踩坑点」记入 reflections，供下次反思参考（异步不阻塞）
                 try:
                     await db.add_reflection(
@@ -506,10 +616,12 @@ async def run_agent(    question: str,
                     )
                 except Exception:  # noqa: BLE001 — 记录失败不影响主流程
                     pass
-            duration_ms = int((time.monotonic() - started) * 1000)
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
             # 反思重试（可配置）：工具失败时明确提示模型修正参数/换思路，下一轮自纠（防反复撞同一个错）
             if status == "error" and reflect:
+                # 自动重规划：失败那步标成"待换方式"并推给前端，再让模型自己改写计划
+                if plan and plan_state.block(name, str(result)[:80]):
+                    await emit(plan_state.event(route))
                 # 参考经验库里的历史踩坑点，避免重复同一个错误
                 lessons = await db.list_reflections(limit=5)
                 lesson_txt = ""
@@ -521,7 +633,8 @@ async def run_agent(    question: str,
                     "role": "system",
                     "content": (
                         "上一次工具调用失败了。请反思原因（参数、关键词、流程），修正后重试，"
-                        "不要重复同样的错误；若确实无法完成，如实告诉用户。"
+                        "不要重复同样的错误；若计划里有这一步，请用 todo_write 把它改写成替代方案"
+                        "或标记保留；若确实无法完成，如实告诉用户。"
                         + (lesson_txt or "")
                     ),
                 })
@@ -544,13 +657,18 @@ async def run_agent(    question: str,
         # 每轮工具结果回填后按 token 预算压缩：真正会让上下文膨胀的是 tool 结果，
         # 而不是循环开始前那一条 user 问题。压缩只动旧轮次/超长工具头部，
         # 不拆 assistant(tool_calls)→tool 配对，避免压缩后请求被端点判 400。
-        messages = await _compress_history(messages, cfg, max_tokens=context_budget)
+        messages = agent_plan.reinject(
+            await _compress_history(messages, cfg, max_tokens=context_budget), plan_state
+        )
 
     # 轮次用尽：不要让整次问答作废，交给收尾请求兜底成文（失败抛降级）。
-    return await wrap_up_answer(
+    out = await wrap_up_answer(
         client, cfg, messages, emit, steps=steps, max_turns=MAX_TURNS
     )
+    out["plan"] = plan_state.steps
+    return out
 
+from . import agent_plan, agent_subagent  # noqa: F401,E402 — 执行计划 / 只读子代理
 from .agent_history import _compress_history  # noqa: F401,E402 — run_agent 使用
 from .agent_tooling import (  # noqa: F401,E402 — 对外同名导出
     ALLOWED_IMPL,
@@ -561,4 +679,6 @@ from .agent_tooling import (  # noqa: F401,E402 — 对外同名导出
     WRITE_EXCLUDED,
     _tool_summary,
 )
+
+READ_NAMES_SET = {t["function"]["name"] for t in READ_TOOLS}
 

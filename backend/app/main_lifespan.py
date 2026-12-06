@@ -86,6 +86,13 @@ def _local_vault_passphrase() -> str:
 async def lifespan(app_ref: FastAPI):
     log.info("moneyhelper backend starting up")
     await db.init_db()
+    # 调用追踪生命周期：启动时清一次老记录（90 天 / 5 万行），失败不影响启动
+    try:
+        pruned = await db.prune_llm_calls()
+        if pruned:
+            log.info("llm_calls pruned=%s", pruned)
+    except Exception as e:  # noqa: BLE001 — 清理失败只是库大一点
+        log.warning("llm_calls prune failed: %s", e)
     # vault 初始化：优先环境变量；没设时用本机自动生成并持久化的口令，
     # 否则单机用户连 API Key 都存不进去（fail-closed 会把"能存"直接变成"不能存"）。
     vault_pass = os.getenv("VAULT_PASSPHRASE", "").strip()
@@ -103,10 +110,6 @@ async def lifespan(app_ref: FastAPI):
     # 首次启动无用户时，从环境变量创建管理员（可选）
     await _maybe_create_admin()
     await scheduler.start()
-    # Langfuse 观测：懒初始化（没配 env 就 no-op）
-    from . import observability
-
-    observability._init()
     # Agent 配置：初始化默认角色/skills/工具配置
     await agent_config.init_default_config()
     # Studio 默认包：提示词 / 约束 / Hook / 内置工具（非空起步）
@@ -139,8 +142,6 @@ async def lifespan(app_ref: FastAPI):
     await llm.aclose()
     vault.reset_cache()
     await db.close_db()
-    # Langfuse flush：把缓存的 trace 刷出去
-    observability.flush()
     log.info("moneyhelper backend shutdown complete")
     # 关闭 agent HITL 进程内注册表持有的磁盘连接（同步 sqlite3，需在 loop 关闭前清理）
     from .agent_graph import close_checkpoints

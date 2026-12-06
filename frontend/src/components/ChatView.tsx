@@ -77,7 +77,7 @@ export function ChatView({
     showSteps, exportOn, scrolledUp, handleListScroll,
     voiceOn, voiceOutputOn, suggestions, hasData, webSearch, setWebSearch,
     deepResearch, setDeepResearch, answerMode, setAnswerMode,
-    stream, streamingMsg, finishedMessages,
+    stream, streamingMsg, finishedMessages, stopping,
     bubbleCallbacks, listening, scrollNow, stableEdit,
     stableSend, stableSendInput, stableStop, stableToggleVoice,
     uploadAttachment, referenceAttachment, removeAttachment, refreshBootstrap,
@@ -503,6 +503,7 @@ export function ChatView({
           input={input}
           onInputChange={setInput}
           busy={stream.isPending}
+          stopping={stopping}
           listening={listening}
           voiceOn={voiceOn}
           webSearch={webSearch}

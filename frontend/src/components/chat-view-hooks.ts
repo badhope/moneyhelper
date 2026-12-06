@@ -46,7 +46,12 @@ export function mapRunsToMessages(runs: RunRecord[]): ChatMessage[] {
             summary: "",
             status: "done" as const,
           })),
+      // 当轮计划随回答落库：历史里也显示清单与勾选，而不是只在直播时有
+      plan: r.plan && r.plan.length
+        ? { steps: r.plan, mode: "agent" as const, route: r.route ?? "" }
+        : undefined,
       runId: r.id,
+      stopped: r.stopped ? true : undefined,
       // 来源随回答落库（route/llm/route_reason）：有就显示真实来源，
       // 旧记录或空值一律留空 —— 拿不到就不说，不猜。
       meta: {
@@ -403,6 +408,7 @@ export function streamEventPatch(
         actions: (ev.actions as { tab: string }[] | undefined) ?? [],
         sources: (ev.sources as import("@/lib/types").AnswerSource[] | undefined) ?? [],
         runId: Number(ev.run_id) > 0 ? Number(ev.run_id) : undefined,
+        stopped: ev.stopped === true ? true : undefined,
         pending:
           ev.pending_token
             ? { token: String(ev.pending_token), summary: String(ev.pending_summary ?? "") }

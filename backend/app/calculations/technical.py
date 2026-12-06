@@ -60,7 +60,6 @@ def technical_analysis(points: list[dict[str, Any]]) -> dict[str, Any] | None:
     signals = build_signals(
         points,
         ma["ma5"],
-        ma["ma10"],
         ma["ma20"],
         macd_vals["dif"],
         macd_vals["dea"],

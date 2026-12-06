@@ -2,6 +2,103 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复 + 模型层治理）
+
+### 观测：一问一条链（trace_id）
+
+- 每次问答生成 `trace_id`，模型调用与 `runs` 都记同一个值；设置页「最近模型调用」多了「最近问答（按轮次）」：一个问题花了几次调用、多少钱、多少秒，不再和同会话其他问题混在一起。
+- 老库升级顺序修正：`trace_id` 索引改到补列之后建（此前写在建表脚本里，老库首启直接报 `no such column`）。补了老库迁移回归测试。
+- 评测记录改为按模型分组：一个模型一行，能力/工具各取最新一条并标出与同口径上一条的涨跌。
+- 消掉两处被子进程 import（litellm 约 12s）顶到 30s 上限的假 flake；`test_agent_calls_tool_then_answers` 不再打真实行情接口。
+- 前端主包按依赖族再拆出 `ui` 块（Radix + 图标），`index` 777→696 kB，构建告警消失。
+
+### 验收：评测合成一条线（能力 / 工具共一张表）
+
+- 去掉了 `/api/eval/leaderboard` 背后的进程内数组：50 题能力评测与夜间 9 题工具评测统一写 `eval_runs(kind,model,total,passed,score_pct,details)`，重启不再丢分。
+- 设置页只留「评测记录」一处：两种口径并排按时间显示（能力/工具徽章），换模型前后、改提示前后能直接对比。
+- 夜间脚本 `ai_finance_eval.py` 跑完写同一条记录；本地用真实数据目录跑就能在应用里看到，夜间临时库仍只出 artifact。
+- `/api/eval/leaderboard` 改为读库（每模型最近一次），`/api/eval/ledger` 的“最近一次错题”也改从库取；删掉 `model_eval.leaderboard` 与空种子这套平行实现。
+
+### 验收：点踩样本自动进候选题库
+
+- 点踩回答即样本：`save_run_feedback` 在 rating<0 时把「问题原话 + 当时调用的工具」收进 `eval_candidates`（同题去重，重复点踩不留多条）。
+- 人工确认才进题库：设置页「模型评测」加候选面板，采纳/忽略逐条操作；采纳后「复制 N 题」导出成 `ai_finance_eval.py` 的 CASES 片段，避免把偶发误判固化成判据。
+- 接口：`GET /api/eval/candidates`、`POST /api/eval/candidates/{id}`、`GET /api/eval/candidates/export`。
+
+### 成本与可控：提示缓存 + 优雅停止
+
+- **Anthropic 提示缓存**：`cache_mark` 给 claude 系模型的稳定前缀（system）打 `cache_control` 断点，工具循环每轮重发的同一份提示按缓存计价；OpenAI 系自动前缀缓存无需标记，其他端点原样透传。缓存命中 token 落 `llm_calls.cached_tokens`，追踪面板汇总行与单条行显示"缓存 N tok"。
+- **优雅停止**（`POST /api/ask/stop`）：停止信号按会话注册（ContextVar 绑定，后台任务不受影响），agent 在每轮开头与每个流式 token 处收口——部分回答照常走 final/落库，`runs.stopped` 让历史回看分辨"没答完"；停止后不再发收尾请求。前端停止按钮改为先通知后端收口（按钮置灰"正在停止…"），通知失败才硬断连兜底；切会话/卸载仍是硬取消。
+
+### 清理：死代码与重复实现归零
+
+- 删除从未被生产调用的遗留：`context.trim_messages`（已被 ctx_budget 取代）、`dept_models.to_orders`（`_sanitize` 的弱化副本）、`dept_dispatch.parse_plan_json`（与 llm 层 JSON 提取重复）、`auth.admin_only`、`logging_utils.log_path`、`audit_report._fmt_amount`、observability 的 `_init/flush` 空壳与 Langfuse 残留注释。
+- 删除从未使用的参数（回测 `_metrics.cost_unused`、信号 `build_signals.ma10`）与不可达分支（发票二维码解码 else）；vulture 高置信死代码扫描归零。
+
+### 评测与可观测：基线可回归、耗时可归因
+
+- **夜间真模型评测**（`eval-nightly`，02:00 CST）：真模型跑 9 道财务题，判「调对工具 / 数字来自库 / 缺数据诚实」；不花每次 push 的钱，只在夜间出分并留 artifact。`ai_finance_eval.py` 新增 `--save-baseline/--baseline/--tolerance`，基线里通过的题这次失败即回归失败；空基线不设门禁，避免用未验证分数卡住提交。
+- **工具耗时归因**：`/api/llm/traces` 复用进程内 `timed` 埋点，按工具名返回 count/avg/max/errors；设置页追踪面板加一行「最慢工具」，直接回答时间花在哪个工具上，不新建统计表或组件。
+
+### 编排层：执行计划（对齐主流 Agent）
+
+- **计划是模型调用的工具**（对齐 Claude Code TodoWrite / Cursor plan mode）：多工具场景给模型 `todo_write`，自己写 2-5 步清单、执行中勾选 done、计划不适用时直接改写；单步/闲聊不写。计划工具不发真实工具调用，只更新状态并推 `plan` 事件，前端计划卡显示 ✓/进行中。
+- **计划扛过压缩**（对齐 Claude Code "plan 在 compaction 后重新注入"）：`ctx_budget` 压缩掉早期轮次时，计划块自动重挂到 system 之后，长任务不会丢目标；重复计划块自动去重。
+- 开关沿用设置页「执行计划」，文案改为"多步任务先给计划、执行中逐项勾选"。
+- **工具执行器收敛**：`tool_exec.py` 成为唯一执行实现（主循环、并发批、子代理共用），删掉两处各自维护的 try/truncate/耗时逻辑；只读工具遇瞬时故障（超时/连接/IO）自动重试一次，逻辑错误不重试（不做语义替换，避免把"没行情"变成"错行情"）。
+- **同轮只读工具并发**：一轮里模型要多个只读取数时用 `asyncio.gather` 并发执行（写工具/MCP/web_search/计划/子代理仍串行），工具消息按原顺序回填，失败仍逐条反思；只读并发不会因先后顺序改变结果。
+- **失败自动重规划**：工具调用失败且反思开启时，计划里当前那步立刻加注"（工具 失败：原因）"并推一版计划卡，同时给模型下达"用 todo_write 改写该步或换工具"的指令；代码不替模型编方案，只把卡点摆到台面上。
+- **计划完成率**（`GET /api/llm/plan-stats`）：近 N 天跑过几个清单、共几步、勾掉几步；只算写过计划的轮次，没写计划的问答不进分母。设置页「执行计划」下方一行显示（无数据不占位）。
+- **追踪面板汇总行**：近 N 次调用一行看清"总次数 / 子代理 / 工具 / 成本 / 裁剪 token"，`kind=subagent` 显示为可读的"子代理"；聚合是纯前端函数（`trace-summary.ts`），不新增接口。
+
+- **计划落库**：`runs.plan_json` 存当轮清单与勾选结果，历史回看/刷新后仍能看到"它当时打算怎么做、做完没"；老库自动补列。
+- **只读子代理（深研专属）**：`delegate_read` 把多表取数交给独立上下文的子代理，只回 300 字要点（含数字与口径），工具原始 JSON 不进主对话；子代理工具面只含 `READ_TOOLS`，写工具与再委派物理不可见。仅 `deep_research` 且工具 ≥4 时开放。
+
+### 模型层治理（调用追踪可诊断 + 生命周期 + 用量预警）
+
+- **裁剪事实入库**：`llm_calls` 新增 `trim_clipped` / `trim_dropped`，上下文预算真的截了才记，追踪面板显示"裁剪 N"，回答变短时能直接分辨是历史太长还是工具太肥。
+- **追踪表生命周期**：启动时 `prune_llm_calls`（90 天 + 5 万行双闸），旧库自动补列，清理失败不影响启动。
+- **80% 用量预警**：设置页预算块到 80% 提前提示"再聊几轮就会降级为内置分析"，不再等 100% 静默降级才让用户察觉。
+
+### 新增
+
+- **模型用量预算闸**（`llm_budget.py`）：按租户统计 `runs` 表真实回传的 token，日/月预算（0=不限）超限后自动降级为内置分析/模板，四个调用路径（流式叙述、短文本、JSON、agent 工具循环）共用一个 `allow()`；检查失败一律放行（fail-open），60s 缓存避免扫表。设置页可配"每日/每月上限"并显示今日/本月已用。
+- **备选模型链可配**：`model_fallback`（逗号分隔）优先于内置廉价档；`LLM_FALLBACK_MODELS` 环境变量兜底。
+- **自动记忆抽取**：问答落库后后台跑一遍确定性规则（固定收支、资产负债、明确偏好），命中才写，最多两条，去重沿用 `add_memory`；"记住…"已由记忆指令处理的不重复抽，技能开关关闭时不写。零模型调用。
+- **跨会话按需检索**：问句出现"上次/之前/以前/last time"等指代时，用 BM25 从历次问答里取最相关的 2 条（各 200 字）注入，标明"可能来自其他会话"；无指代不检索，避免噪声。
+- **分段配额**：上下文预算里给长期记忆 10%、会话历史 20%、知识库 15%、项目卡 10%、跨会话背景 6~8% 各设上限，超了只压自己，不再互相挤占；仍超预算时轮流压缩最肥的那条非首 system。
+- **长期记忆按相关度注入**：此前把 `user_memory` 里最早的 5 条无差别塞进 system（400 字），而上游 super 节点算好的 BM25 召回结果只打了一条日志、从未进 prompt——检索白算、记忆多了还会把相关的那条挤出去。现在注入走 `mem.recall(question)` 取相关度前 5，上限 1200 字；super 里那段死召回删掉，记忆只在装配处检索一次。
+- **跨对话背景（新会话开场）**：本会话还没有摘要、且轮次 ≤2 时，自动带上"最近一次别的会话"的摘要（14 天内、600 字封顶），并明确标注"不是本会话、无关请忽略、数字以本轮工具为准"；通用分支（`only_route`）不注入，财务内容不出通用链路。
+- **上下文预算（`ctx_budget.py`）**：每次请求在发出去之前先过窗口守卫——窗口取 `LLM_CONTEXT_LIMIT` 覆盖 > LiteLLM 模型表；配额固定为 system ≤25%、工具消息 ≤50%，超出先截工具（留头尾）、再丢最旧对话、最后截当前问题，system 与最后一条 user 永不动。工具 schema 的 token 也预留，不再被压缩挤掉。压缩本身打 warning，便于回答"为什么这轮变短了"。
+- **调用级追踪（llm_calls）**：每次模型调用落一条事实记录（模型/供应商/token/成本/延迟/是否走备选/成败），不记 prompt 正文（财务明细不出本机）。`GET /api/llm/traces` 与设置页"最近模型调用"面板可查；写入 best-effort，库未初始化或跨事件循环时直接跳过，绝不影响问答。
+- **JSON 结构化输出**：`json_complete(schema=...)` 支持严格 JSON Schema——qwen/doubao/anthropic/gemini 与官方 OpenAI 端点用 `json_schema`，其余先退 `json_object`，再退无 `response_format`，最后保留正则兜底；问题路由分类已用上枚举约束。
+- **评测门禁进入 CI**：`scripts/eval-gate.py` 校验 50 题题库完整性（ID 唯一/6 维度/判据类型）+ 8 条金标判分（全角数字、亏损无负号、互斥词），不调模型、不花钱；hygiene 作业与 `verify-all.sh` 同步执行。
+
+### 变更
+
+- 模型调用参数组装收敛为 `llm_stream._kwargs` + `_models`：超时/温度/重试/端点只有一处定义，修掉"改超时只改两处"的重复隐患；`_config()` 的 DB/env 两段合并为 `_build_cfg()`。
+- 用量预算与备选链变更即时生效（设置保存时同时 `llm.invalidate()` 与 `llm_budget.invalidate()`）。
+
+### 变更（平台收口与交付）
+
+- **同步范围收口到三平台**：GitHub（badhope）为唯一主仓，GitCode / Gitee 为只读镜像。`mirror-sync.yml` 删除已 404 的两个 GitHub 镜像账号 job，`release.yml` 的 tag 同步改为 GitCode + Gitee（用 `oauth2` 认证，不再依赖弃用账号的 token）。
+- **桌面更新链路止血**：`tauri.conf.json` 的 updater 端点与 `releases/*/latest.json` 的下载地址此前指向已弃用账号（404），现改回 `github.com/badhope/moneyhelper`；GitCode 作为第二来源保留。桌面"检查更新"在废弃账号下必然失败，这是用户可见故障，不是配置洁癖。
+- **文档同步**：`BASELINE.md` 的"五远端"改为"三平台同步"的当前口径；其余引用了弃用账号链接的文档统一回主仓。
+
+### 修正
+
+- **跨月假红**：`test_banking_flow` / `test_procurement_flow` / `test_gl_autopilot` / `test_goals_memory` 把账期写死为 2026-11，2026-12-05 全量回归实测 6 项失败（单据号变成 `PAY-202612-`、2026-11 期间未打开、截止月=当月的目标建议额为 `None`）。用例改为按当前月份生成账期与日期，服务端行为未变。
+
+### 修正（预算闸真正生效）
+
+- 预算闸此前**从未真正拦过调用**：`fetch_one` 返回的是 `sqlite3.Row`，代码却按 dict 调 `.get("n")`，一旦设了预算就抛 `AttributeError`，被 fail-open 吞掉并显示为 `check_failed`——面板上的"今日已用"也就永远是 0。改为按行取列。
+- 统计口径从 `runs` 切到 `llm_calls`：原来只算成文那一次调用，工具轮/JSON 分类/摘要全漏；现在每次真实调用都计入，预算与"实际花了多少"对齐。
+
+### 修正（预算计费口径收口）
+
+- **升级当天不跳变**：以本租户第一条 `llm_calls` 为界，界前 `runs` 的历史用量照常计入，界后只认 `llm_calls`；既不漏算工具轮，也不把成文那一次算两遍。
+- `runs.tokens_in/tokens_out` 明确为"仅展示/上下文估算，不参与计费"（`save_run` 注释与口径绑定），避免以后有人再拿它做闸门。
+
 ## [4.27.2] - 2026-11-25（更新入口打磨）
 
 ### 修正

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from ._core import (
@@ -53,6 +53,18 @@ async def set_conversation_summary(
     )
     await conn.commit()
     return {"ok": True}
+
+async def last_other_summary(thread_id: str, days: int = 14) -> dict[str, Any] | None:
+    """最近一次「别的会话」的摘要，供新会话开场时做跨对话背景。"""
+    cutoff = (datetime.now().astimezone() - timedelta(days=days)).isoformat(timespec="seconds")
+    rows = await fetch_all(
+        "SELECT thread_id, summary, updated_at FROM conversation_summary"
+        " WHERE user_id=? AND thread_id<>? AND updated_at>=?"
+        " ORDER BY updated_at DESC LIMIT 1",
+        (current_user_id(), thread_id, cutoff),
+    )
+    return rows[0] if rows else None
+
 
 async def clear_conversation_summary(thread_id: str) -> dict[str, Any]:
     """删除某会话摘要（会话重置/清理时用）。"""

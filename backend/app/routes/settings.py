@@ -7,7 +7,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
-from .. import analysis, auth, db, llm, scheduler, vault
+from .. import analysis, auth, db, llm, llm_budget, scheduler, vault
 from ..quotes import invalidate_quotes_cache
 
 
@@ -28,6 +28,8 @@ NUMERIC_KEYS = (
     "auto_refresh_seconds",
     "agent_tool_turns",
     "agent_context_tokens",
+    "ai_daily_token_budget",
+    "ai_monthly_token_budget",
 )
 QUOTE_MODES = ("auto", "snapshot", "eastmoney")
 COLOR_SCHEMES = ("cn", "us")
@@ -52,7 +54,13 @@ TEXT_SCALES = ("normal", "large", "xlarge")
 # 灵活化：base_url 允许留空走 OpenAI 默认；model 允许留空走模型默认；api_key 可含前缀（sk- 等）。
 AI_TEXT_KEYS = ("ai_base_url", "ai_api_key", "ai_model")
 # 付费/自由文本设置：直存（长度截断），如晨报关注要点（可 AI 生成）
-FREE_TEXT_KEYS = ("report_focus", "custom_system_prompt", "model_route_economy", "model_route_deep")
+FREE_TEXT_KEYS = (
+    "report_focus",
+    "custom_system_prompt",
+    "model_route_economy",
+    "model_route_deep",
+    "model_fallback",
+)
 # 模型点亮：逗号分隔的模型名白名单（P0 模型点亮），列表直存但做目录校验
 MODEL_LIST_KEYS = ("enabled_models",)
 AI_KEY_MAX_LEN = 2000
@@ -67,6 +75,8 @@ NUMERIC_RANGES: dict[str, tuple[float, float]] = {
     "auto_refresh_seconds": (30, 86400),
     "agent_tool_turns": (1, 30),
     "agent_context_tokens": (2000, 128000),
+    "ai_daily_token_budget": (0, 100_000_000),
+    "ai_monthly_token_budget": (0, 100_000_000),
 }
 
 
@@ -220,9 +230,12 @@ async def put_settings(
     analysis.invalidate_dashboard_cache()
     # AI 配置变化后使 llm 重新读取
     if any(
-        k in applied for k in ("ai_enabled", "ai_base_url", "ai_api_key", "ai_model")
+        k in applied
+        for k in ("ai_enabled", "ai_base_url", "ai_api_key", "ai_model", "model_fallback")
     ):
         llm.invalidate()
+    if any(k in applied for k in ("ai_daily_token_budget", "ai_monthly_token_budget")):
+        llm_budget.invalidate()
     if "quote_source_mode" in applied:
         await invalidate_quotes_cache()
     if "report_time" in applied:

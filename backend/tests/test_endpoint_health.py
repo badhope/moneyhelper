@@ -53,6 +53,7 @@ class TestNoServerErrors:
     """用 ASGI transport 逐端点探测（比起真实服务快，且不依赖网络）。"""
 
     @pytest.mark.asyncio
+    @pytest.mark.timeout(120)  # 逐个探测 50+ 端点，满载时 30s 不够（实测 27s）
     async def test_get_endpoints_never_500(self, client):
         paths = _openapi()["paths"]
         gets = sorted(p for p, ops in paths.items() if "get" in ops and "{" not in p)
