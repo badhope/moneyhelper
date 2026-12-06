@@ -19,10 +19,6 @@ log = _get_logger(__name__)
 
 router = APIRouter()
 
-# 进程内排行榜（本轮评测结果）。不做持久化：排行榜是"这次跑出来的"，
-# 重启后重新评测即可，避免把一次性结果当成长期事实写进库。
-_results: list[dict[str, Any]] = []
-_last_result: dict[str, Any] = {}
 
 
 @router.get("/api/eval/questions")
@@ -49,19 +45,15 @@ async def eval_run(payload: dict | None = None) -> dict[str, Any]:
         max_q = 0
     result = await model_eval.evaluate_model(model, category, max_questions=max_q)
     if result.get("scored"):
-        _last_result.clear()
-        _last_result.update(result)
-        _results.append(
-            {
-                "model": result.get("model"),
-                "score_pct": result.get("score_pct"),
-                "passed": result.get("passed"),
-                "question_count": result.get("question_count"),
-                "graded_at": result.get("graded_at"),
-            }
+        # 与夜间工具评测共用 eval_runs：一次评测一条记录，趋势/排行榜都从库里读
+        await db.record_eval(
+            kind="capability",
+            model=str(result.get("model") or ""),
+            total=int(result.get("question_count") or 0),
+            passed=int(result.get("passed") or 0),
+            score_pct=result.get("score_pct"),
+            details=result.get("details") or [],
         )
-        # 只保留最近 50 次，避免进程内无限增长
-        del _results[:-50]
     return result
 
 
@@ -86,10 +78,11 @@ async def eval_ledger(payload: dict | None = None) -> dict[str, Any]:
     details = payload.get("details")
     model = str(payload.get("model") or "default")
     if not isinstance(details, list) or not details:
-        if not _last_result:
+        latest = await db.latest_eval()
+        if not latest:
             return {"ok": False, "error": "还没有可沉淀的评测结果，先跑一次 /api/eval/run"}
-        details = _last_result.get("details") or []
-        model = str(_last_result.get("model") or "default")
+        details = latest.get("details") or []
+        model = str(latest.get("model") or "default")
     wrong = [d for d in details if isinstance(d, dict) and not d.get("passed")]
     written = 0
     for d in wrong:
@@ -120,9 +113,16 @@ async def eval_ledger_list(limit: int = 50) -> dict[str, Any]:
 
 @router.get("/api/eval/leaderboard")
 async def eval_leaderboard() -> dict[str, Any]:
-    """排行榜：本次进程内跑过的模型成绩，按分数降序。没有数据时返回空，不塞假条目。"""
-    rows = model_eval.leaderboard(_results)
+    """排行榜：库里每个模型最近一次成绩，按分数降序。没有数据返回空，不塞假条目。"""
+    rows = await db.eval_leaderboard()
     return {"count": len(rows), "leaderboard": rows}
+
+
+@router.get("/api/eval/history")
+async def eval_history(limit: int = 30, kind: str = Query(default="")) -> dict[str, Any]:
+    """评测趋势：能力/工具两种口径同一张表，前端按 kind 区分展示。"""
+    rows = await db.list_eval_runs(limit=limit, kind=kind)
+    return {"count": len(rows), "runs": rows}
 
 
 # ---------------------------------------------------------------------------

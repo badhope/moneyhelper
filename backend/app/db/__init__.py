@@ -65,6 +65,7 @@ from .authz_shadow import (
     shadow_summary,
 )
 from .backup import export_data, import_backup, monthly_trend
+from .eval_runs import leaderboard as eval_leaderboard, latest_eval, list_eval_runs, record_eval
 from .eval_pool import add_candidate, export_cases, list_candidates, set_candidate_status
 from .llm_trace import prune_llm_calls, recent_llm_calls, record_llm_call
 from .banking import (
@@ -716,6 +717,10 @@ __all__ = [
     "recent_llm_calls",
     "prune_llm_calls",
     "add_candidate",
+    "record_eval",
+    "list_eval_runs",
+    "latest_eval",
+    "eval_leaderboard",
     "list_candidates",
     "export_cases",
     "set_candidate_status",

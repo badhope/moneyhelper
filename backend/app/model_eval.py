@@ -255,6 +255,5 @@ __all__ = [
     "evaluate_model",
     "get_questions",
     "judge",
-    "leaderboard",
     "score_answers",
 ]

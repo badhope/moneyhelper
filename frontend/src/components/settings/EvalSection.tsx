@@ -55,27 +55,35 @@ interface FeedbackSummary {
   top_reasons: { reason: string; count: number }[];
 }
 
-interface LeaderRow {
+interface EvalRun {
+  id: number;
+  kind: string;
   model: string;
-  score_pct: number;
+  total: number;
   passed: number;
-  question_count: number;
-  graded_at: string;
+  score_pct: number;
+  created_at: string;
 }
 
 export function EvalSection() {
   const { t } = useI18n();
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<EvalResult | null>(null);
-  const [rows, setRows] = useState<LeaderRow[]>([]);
+  const [runs, setRuns] = useState<EvalRun[]>([]);
   const [error, setError] = useState("");
   const [showDetails, setShowDetails] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackSummary | null>(null);
+
+  const loadHistory = () =>
+    api<{ runs: EvalRun[] }>("/api/eval/history?limit=20")
+      .then((r) => setRuns(r.runs ?? []))
+      .catch(() => setRuns([]));
 
   useEffect(() => {
     api<FeedbackSummary>("/api/feedback/summary")
       .then(setFeedback)
       .catch(() => setFeedback(null));
+    void loadHistory();
   }, []);
 
   const run = async (maxQuestions = 0) => {
@@ -87,10 +95,7 @@ export function EvalSection() {
         body: JSON.stringify({ max_questions: maxQuestions }),
       });
       setResult(r);
-      if (r.scored) {
-        const lb = await api<{ leaderboard: LeaderRow[] }>("/api/eval/leaderboard");
-        setRows(lb.leaderboard ?? []);
-      }
+      if (r.scored) await loadHistory();
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -229,20 +234,25 @@ export function EvalSection() {
         </div>
       )}
 
-      {rows.length > 0 && (
+      {runs.length > 0 && (
         <div className="mt-3">
           <div className="mb-1 flex items-center gap-1.5 text-xs font-medium">
             <Award className="w-3.5 h-3.5 text-muted-foreground" />
-            {t("settings.evalLeaderboard")}
+            {t("settings.evalHistory")}
           </div>
           <div className="space-y-0.5">
-            {rows.map((r, i) => (
-              <div key={`${r.model}-${r.graded_at}-${i}`} className="flex items-baseline gap-2 text-[11px]">
-                <span className="w-4 text-muted-foreground">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate">{r.model}</span>
+            {runs.map((r) => (
+              <div key={r.id} className="flex items-baseline gap-2 text-[11px]">
+                <Badge variant="muted" className="shrink-0">
+                  {r.kind === "agent" ? t("settings.evalKindAgent") : t("settings.evalKindCapability")}
+                </Badge>
+                <span className="min-w-0 flex-1 truncate">{r.model || "-"}</span>
                 <span className="tabular-nums">{r.score_pct}</span>
                 <span className="text-muted-foreground">
-                  {r.passed}/{r.question_count}
+                  {r.passed}/{r.total}
+                </span>
+                <span className="shrink-0 text-muted-foreground">
+                  {r.created_at.slice(5, 16).replace("T", " ")}
                 </span>
               </div>
             ))}

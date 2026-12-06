@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复 + 模型层治理）
 
+### 验收：评测合成一条线（能力 / 工具共一张表）
+
+- 去掉了 `/api/eval/leaderboard` 背后的进程内数组：50 题能力评测与夜间 9 题工具评测统一写 `eval_runs(kind,model,total,passed,score_pct,details)`，重启不再丢分。
+- 设置页只留「评测记录」一处：两种口径并排按时间显示（能力/工具徽章），换模型前后、改提示前后能直接对比。
+- 夜间脚本 `ai_finance_eval.py` 跑完写同一条记录；本地用真实数据目录跑就能在应用里看到，夜间临时库仍只出 artifact。
+- `/api/eval/leaderboard` 改为读库（每模型最近一次），`/api/eval/ledger` 的“最近一次错题”也改从库取；删掉 `model_eval.leaderboard` 与空种子这套平行实现。
+
 ### 验收：点踩样本自动进候选题库
 
 - 点踩回答即样本：`save_run_feedback` 在 rating<0 时把「问题原话 + 当时调用的工具」收进 `eval_candidates`（同题去重，重复点踩不留多条）。

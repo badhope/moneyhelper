@@ -233,6 +233,18 @@ async def main() -> int:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     print(f"\n汇总：{passed}/{len(rows)} 通过")
 
+    # 与设置页评测共用一张记录表：本地跑完应用里就能看到趋势（夜间临时库则只进 artifact）
+    try:
+        await db.record_eval(
+            kind="agent",
+            model=os.getenv("LLM_MODEL", ""),
+            total=len(rows),
+            passed=passed,
+            details=[r for r in rows if not r.get("ok")],
+        )
+    except Exception:  # noqa: BLE001 — 记录失败不影响评测结论
+        pass
+
     out = _arg("--save-baseline")
     if out:
         summary["generated_at"] = int(time.time())
