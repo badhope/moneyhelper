@@ -63,8 +63,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # 镜像同步：tag 也要同步到其他两个 GitHub 镜像与国内平台，
-  # 否则镜像站的 Release 页面与主仓不一致。
+  # 镜像同步：tag 也要同步到 GitCode / Gitee，否则镜像站的 Release 页面与主仓不一致。
+  # 已弃用的两个 GitHub 镜像账号不再推送：仓库已 404，
+  # 推送失败还会被当成"已同步"。
   mirror-tags:
     runs-on: ubuntu-latest
     needs: release
@@ -73,20 +74,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: 同步 tag 到镜像
+      - name: 同步 tag 到国内平台
         env:
-          GH_X33834: ${{ secrets.GH_X33834_TOKEN }}
-          GH_MORNINGSTAR: ${{ secrets.GH_MORNINGSTAR_TOKEN }}
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
           set -euo pipefail
           push_tag() {
-            local repo="$1" token="$2"
+            local host="$1" token="$2"
             if [ -z "$token" ]; then
-              echo "跳过 $repo（未配置 token）"
+              echo "跳过 ${host}（未配置 token）"
               return 0
             fi
-            git push "https://x-access-token:${token}@github.com/${repo}.git" \
-              "${GITHUB_REF_NAME}" 2>&1 | tail -2 || echo "同步 $repo 失败（不阻断主流程）"
+            git push "https://oauth2:${token}@${host}/badhope/moneyhelper.git" \
+              "${GITHUB_REF_NAME}" 2>&1 | tail -2 || echo "同步 ${host} 失败（不阻断主流程）"
           }
-          push_tag "X33834/moneyhelper" "$GH_X33834"
-          push_tag "Morningstar202604/moneyhelper" "$GH_MORNINGSTAR"
+          push_tag "gitcode.com" "$GITCODE_TOKEN"
+          push_tag "gitee.com" "$GITEE_TOKEN"

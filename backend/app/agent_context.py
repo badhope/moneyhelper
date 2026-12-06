@@ -14,6 +14,9 @@ from .logging_utils import get_logger
 
 log = get_logger(__name__)
 
+# 出现这些指代词才去翻历史会话；否则每轮都检索既慢又容易带偏
+_CROSS_CUES = ("上次", "之前", "以前", "上回", "前面聊", "earlier", "last time", "previously")
+
 
 async def build_turn_context(
     question: str,
@@ -114,16 +117,45 @@ async def build_turn_context(
     # 仅财务分支注入（inject_memories=True）；通用 agent 分支不注入，隐私边界不变。
     # 「设置 → Agent」关闭长期记忆技能后同样不注入（技能开关真正生效）。
     long_mem_on = await agent_config.is_skill_enabled("long_memory")
-    memories = await db.list_memory() if (inject_memories and long_mem_on) else []
+    # 按当前问题检索（本地 BM25），不是把库里前 5 条无差别塞进去：
+    # 记忆多了以后"先到先得"会把真正相关的挤出去，等于白存。
+    from . import mem
+
+    memories = await mem.recall(question, limit=5) if (inject_memories and long_mem_on) else []
     if memories:
-        mem_text = "\n".join(f"- {m['content']}" for m in memories[:5])
+        mem_text = "\n".join(f"- {m['memory']}" for m in memories if m.get("memory"))
         messages.append(
             {
                 "role": "system",
-                "content": "用户长期记忆（用户主动要求记住的，作上下文参考，需要精确数字仍以工具结果为准）：\n"
-                + mem_text[:400],
+                "content": "用户长期记忆（按与本问的相关度检索，作上下文参考；需要精确数字仍以工具结果为准）：\n"
+                + mem_text[:1200],
             }
         )
+    # 跨会话按需检索：用户明确提到"上次/之前"时，从历次问答里 BM25 找最像的片段。
+    # 不做全量注入（那是噪声），只在有指代时取前 2 条，200 字封顶。
+    if inject_memories and any(c in question.lower() for c in _CROSS_CUES):
+        try:
+            runs = await db.list_runs(None, 40)
+            chunks = [
+                {"content": f"问：{str(r.get('question') or '')[:120]}\n答：{str(r.get('answer') or '')[:200]}"}
+                for r in runs
+                if str(r.get("question") or "").strip() != question.strip()
+            ]
+            from . import knowledge
+
+            hits = knowledge.rank_chunks(question, chunks, top_k=2)
+            if hits:
+                messages.append(
+                    {
+                        "role": "system",
+                        "content": "历史会话片段（可能来自其他会话，仅作参考；"
+                        "与本问无关请忽略，数字以本轮工具结果为准）：\n"
+                        + "\n".join(h["content"] for h in hits),
+                    }
+                )
+        except Exception:  # noqa: BLE001 — 检索失败不影响回答
+            pass
+
     # 自定义技能（设置页 AI 生成并启用）：注入个性化指令，仅财务分支（通用分支保持领域无关）
     if inject_memories:
         skill_text = await agent_config.custom_skill_prompt()

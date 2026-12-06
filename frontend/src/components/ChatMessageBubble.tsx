@@ -18,6 +18,7 @@ import yaml from "react-syntax-highlighter/dist/esm/languages/prism/yaml";
 import {
   BookOpen, Check, ChevronDown, ChevronUp, Copy, Download, ExternalLink, GitBranch, Globe2, Link2, Loader2, Paperclip, Pencil, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, Volume2, VolumeX, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
 import { Badge } from "@/components/ui/badge";
 import { SummaryBlock } from "@/components/SummaryBlock";
@@ -73,6 +74,8 @@ export interface ChatMessage {
   /** 确认结果：executed / cancelled / expired */
   pendingResult?: "executed" | "cancelled" | "expired";
   error?: string;
+  /** 用户主动停止：这是部分回答，不是完整结论 */
+  stopped?: boolean;
   created_at?: string;
   /** 对应后端 runs.id：历史跳转定位到本条时用 */
   runId?: number;
@@ -176,12 +179,29 @@ function PlanCard({ plan }: { plan: NonNullable<ChatMessage["plan"]> }) {
         {tr("chat.planLabel")}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {plan.steps.map((s, i) => (
-          <span key={s.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-foreground/80">
-            <span className="text-primary">{i + 1}</span>
-            {s.label}
-          </span>
-        ))}
+        {plan.steps.map((s, i) => {
+          // 模型自己勾选的计划（todo_write）：完成划掉、进行中高亮
+          const done = s.status === "done";
+          const doing = s.status === "doing";
+          return (
+            <span
+              key={s.id}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
+                done
+                  ? "border-border/60 bg-background/40 text-muted-foreground line-through"
+                  : doing
+                    ? "border-primary/60 bg-primary/5 text-foreground"
+                    : "border-border bg-background text-foreground/80"
+              )}
+            >
+              <span className={done ? "text-muted-foreground" : "text-primary"}>
+                {done ? "✓" : i + 1}
+              </span>
+              {s.label}
+            </span>
+          );
+        })}
       </div>
     </div>
   );
@@ -459,6 +479,7 @@ function BubbleInner({
           <>
             <div className="mb-1 flex items-center gap-2 text-[12px] text-muted-foreground">
               <span className="font-medium text-foreground/80">{assistantName}</span>
+              {m.stopped && <Badge variant="muted">{tr("chat.badgeStopped")}</Badge>}
               {m.meta?.llm === "template" && <Badge variant="muted">{tr("chat.badgeRule")}</Badge>}
               {m.agentStatus === "running" && (
                 <span className="inline-flex items-center gap-1 text-primary">

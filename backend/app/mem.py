@@ -38,6 +38,52 @@ async def remember(text: str) -> bool:
         return False
 
 
+# 只记"用户关于自己的稳定事实"：确定性规则，不花模型调用。
+# 覆盖三类真正会影响后续回答的东西：固定收支、资产负债、明确偏好。
+_FACT_PATTERNS = (
+    r"每月|每年|每个?月\d+号",
+    r"房贷|房租|车贷|负债|信用卡|保费|工资|年薪|收入|存款|公积金",
+    r"我(?:的)?(?:目标|计划)|准备(?:买|存|还)\d?",
+    r"我(?:更|比较|有点)?(?:喜欢|偏好|习惯|讨厌|不吃|不喝|不接受)",
+)
+
+
+def extract_facts(question: str) -> list[str]:
+    """从用户话里抽可长期复用的事实句（最多两条，按规则，不问不抽）。"""
+    import re
+
+    q = str(question or "").strip()
+    if not q or "记住" in q or q.endswith(("?", "？")):
+        return []
+    facts: list[str] = []
+    for sent in re.split(r"[。；;！!\n]", q):
+        sent = sent.strip(" ，,、")
+        if not 6 <= len(sent) <= 60:
+            continue
+        if any(re.search(p, sent) for p in _FACT_PATTERNS):
+            facts.append(sent)
+        if len(facts) >= 2:
+            break
+    return facts
+
+
+async def remember_from_turn(question: str) -> int:
+    """问答结束后自动记忆：命中规则才写，去重交给 add_memory。返回写入条数。"""
+    from . import agent_config
+
+    try:
+        if not await agent_config.is_skill_enabled("long_memory"):
+            return 0
+        n = 0
+        for fact in extract_facts(question):
+            if await remember(fact):
+                n += 1
+        return n
+    except Exception as e:  # noqa: BLE001 — 记忆失败绝不影响问答
+        log.warning("mem.auto_remember_failed: %s", e)
+        return 0
+
+
 async def recall(query: str, limit: int = 5) -> list[dict[str, Any]]:
     """按 query 检索相关记忆，返回 [{memory, score}]。
 

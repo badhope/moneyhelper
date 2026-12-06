@@ -107,6 +107,7 @@ def test_server_facade_exposes_same_app():
 
 
 @pytest.mark.timeout(300)
+@pytest.mark.timeout(120)  # 起全新解释器 import 整个 app（litellm 自身约 12s），30s 上限偏紧
 def test_facade_importable_from_any_cwd(tmp_path, monkeypatch):
     """门面层必须在任意工作目录下可用（安装成命令后 cwd 不是仓库）。
 

@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn, errMsg } from "@/lib/utils";
 import { Section } from "./shared";
+import { EvalCandidates } from "./EvalCandidates";
 
 interface CategoryScore {
   passed: number;
@@ -54,27 +55,35 @@ interface FeedbackSummary {
   top_reasons: { reason: string; count: number }[];
 }
 
-interface LeaderRow {
+interface EvalRun {
+  id: number;
+  kind: string;
   model: string;
-  score_pct: number;
+  total: number;
   passed: number;
-  question_count: number;
-  graded_at: string;
+  score_pct: number;
+  created_at: string;
 }
 
 export function EvalSection() {
   const { t } = useI18n();
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<EvalResult | null>(null);
-  const [rows, setRows] = useState<LeaderRow[]>([]);
+  const [runs, setRuns] = useState<EvalRun[]>([]);
   const [error, setError] = useState("");
   const [showDetails, setShowDetails] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackSummary | null>(null);
+
+  const loadHistory = () =>
+    api<{ runs: EvalRun[] }>("/api/eval/history?limit=20")
+      .then((r) => setRuns(r.runs ?? []))
+      .catch(() => setRuns([]));
 
   useEffect(() => {
     api<FeedbackSummary>("/api/feedback/summary")
       .then(setFeedback)
       .catch(() => setFeedback(null));
+    void loadHistory();
   }, []);
 
   const run = async (maxQuestions = 0) => {
@@ -86,16 +95,45 @@ export function EvalSection() {
         body: JSON.stringify({ max_questions: maxQuestions }),
       });
       setResult(r);
-      if (r.scored) {
-        const lb = await api<{ leaderboard: LeaderRow[] }>("/api/eval/leaderboard");
-        setRows(lb.leaderboard ?? []);
-      }
+      if (r.scored) await loadHistory();
     } catch (e) {
       setError(errMsg(e));
     } finally {
       setRunning(false);
     }
   };
+
+  // 按模型分组：一个模型一行，能力/工具各取最新一条并对比同口径上一条。
+  // 平铺列表在跑过十次后会变成十条噪声，按模型收口才看得出"换了模型有没有变好"。
+  const models = (() => {
+    const map = new Map<
+      string,
+      {
+        model: string;
+        at: string;
+        capability?: { run: EvalRun; delta: number };
+        agent?: { run: EvalRun; delta: number };
+      }
+    >();
+    runs.forEach((r, i) => {
+      const key = r.model || "default";
+      let row = map.get(key);
+      if (!row) {
+        row = { model: key, at: r.created_at };
+        map.set(key, row);
+      }
+      const kindKey = r.kind === "agent" ? "agent" : "capability";
+      if (row[kindKey]) return; // 已有更新的一条（列表按时间倒序）
+      const prev = runs.slice(i + 1).find((x) => x.model === r.model && x.kind === r.kind);
+      row[kindKey] = {
+        run: r,
+        delta: prev ? Math.round((r.score_pct - prev.score_pct) * 10) / 10 : 0,
+      };
+    });
+    return [...map.values()].sort(
+      (a, b) => (b.capability?.run.score_pct ?? -1) - (a.capability?.run.score_pct ?? -1),
+    );
+  })();
 
   return (
     <Section
@@ -143,6 +181,8 @@ export function EvalSection() {
           )}
         </div>
       )}
+
+      <EvalCandidates />
 
       {error && <div className="mb-2 text-xs text-red-500">{error}</div>}
 
@@ -226,20 +266,59 @@ export function EvalSection() {
         </div>
       )}
 
-      {rows.length > 0 && (
+      {models.length > 0 && (
         <div className="mt-3">
           <div className="mb-1 flex items-center gap-1.5 text-xs font-medium">
             <Award className="w-3.5 h-3.5 text-muted-foreground" />
-            {t("settings.evalLeaderboard")}
+            {t("settings.evalHistory")}
           </div>
-          <div className="space-y-0.5">
-            {rows.map((r, i) => (
-              <div key={`${r.model}-${r.graded_at}-${i}`} className="flex items-baseline gap-2 text-[11px]">
-                <span className="w-4 text-muted-foreground">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate">{r.model}</span>
-                <span className="tabular-nums">{r.score_pct}</span>
-                <span className="text-muted-foreground">
-                  {r.passed}/{r.question_count}
+          <div className="space-y-1">
+            {models.map((m) => (
+              <div
+                key={m.model}
+                className="flex items-center gap-2 rounded border border-border/50 px-2 py-1 text-[11px]"
+              >
+                <span className="w-28 shrink-0 truncate" title={m.model}>
+                  {m.model || "-"}
+                </span>
+                {(["capability", "agent"] as const).map((kind) => {
+                  const cell = kind === "capability" ? m.capability : m.agent;
+                  return (
+                    <span key={kind} className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                      <span className="shrink-0 text-muted-foreground">
+                        {kind === "capability"
+                          ? t("settings.evalKindCapability")
+                          : t("settings.evalKindAgent")}
+                      </span>
+                      {cell ? (
+                        <>
+                          <span className="tabular-nums">{cell.run.score_pct}</span>
+                          <span
+                            className={cn(
+                              "w-8 shrink-0 tabular-nums",
+                              cell.delta > 0
+                                ? "text-emerald-600"
+                                : cell.delta < 0
+                                  ? "text-red-600"
+                                  : "text-muted-foreground",
+                            )}
+                          >
+                            {cell.delta === 0
+                              ? "—"
+                              : `${cell.delta > 0 ? "▲" : "▼"}${Math.abs(cell.delta)}`}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {cell.run.passed}/{cell.run.total}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </span>
+                  );
+                })}
+                <span className="shrink-0 text-muted-foreground">
+                  {m.at.slice(5, 16).replace("T", " ")}
                 </span>
               </div>
             ))}

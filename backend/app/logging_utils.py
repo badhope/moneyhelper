@@ -95,10 +95,6 @@ def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(logger_name)
 
 
-def log_path() -> Path:
-    return _LOG_FILE
-
-
 def read_log_lines(limit: int = 200) -> list[str]:
     """读取日志文件最近 limit 行（从尾部），供 /api/logs 接口使用。
 

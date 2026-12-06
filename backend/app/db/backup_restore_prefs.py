@@ -37,6 +37,8 @@ _RESTORABLE_SETTING_KEYS = frozenset({
     "model_route_deep",
     "agent_tool_turns",
     "agent_context_tokens",
+    "ai_daily_token_budget",
+    "ai_monthly_token_budget",
     "agent_plan",
     "agent_reflect",
     "knowledge_enabled",

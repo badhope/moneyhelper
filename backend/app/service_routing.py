@@ -160,7 +160,22 @@ async def classify_question_llm(question: str, lang: str = "zh") -> str | None:
         "enterprise=公司总账/凭证/科目/采购/供应商/应付/报销审批/部门岗位/长任务等企业数据查询；"
         "general=其它（写作/闲聊/编程等，含制度编写、流程咨询这类不查数据的问法）。"
     )
-    out = await llm.json_complete(system, question, timeout=12.0)
+    out = await llm.json_complete(
+        system,
+        question,
+        timeout=12.0,
+        schema={
+            "type": "object",
+            "properties": {
+                "route": {
+                    "type": "string",
+                    "enum": ["market", "ledger", "both", "goal", "enterprise", "general"],
+                }
+            },
+            "required": ["route"],
+            "additionalProperties": False,
+        },
+    )
     if not isinstance(out, dict):
         return None
     route = str(out.get("route") or "").strip().lower()

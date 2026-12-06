@@ -126,7 +126,7 @@ def _r2(v: float) -> float:
     out = round(v, 2)
     return 0.0 if out == 0 else out
 
-def _metrics(values: list[float], initial: float, cost_unused: float = 0.0) -> dict[str, Any]:
+def _metrics(values: list[float], initial: float) -> dict[str, Any]:
     """从净值曲线算标准指标（与 portfolio_risk 同口径）。返回 None 表示不可用。"""
     from .portfolio_risk import (
         annualized_return,

@@ -125,6 +125,7 @@ jobs:
           python3 scripts/check-i18n.py
           python3 scripts/check-api-contract.py
           python3 scripts/check-duplicates.py
+          python3 scripts/eval-gate.py
       - name: 文档站严格构建（坏链即失败）
         run: |
           pip install -q -r docs/requirements.txt

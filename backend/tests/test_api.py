@@ -579,13 +579,13 @@ async def test_market_keyword_routes_market(client, question) -> None:
 async def test_llm_classify_fallback(monkeypatch) -> None:
     """规则未命中时的模型兜底分类：合法 JSON 采纳，非法/越界一律 None。"""
 
-    async def good(system: str, user: str, timeout: float = 20.0) -> dict:
+    async def good(system: str, user: str, timeout: float = 20.0, schema: dict | None = None) -> dict:
         return {"route": "market"}
 
     monkeypatch.setattr(service.llm, "json_complete", good)
     assert await service.classify_question_llm("茅台现在多少钱") == "market"
 
-    async def bad(system: str, user: str, timeout: float = 20.0) -> dict:
+    async def bad(system: str, user: str, timeout: float = 20.0, schema: dict | None = None) -> dict:
         return {"route": "not-a-route"}
 
     monkeypatch.setattr(service.llm, "json_complete", bad)
@@ -648,7 +648,7 @@ async def test_mem_suggest_endpoint(client, monkeypatch) -> None:
     await _ask(client, "我这个月花了多少钱", thread_id="mem-suggest-1")
     await client.post("/api/memory", json={"content": "用户偏好稳健型投资"})
 
-    async def fake_json(system: str, user: str, timeout: float = 25.0) -> dict:
+    async def fake_json(system: str, user: str, timeout: float = 25.0, schema: dict | None = None) -> dict:
         assert "已记住的内容" in user  # 现有记忆应进 prompt（防重复建议）
         return {
             "suggestions": [
@@ -678,7 +678,7 @@ async def test_agent_config_generate_endpoint(client, monkeypatch) -> None:
     assert d["ok"] is False and "模型" in d["error"]
 
     # 模拟模型可用 + 返回合法 JSON（service.llm 与 main 内引用的 llm 是同一模块对象）
-    async def fake_json(system: str, user: str, timeout: float = 20.0) -> dict:
+    async def fake_json(system: str, user: str, timeout: float = 20.0, schema: dict | None = None) -> dict:
         return {"id": "weekly_check", "name": "定投检查", "description": "每周提醒检查定投计划"}
 
     async def fake_avail() -> bool:
@@ -709,7 +709,7 @@ async def test_budgets_suggest_endpoint(client, monkeypatch) -> None:
     await client.post("/api/transactions", json={"date": "2026-10-01", "item": "午餐", "category": "餐饮", "amount": -50})
     await client.post("/api/transactions", json={"date": "2026-10-02", "item": "打车", "category": "交通", "amount": -30})
 
-    async def fake_json(system: str, user: str, timeout: float = 25.0) -> dict:
+    async def fake_json(system: str, user: str, timeout: float = 25.0, schema: dict | None = None) -> dict:
         assert "餐饮" in user  # 汇总里应包含真实分类
         return {"total": 3000, "categories": {"餐饮": 1500, "交通": 800}}
 
@@ -739,7 +739,7 @@ async def test_rules_and_report_focus_suggest(client, monkeypatch) -> None:
     await client.post("/api/transactions", json={"date": "2026-10-01", "item": "工资", "category": "收入", "amount": 20000})
     await client.post("/api/transactions", json={"date": "2026-10-02", "item": "午餐", "category": "餐饮", "amount": -50})
 
-    async def fake_rules(system: str, user: str, timeout: float = 25.0) -> dict:
+    async def fake_rules(system: str, user: str, timeout: float = 25.0, schema: dict | None = None) -> dict:
         return {
             "monthly_income": 20000,
             "emergency_target_months": 99,  # 越界：应被夹到 12
@@ -761,7 +761,7 @@ async def test_rules_and_report_focus_suggest(client, monkeypatch) -> None:
     st = (await client.get("/api/settings")).json()["settings"]
     assert st.get("monthly_income") != "20000"
 
-    async def fake_focus(system: str, user: str, timeout: float = 20.0) -> dict:
+    async def fake_focus(system: str, user: str, timeout: float = 20.0, schema: dict | None = None) -> dict:
         assert "贵州茅台" in user or "持仓" in user
         return {"focus": "重点关注白酒持仓的集中度风险"}
 

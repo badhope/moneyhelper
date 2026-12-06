@@ -5,15 +5,15 @@
   "platforms": {
     "linux-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcmtZeXByMFZYQWVJSlVESTNscko1d25LbUtQdkdRMndsbWhaVXp3cDYxRWNuRVl6VEVrYWNqN3ViQjBxK3Z0U2NzdWJHTFZsTnl2Nk9reENxS3p2N3ptWmVrNWVJNHdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NTk3MTg2CWZpbGU6TW9uZXloZWxwZXJfNC4yNy4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246NC4yNy4xCnUxd1hGTkY3cVlYQU5JMmxaN0NpM3VnY0J6UU43T012Zzg5eU1RQUlZa1dGSnQvT05DaDZzK3NtRDF0cjVsYlJtZ05zL2IweHlhMmZzVk1pak5YbkJnPT0K",
-      "url": "https://github.com/Morningstar202604/moneyhelper/releases/download/v4.27.1/Moneyhelper_4.27.1_amd64.AppImage"
+      "url": "https://github.com/badhope/moneyhelper/releases/download/v4.27.1/Moneyhelper_4.27.1_amd64.AppImage"
     },
     "windows-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcmtZeXByMFZYQWF0VDdjNG4rNzU1ZlB2QXVjYk5zUUQ3NFRVSmhSYW9tQkJ0TngxYWd3U0UrSEVta3Jpa2ZMSEt3bUVtRUltTVpRL3JxTDlQZFVoM3J0a2tCclpCSmcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NTk3MjQ5CWZpbGU6TW9uZXloZWxwZXJfNC4yNy4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjo0LjI3LjEKSDl6ZEl4UVNjYis1OVhPR1kvNGlmT3BzTDAvM3F0Vm9HVXl5cFVKNW95QWRzeHpaNm1lRUVoVGFhV2JGbWRSRWh4Qk53Z05QQ2diNjllNWFxUnBlQmc9PQo=",
-      "url": "https://github.com/Morningstar202604/moneyhelper/releases/download/v4.27.1/Moneyhelper_4.27.1_x64-setup.exe"
+      "url": "https://github.com/badhope/moneyhelper/releases/download/v4.27.1/Moneyhelper_4.27.1_x64-setup.exe"
     },
     "darwin-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcmtZeXByMFZYQWZ4UFJncjNkZWJxZWlNNklYMURuQVY1ak4zb2R2cHNRODYwSUpNQTVtcWFGOHFHQnZia1NQdmgwUFJxUlN1K2pUUE5ZWEUrUi9aWlZkeWxDUFdldHdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NTk3MTIyCWZpbGU6TW9uZXloZWxwZXIuYXBwLnRhci5negl2ZXJzaW9uOjQuMjcuMQpyanFJUFFqSEYrNnQrQ1JLdjh4Ui9iNnFZWXVCazk4UFBzenhMR3hyaGVHZ0xGckVMd3dQMlZvRHgyc09aL2Ztalp5NWdiM1RYMWljZEQ4bDg4Y3FEUT09Cg==",
-      "url": "https://github.com/Morningstar202604/moneyhelper/releases/download/v4.27.1/Moneyhelper.app.tar.gz"
+      "url": "https://github.com/badhope/moneyhelper/releases/download/v4.27.1/Moneyhelper.app.tar.gz"
     }
   }
 }

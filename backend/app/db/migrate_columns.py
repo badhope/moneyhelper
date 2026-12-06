@@ -17,6 +17,15 @@ async def _migrate_add_columns() -> None:
             "pinned": "INTEGER NOT NULL DEFAULT 0",
             "archived": "INTEGER NOT NULL DEFAULT 0",
         },
+        # 调用追踪加入"上下文裁剪"事实：回答变短时可分辨是历史太长还是工具太肥
+        "llm_calls": {
+            "trim_clipped": "INTEGER NOT NULL DEFAULT 0",
+            "trim_dropped": "INTEGER NOT NULL DEFAULT 0",
+            # 缓存命中的 prompt token：回答"缓存省了多少"
+            "cached_tokens": "INTEGER NOT NULL DEFAULT 0",
+            # 一次问答的串联标记：把模型调用挂到具体那一问上
+            "trace_id": "TEXT NOT NULL DEFAULT ''",
+        },
         "subscriptions": {"due_day": "TEXT NOT NULL DEFAULT ''"},
         "debts": {"due_day": "TEXT NOT NULL DEFAULT ''"},
         # 问答来源可溯源：route/llm 落库后历史回答也能显示真实来源（此前只能显示等级）
@@ -28,6 +37,11 @@ async def _migrate_add_columns() -> None:
             "actions": "TEXT NOT NULL DEFAULT '[]'",
             # 已发送消息回看附件：只存 id/文件名/类型，正文仍在 attachments 表
             "attachments_json": "TEXT NOT NULL DEFAULT '[]'",
+            # 当轮执行计划（历史回看能看到清单与勾选结果）
+            "plan_json": "TEXT NOT NULL DEFAULT '[]'",
+            # 用户主动停止：部分回答落库后历史回看能分辨"没答完"
+            "stopped": "INTEGER NOT NULL DEFAULT 0",
+            "trace_id": "TEXT NOT NULL DEFAULT ''",
             # harness：按轮 token 计量（模型真实回传，无模型时保持 0）
             "tokens_in": "INTEGER NOT NULL DEFAULT 0",
             "tokens_out": "INTEGER NOT NULL DEFAULT 0",
@@ -86,6 +100,11 @@ async def _migrate_add_columns() -> None:
         for col, decl in adds.items():
             if col not in existing:
                 await _core._db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+    # 调用追踪按轮次串联的索引：必须等旧库补完 trace_id 列再建
+    await _core._db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_llm_calls_trace ON llm_calls(user_id, trace_id)"
+    )
 
     # 付款唯一性按来源拆分：报销付款 claim_id>0；应付付款 payable_id 非空。
     # 旧库原索引是全表 UNIQUE(tenant_id,claim_id)，必须替换成部分索引，

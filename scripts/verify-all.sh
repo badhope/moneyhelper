@@ -54,6 +54,7 @@ step "1/6 静态守卫（去重 / i18n）"
 python3 "$ROOT/scripts/check-duplicates.py" || fail "去重巡检"
 python3 "$ROOT/scripts/check-i18n.py" || fail "i18n 守卫"
 python3 "$ROOT/scripts/check-api-contract.py" || fail "前后端契约"
+python3 "$ROOT/scripts/eval-gate.py" || fail "模型评测题库/判分器"
 ok "静态守卫"
 
 step "2/6 ruff"

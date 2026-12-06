@@ -76,6 +76,19 @@ def _tenant_key() -> int:
 # 供应商 prefix 映射（LiteLLM 用 "provider/model" 格式）
 
 
+def _build_cfg(base: str, model: str, key: str, fallback: str = "") -> dict[str, Any]:
+    """把「端点 + 模型名 + 密钥 + 备选清单」归一成一份可调用配置。"""
+    provider = _detect_provider(model, base)
+    return {
+        "key": key,
+        "model": model,
+        "provider": provider,
+        "base": base,
+        "litellm_model": _to_litellm_model(model, provider, base),
+        "fallback": fallback,
+    }
+
+
 async def _config() -> dict[str, Any] | None:
     """读取模型配置：DB 优先，环境变量兜底。返回 None 表示未接入。"""
     tk = _tenant_key()
@@ -107,14 +120,9 @@ async def _config() -> dict[str, Any] | None:
             else:
                 key = raw_key
         if s.get("ai_enabled") == "on" and key and model:
-            provider = _detect_provider(model, base)
-            _cfg_by_tenant[tk] = {
-                "key": key,
-                "model": model,
-                "provider": provider,
-                "base": base,
-                "litellm_model": _to_litellm_model(model, provider, base),
-            }
+            _cfg_by_tenant[tk] = _build_cfg(
+                base, model, key, str(s.get("model_fallback") or "")
+            )
             return _cfg_by_tenant[tk]
     except Exception as e:
         # DB 读取失败（schema 损坏 / 磁盘满 / 加密字段不可解析）不应静默吞掉——
@@ -126,20 +134,13 @@ async def _config() -> dict[str, Any] | None:
     key = os.getenv("LLM_API_KEY", "").strip()
     model = os.getenv("LLM_MODEL", "").strip()
     if key and model:
-        provider = _detect_provider(model, base)
-        _cfg_by_tenant[tk] = {
-            "key": key,
-            "model": model,
-            "provider": provider,
-            "base": base,
-            "litellm_model": _to_litellm_model(model, provider, base),
-        }
+        _cfg_by_tenant[tk] = _build_cfg(
+            base, model, key, os.getenv("LLM_FALLBACK_MODELS", "")
+        )
         return _cfg_by_tenant[tk]
 
     _cfg_by_tenant[tk] = {}  # 明确记录「本租户无配置」，避免反复查 DB
     return None
-
-
 
 
 def invalidate() -> None:
@@ -159,52 +160,8 @@ async def configured_model_name() -> str:
     return str((cfg or {}).get("model") or "").strip()
 
 
-# ---------------------------------------------------------------------------
-# 兼容接口（调用方 agent_graph / service / agent 零改动）
-# ---------------------------------------------------------------------------
-
-
-
-
-# ---------------------------------------------------------------------------
-# OpenAI 兼容客户端（供 agent.py / agent_graph.py 使用）
-# 内部走 LiteLLM acompletion()：保留 OpenAI SDK 形态（.chat.completions.create），
-# 但实际执行由 LiteLLM 承担（多模型路由 + 自动重试 + 故障转移）。
-# ---------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-# 单例：配置不变时复用同一个 client 实例
-
-
-
-
-# ---------------------------------------------------------------------------
-# 新增：多模型路由信息（供设置页模型目录使用）
-# ---------------------------------------------------------------------------
-
-
-
-
-# ---------------------------------------------------------------------------
-# LiteLLM 薄封装（v2.0 新增路径）
-# ---------------------------------------------------------------------------
-# 旧路径（stream_narrate / json_complete / stream_text_short）继续走自写 OpenAI SDK 直连，
-# 现有测试依赖它，本轮不动。Agent 与工具循环走 _CompatClient（LiteLLM 后端，
-# 见本文件顶部 _CompatCompletions），由 LiteLLM 统一接 100+ 模型，故障转移/重试/
-# 成本统计全是 LiteLLM 自带，不再自己写国产端点预设。
-
-
-
-
-# 兼容客户端与模型目录已拆出；门面保持 llm._get_client / llm.model_catalog 可用
+# 对外门面：实现拆在 llm_stream（四条调用路径）/ llm_client（工具循环）/ llm_catalog（模型目录），
+# 这里只做同名导出，保持 llm.xxx 的调用形态不变。
 from .llm_catalog import (  # noqa: F401,E402
     _PROVIDER_PREFIX,
     default_enabled_models,

@@ -16,6 +16,17 @@ from app.routes.settings import put_settings
 SSE_HEAD = {"content-type": "text/event-stream"}
 
 
+@pytest.fixture(autouse=True)
+async def _fresh_db(temp_db):
+    """每个用例独占一个已初始化的库。
+
+    预算闸 allow() 会读 settings，若库从未初始化就会在调用中途懒建库+迁移，
+    单独跑本文件时会卡在 aiosqlite 连接上（全量跑时被别的用例先初始化而掩盖）。
+    显式给出隔离库，用例顺序就无关了。
+    """
+    yield temp_db
+
+
 def _sse(*deltas: str) -> bytes:
     body = "".join(
         f"data: {json.dumps({'choices': [{'delta': {'content': d}}]})}\n\n" for d in deltas
@@ -102,6 +113,14 @@ def _inject(monkeypatch, handler) -> None:
                             ],
                         ),
                     )
+
+            if (kwargs.get("stream_options") or {}).get("include_usage"):
+                # 真实端点在 include_usage 时会补一枚 choices 为空、只带 usage 的尾块
+                chunks.append(
+                    SimpleNamespace(
+                        choices=[], usage=SimpleNamespace(prompt_tokens=7, completion_tokens=2)
+                    )
+                )
 
             async def _gen():
                 for chunk in chunks:
@@ -334,3 +353,67 @@ async def test_stream_narrate_splits_reasoning_from_content(monkeypatch) -> None
         ("reasoning", "先算一下总额…"),
         ("llm", "本月支出 3000 元。"),
     ]
+
+
+async def test_compat_create_honors_per_call_timeout_and_retries(temp_db, monkeypatch) -> None:
+    """工具循环调用方（agent）可按次覆盖超时/重试：首轮带图探测 45s、不重试。"""
+    from types import SimpleNamespace
+
+    import litellm
+
+    seen: dict = {}
+
+    async def fake_acompletion(**kwargs):
+        seen.update(kwargs)
+        msg = SimpleNamespace(content="ok", tool_calls=None)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+
+    monkeypatch.setattr(litellm, "acompletion", fake_acompletion)
+    cfg = {
+        "base": "http://mock.invalid/v1", "key": "sk-test", "model": "gpt-4o-mini",
+        "provider": "openai", "litellm_model": "openai/gpt-4o-mini",
+    }
+    client = llm._sdk(cfg, 60)
+    await client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role": "user", "content": "hi"}],
+        timeout=45,
+        num_retries=0,
+    )
+    assert seen["timeout"] == 45
+    assert seen["num_retries"] == 0
+    assert seen["api_base"] == cfg["base"] and seen["api_key"] == cfg["key"]
+
+
+async def test_stream_records_usage_and_cost(temp_db, monkeypatch) -> None:
+    """流式也要有 token/成本：不显式要 include_usage，追踪里永远是 0。"""
+    async def handler(request) -> httpx.Response:
+        return httpx.Response(200, headers=SSE_HEAD, content=_sse("好"))
+
+    _inject(monkeypatch, handler)
+    llm._cfg = {"base": "http://mock.invalid/v1", "key": "sk-test", "model": "gpt-4o-mini",
+                "provider": "openai", "litellm_model": "openai/gpt-4o-mini"}
+    out = [x async for x in llm.stream_narrate("sys", "user", "模板")]
+    assert out == [("好", "llm")]
+
+    from app import db
+
+    rows = await db.recent_llm_calls(5)
+    assert rows[0]["kind"] == "narrate"
+    assert rows[0]["prompt_tokens"] == 7
+    assert rows[0]["completion_tokens"] == 2
+    assert rows[0]["cost"] >= 0
+
+
+async def test_stream_survives_stream_options_rejection(temp_db, monkeypatch) -> None:
+    """端点不认 stream_options 时同一模型退一次，不能把回答打成模板。"""
+    async def handler(request) -> httpx.Response:
+        if "stream_options" in json.loads(request.content):
+            return httpx.Response(400, json={"error": {"message": "unknown field stream_options"}})
+        return httpx.Response(200, headers=SSE_HEAD, content=_sse("ok"))
+
+    _inject(monkeypatch, handler)
+    llm._cfg = {"base": "http://mock.invalid/v1", "key": "sk-test", "model": "gpt-4o-mini",
+                "provider": "openai", "litellm_model": "openai/gpt-4o-mini"}
+    out = [x async for x in llm.stream_narrate("sys", "user", "模板")]
+    assert out == [("ok", "llm")]

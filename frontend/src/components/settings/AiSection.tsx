@@ -5,14 +5,24 @@ import { api } from "@/lib/api";
 import { store } from "@/lib/store";
 import { useMutate } from "@/lib/use-mutate";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { BootstrapData } from "@/lib/types";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { AlertBanner } from "@/components/ui/alert";
 import { Section, Row, inputCls, labelCls, PRESET_PROVIDERS, type ProviderKey } from "./shared";
 import { LocalModelSection } from "./LocalModelSection";
+import { LlmTraceList } from "./LlmTraceList";
+import { PlanStats } from "./PlanStats";
 
 /** AI 配置（启用开关 / 供应商预设 / base URL / key / 模型 / 模型点亮），走独立保存 */
+/** 到 80% 就该提前说一声：等到 100% 静默降级，用户只会觉得"回答变差了"。 */
+function nearLimit(u: { used_today: number; daily_limit: number; used_month: number; monthly_limit: number }): boolean {
+  const daily = u.daily_limit ? u.used_today / u.daily_limit : 0;
+  const monthly = u.monthly_limit ? u.used_month / u.monthly_limit : 0;
+  return daily >= 0.8 || monthly >= 0.8;
+}
+
 export function AiSection({
   form,
   onField,
@@ -31,6 +41,7 @@ export function AiSection({
   onSaved: () => void;
 }) {
   const { t } = useI18n();
+  const usage = health.ai_usage;
   const [providerSel, setProviderSel] = useState<ProviderKey>("custom");
   // 现场拉取：base+key 打 /models，返回什么就让人从下拉里挑，不再靠手打模型名
   const [remoteModels, setRemoteModels] = useState<{ id: string; owned_by: string }[]>([]);
@@ -59,6 +70,12 @@ export function AiSection({
             agent_context_tokens: String(Math.max(2000, Math.min(128000, Number(form.agent_context_tokens) || 12000))),
             model_route_economy: (form.model_route_economy ?? "").trim(),
             model_route_deep: (form.model_route_deep ?? "").trim(),
+            ai_daily_token_budget: String(
+              Math.max(0, Math.min(100_000_000, Number(form.ai_daily_token_budget) || 0)),
+            ),
+            ai_monthly_token_budget: String(
+              Math.max(0, Math.min(100_000_000, Number(form.ai_monthly_token_budget) || 0)),
+            ),
           },
         }),
       });
@@ -284,12 +301,57 @@ export function AiSection({
           </div>
         </div>
         <div className="pt-2 border-t border-border/60">
+          <div className="mb-2 text-xs font-medium text-foreground/90">{t("settings.tokenBudget")}</div>
+          <p className="mb-2 text-xs text-muted-foreground/70">{t("settings.tokenBudgetHint")}</p>
+          <div className="space-y-2">
+            <Row label={t("settings.tokenBudgetDaily")} hint={t("settings.tokenBudgetOff")}>
+              <input
+                className={inputCls + " w-32 text-center"}
+                type="number"
+                min={0}
+                step={10000}
+                value={form.ai_daily_token_budget ?? "0"}
+                onChange={(e) => onField("ai_daily_token_budget", e.target.value)}
+                aria-label={t("settings.tokenBudgetDaily")}
+              />
+            </Row>
+            <Row label={t("settings.tokenBudgetMonthly")} hint={t("settings.tokenBudgetOff")}>
+              <input
+                className={inputCls + " w-32 text-center"}
+                type="number"
+                min={0}
+                step={100000}
+                value={form.ai_monthly_token_budget ?? "0"}
+                onChange={(e) => onField("ai_monthly_token_budget", e.target.value)}
+                aria-label={t("settings.tokenBudgetMonthly")}
+              />
+            </Row>
+          </div>
+          {usage && nearLimit(usage) && !usage.exhausted ? (
+            <p className="mt-2 text-[11px] text-amber-500">
+              {t("settings.tokenBudgetNear")}
+            </p>
+          ) : null}
+          {usage ? (
+            <p className={cn("mt-2 text-[11px]", usage.exhausted ? "text-amber-500" : "text-muted-foreground")}>
+              {t("settings.tokenBudgetUsed")} {usage.used_today.toLocaleString()}
+              {usage.daily_limit ? ` / ${usage.daily_limit.toLocaleString()}` : ""}
+              {" · "}
+              {t("settings.tokenBudgetMonthUsed")} {usage.used_month.toLocaleString()}
+              {usage.monthly_limit ? ` / ${usage.monthly_limit.toLocaleString()}` : ""}
+              {usage.exhausted ? ` · ${t("settings.tokenBudgetExhausted")}` : ""}
+            </p>
+          ) : null}
+        </div>
+        <LlmTraceList />
+        <div className="pt-2 border-t border-border/60">
           <div className="mb-2 text-xs font-medium text-foreground/90">{t("settings.agentBehavior")}</div>
           <p className="mb-2 text-xs text-muted-foreground/70">{t("settings.agentBehaviorHint")}</p>
           <div className="space-y-2">
             <Row label={t("settings.agentPlan")} hint={t("settings.agentPlanHint")}>
               <Switch checked={form.agent_plan !== "off"} onChange={() => onToggle("agent_plan")} label={t("settings.agentPlan")} />
             </Row>
+            <PlanStats />
             <Row label={t("settings.agentReflect")} hint={t("settings.agentReflectHint")}>
               <Switch checked={form.agent_reflect !== "off"} onChange={() => onToggle("agent_reflect")} label={t("settings.agentReflect")} />
             </Row>

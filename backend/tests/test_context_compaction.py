@@ -10,7 +10,6 @@ from app.context import (
     compact_messages,
     count_messages_tokens,
     deterministic_summary,
-    trim_messages,
 )
 
 
@@ -85,16 +84,3 @@ class TestDeterministicSummary:
         old = [{"role": "user", "content": "what is my savings rate"}]
         s = deterministic_summary(old, "en")
         assert "User asked" in s or "asked about" in s
-
-
-class TestTrimMessagesCompat:
-    def test_trim_still_works(self):
-        """保留旧同步接口，避免破坏未迁移的调用方。"""
-        msgs = _long_history()
-        out = trim_messages(msgs, max_tokens=2000, reserve_recent=4)
-        assert len(out) < len(msgs)
-        assert out[-4:] == msgs[-4:]
-
-    def test_trim_noop_under_budget(self):
-        msgs = [{"role": "user", "content": "hi"}]
-        assert trim_messages(msgs, max_tokens=9999) == msgs

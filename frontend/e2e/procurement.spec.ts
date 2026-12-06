@@ -26,7 +26,20 @@ async function ensureAccounts(ctx: APIRequestContext) {
       if (!found) throw new Error(`创建科目 ${acct.code} 失败: ${await r.text()}`);
     }
   }
-  await ctx.post("/api/gl/periods", { data: { year: 2026, month: 11 } });
+  // 账期跟随当前月份：写死 2026-11 会让跨月后的付款落在未打开的期间，用例假红
+  await ctx.post("/api/gl/periods", { data: { year: NOW.getFullYear(), month: NOW.getMonth() + 1 } });
+}
+
+const NOW = new Date();
+/** 当前账期 YYYY-MM，以及当月某一天 */
+const YM = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, "0")}`;
+function day(d: number): string {
+  return `${YM}-${String(d).padStart(2, "0")}`;
+}
+/** 下月同日（到期日），跨年也成立 */
+function nextMonthDay(d: number): string {
+  const n = new Date(NOW.getFullYear(), NOW.getMonth() + 1, d);
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
 }
 
 test.describe("采购应付", () => {
@@ -63,8 +76,8 @@ test.describe("采购应付", () => {
     await page.getByRole("button", { name: "采购单", exact: true }).click();
     await page.getByRole("button", { name: "新建采购单 新增" }).click();
     await page.getByLabel("供应商").first().selectOption({ label: `E2E${suffix} ${vendorName}` });
-    await page.getByLabel("采购日期").fill("2026-11-05");
-    await page.getByLabel("预计到货").fill("2026-11-15");
+    await page.getByLabel("采购日期").fill(day(5));
+    await page.getByLabel("预计到货").fill(day(15));
     await page.getByLabel("金额").fill("5000");
     await page.getByLabel("采购说明").fill(description);
     await page.getByRole("button", { name: "保存采购单" }).click();
@@ -83,8 +96,8 @@ test.describe("采购应付", () => {
     // 该供应商是新建的，采购单下拉里只有它自己的一张单
     await page.getByLabel("关联采购单").selectOption({ index: 1 });
     await page.getByLabel("发票号").fill(invoiceNo);
-    await page.getByLabel("发票日期").fill("2026-11-10");
-    await page.getByLabel("到期日").fill("2026-12-10");
+    await page.getByLabel("发票日期").fill(day(10));
+    await page.getByLabel("到期日").fill(nextMonthDay(10));
     await page.getByLabel("金额").fill("5000");
     await page.getByLabel("税额").fill("300");
     await page.getByLabel("支出科目（费用/资产）").selectOption({ label: "6601 采购费用" });

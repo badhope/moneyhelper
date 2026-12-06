@@ -106,19 +106,6 @@ class DispatchPlan(BaseModel):
         return v
 
 
-def to_orders(plan: DispatchPlan) -> list[WorkOrder]:
-    """把 LLM 派工计划转成可执行工单。"""
-    return [
-        WorkOrder(
-            dept=o.dept,
-            task=o.task,
-            tools_allowed=list(o.tools_allowed),
-            budget_tokens=o.budget_tokens,
-        )
-        for o in plan.orders
-    ]
-
-
 def order_to_dict(o: WorkOrder) -> dict[str, Any]:
     """工单的可序列化形态（供 SSE 事件与 API 返回，不含内部运行时字段）。"""
     return {

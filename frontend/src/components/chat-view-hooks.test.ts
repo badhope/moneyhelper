@@ -33,12 +33,22 @@ function makeRun(over: Partial<RunRecord>): RunRecord {
     actions: over.actions ?? [],
     attachments: over.attachments ?? [],
     sources: over.sources ?? [],
+    stopped: over.stopped,
     feedback_rating: over.feedback_rating ?? 0,
     feedback_reason: over.feedback_reason ?? "",
+    plan: over.plan,
   };
 }
 
 describe("mapRunsToMessages", () => {
+  it("stopped=1 的历史回答还原 stopped 标记", () => {
+    const msgs = mapRunsToMessages([makeRun({ id: 9, stopped: 1 })]);
+    const asst = msgs.find((m) => m.role === "assistant");
+    expect(asst!.stopped).toBe(true);
+    const normal = mapRunsToMessages([makeRun({ id: 10 })]);
+    expect(normal.find((m) => m.role === "assistant")!.stopped).toBeUndefined();
+  });
+
   it("空输入返回空数组", () => {
     expect(mapRunsToMessages([])).toEqual([]);
   });
@@ -74,6 +84,24 @@ describe("mapRunsToMessages", () => {
     expect(a.tools?.[0].args).toEqual({ account: "all" });
     expect(a.tools?.[0].status).toBe("error");
     expect(a.tools?.[0].duration_ms).toBe(87);
+  });
+
+  it("历史回答还原当轮执行计划（含勾选状态）", () => {
+    const msgs = mapRunsToMessages([
+      makeRun({
+        plan: [
+          { id: "s1", label: "查持仓", detail: "", status: "done" },
+          { id: "s2", label: "写结论", detail: "", status: "pending" },
+        ],
+      }),
+    ]);
+    const asst = msgs.find((m) => m.role === "assistant");
+    expect(asst?.plan?.steps[1]).toMatchObject({ label: "写结论", status: "pending" });
+  });
+
+  it("没有计划的老记录不渲染计划卡", () => {
+    const msgs = mapRunsToMessages([makeRun({})]);
+    expect(msgs.find((m) => m.role === "assistant")?.plan).toBeUndefined();
   });
 
   it("assistant 消息携带 runId / meta", () => {
@@ -251,6 +279,14 @@ describe("streamEventPatch", () => {
     expect(patch!.meta?.level).toBe("L2 决策");
     expect(patch!.meta?.route).toBe("action");
     expect(patch!.actions?.[0]?.tab).toBe("features");
+  });
+
+  it("final 事件 stopped=true 标记部分回答", () => {
+    const acc = makeAcc();
+    const patch = streamEventPatch(acc, { type: "final", answer: "已停止生成。", stopped: true });
+    expect(patch!.stopped).toBe(true);
+    const normal = streamEventPatch(makeAcc(), { type: "final", answer: "完整回答" });
+    expect(normal!.stopped).toBeUndefined();
   });
 
   it("final 事件 pending_token 产生 pending", () => {

@@ -32,9 +32,14 @@ async def save_run(
     actions: list[dict[str, Any]] | None = None,
     attachments: list[dict[str, Any]] | None = None,
     skip_session: bool = False,
+    # tokens 仅记录"成文那一次"的用量，供上下文估算与历史展示；**不参与预算计费**。
+    # 计费口径是 llm_calls（每次真实调用一条），见 llm_budget._sum_since。
     tokens: dict[str, int] | None = None,
     sources: list[dict[str, Any]] | None = None,
     steps: list[dict[str, Any]] | None = None,
+    plan: list[dict[str, Any]] | None = None,
+    stopped: bool = False,
+    trace_id: str = "",
 ) -> dict[str, Any]:
     conn = await _conn()
     created = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -44,8 +49,9 @@ async def save_run(
     async with get_write_lock():
         cur = await conn.execute(
             "INSERT INTO runs(user_id,thread_id,question,answer,level,flags_json,created_at,"
-            "route,llm,route_reason,tools,actions,attachments_json,tokens_in,tokens_out,sources_json,steps_json)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "route,llm,route_reason,tools,actions,attachments_json,tokens_in,tokens_out,"
+            "sources_json,steps_json,plan_json,stopped,trace_id)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             current_user_id(),
             thread_id or "default",
@@ -64,6 +70,9 @@ async def save_run(
             int(usage.get("completion") or 0),
             json.dumps(sources or [], ensure_ascii=False),
             json.dumps(steps or [], ensure_ascii=False),
+            json.dumps(plan or [], ensure_ascii=False),
+            1 if stopped else 0,
+            (trace_id or "")[:32],
             ),
         )
         await conn.commit()
@@ -169,6 +178,41 @@ async def claim_pending_nl(thread_id: str) -> bool:
     await conn.commit()
     return cur.rowcount == 1
 
+async def plan_stats(days: int = 30, limit: int = 200) -> dict[str, Any]:
+    """计划完成率：只看窗口内真的写过清单的轮次，空计划不算分母。
+
+    口径全是事实——跑了几个计划、共几步、勾掉几步，不推断"该不该完成"。
+    """
+    from datetime import timedelta
+
+    days = max(1, min(int(days), 365))
+    cutoff = (datetime.now().astimezone() - timedelta(days=days)).isoformat(timespec="seconds")
+    rows = await fetch_all(
+        "SELECT plan_json FROM runs WHERE user_id=? AND plan_json<>'[]' AND created_at>=?"
+        " ORDER BY id DESC LIMIT ?",
+        (current_user_id(), cutoff, max(1, min(int(limit), 500))),
+    )
+    plans = steps = done = 0
+    for r in rows:
+        try:
+            items = json.loads(r["plan_json"] or "[]")
+        except Exception:  # noqa: BLE001 — 坏行当没写过计划
+            continue
+        if not isinstance(items, list) or not items:
+            continue
+        plans += 1
+        steps += len(items)
+        done += sum(1 for i in items if isinstance(i, dict) and i.get("status") == "done")
+    return {
+        "days": days,
+        "plans": plans,
+        "steps": steps,
+        "done": done,
+        "rate": round(done / steps, 3) if steps else 0.0,
+        "avg_steps": round(steps / plans, 1) if plans else 0.0,
+    }
+
+
 def _hydrate_run(r: dict[str, Any]) -> dict[str, Any]:
     """把 runs 行的 JSON 列反序列化（flags/tools/actions），返回可序列化 dict。"""
     out = dict(r)
@@ -179,6 +223,7 @@ def _hydrate_run(r: dict[str, Any]) -> dict[str, Any]:
         ("attachments_json", "attachments"),
         ("sources_json", "sources"),
         ("steps_json", "steps"),
+        ("plan_json", "plan"),
     ):
         try:
             out[field] = json.loads(out.pop(col, "[]") or "[]")
@@ -251,7 +296,7 @@ async def save_run_feedback(
         raise ValueError("rating 只能是 1 / -1 / 0")
     conn = await _conn()
     cur = await conn.execute(
-        "SELECT id FROM runs WHERE user_id=? AND id=?",
+        "SELECT id, question, tools FROM runs WHERE user_id=? AND id=?",
         (current_user_id(), int(run_id)),
     )
     row = await cur.fetchone()
@@ -270,6 +315,17 @@ async def save_run_feedback(
         (current_user_id(), int(run_id)),
     )
     out = await cur.fetchone()
+    if rating < 0:
+        # 点踩即样本：把"问的是什么/当时调了哪些工具"收进候选池，供人工确认后进题库
+        from .eval_pool import add_candidate
+
+        try:
+            tools = json.loads(row["tools"] or "[]")
+        except Exception:  # noqa: BLE001 — 老库/坏 JSON 不影响反馈本身
+            tools = []
+        await add_candidate(
+            row["question"], [str(t) for t in tools], reason=reason, run_id=int(run_id)
+        )
     return dict(out) if out is not None else None
 
 
