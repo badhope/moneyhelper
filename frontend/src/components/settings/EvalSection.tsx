@@ -241,13 +241,25 @@ export function EvalSection() {
             {t("settings.evalHistory")}
           </div>
           <div className="space-y-0.5">
-            {runs.map((r) => (
+            {runs.map((r, i) => {
+              // 同模型同口径的上一条：趋势的意义是"比上次好还是差"，不是绝对值本身
+              const prev = runs.slice(i + 1).find((x) => x.model === r.model && x.kind === r.kind);
+              const delta = prev ? Math.round((r.score_pct - prev.score_pct) * 10) / 10 : 0;
+              return (
               <div key={r.id} className="flex items-baseline gap-2 text-[11px]">
                 <Badge variant="muted" className="shrink-0">
                   {r.kind === "agent" ? t("settings.evalKindAgent") : t("settings.evalKindCapability")}
                 </Badge>
                 <span className="min-w-0 flex-1 truncate">{r.model || "-"}</span>
                 <span className="tabular-nums">{r.score_pct}</span>
+                <span
+                  className={cn(
+                    "w-8 shrink-0 tabular-nums",
+                    delta > 0 ? "text-emerald-600" : delta < 0 ? "text-red-600" : "text-muted-foreground",
+                  )}
+                >
+                  {delta === 0 ? "—" : `${delta > 0 ? "▲" : "▼"}${Math.abs(delta)}`}
+                </span>
                 <span className="text-muted-foreground">
                   {r.passed}/{r.total}
                 </span>
@@ -255,7 +267,8 @@ export function EvalSection() {
                   {r.created_at.slice(5, 16).replace("T", " ")}
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
