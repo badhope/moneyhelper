@@ -65,6 +65,7 @@ from .authz_shadow import (
     shadow_summary,
 )
 from .backup import export_data, import_backup, monthly_trend
+from .eval_pool import add_candidate, export_cases, list_candidates, set_candidate_status
 from .llm_trace import prune_llm_calls, recent_llm_calls, record_llm_call
 from .banking import (
     bank_create,
@@ -714,6 +715,10 @@ __all__ = [
     "record_llm_call",
     "recent_llm_calls",
     "prune_llm_calls",
+    "add_candidate",
+    "list_candidates",
+    "export_cases",
+    "set_candidate_status",
     "set_active_member",
     "set_active_tenant",
     "set_attachment_indexed",

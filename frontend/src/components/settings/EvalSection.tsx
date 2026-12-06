@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn, errMsg } from "@/lib/utils";
 import { Section } from "./shared";
+import { EvalCandidates } from "./EvalCandidates";
 
 interface CategoryScore {
   passed: number;
@@ -143,6 +144,8 @@ export function EvalSection() {
           )}
         </div>
       )}
+
+      <EvalCandidates />
 
       {error && <div className="mb-2 text-xs text-red-500">{error}</div>}
 

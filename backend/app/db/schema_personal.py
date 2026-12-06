@@ -327,5 +327,20 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     created_at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_llm_calls_user ON llm_calls(user_id, id);
+-- 点踩回答转候选评测题：真实用户的 badcase 比拍脑袋写题更贴近故障面。
+-- qhash 去重：同一问题反复点踩只留一条。
+CREATE TABLE IF NOT EXISTS eval_candidates (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL DEFAULT 0,
+    question    TEXT NOT NULL,
+    tools       TEXT NOT NULL DEFAULT '[]',   -- 当时实际调用的工具（导出成 expect_tools）
+    reason      TEXT NOT NULL DEFAULT '',
+    run_id      INTEGER NOT NULL DEFAULT 0,
+    status      TEXT NOT NULL DEFAULT 'pending',  -- pending/accepted/rejected
+    qhash       TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_eval_cand_q ON eval_candidates(user_id, qhash);
+
 """
 

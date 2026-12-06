@@ -4,6 +4,12 @@
 
 ## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复 + 模型层治理）
 
+### 验收：点踩样本自动进候选题库
+
+- 点踩回答即样本：`save_run_feedback` 在 rating<0 时把「问题原话 + 当时调用的工具」收进 `eval_candidates`（同题去重，重复点踩不留多条）。
+- 人工确认才进题库：设置页「模型评测」加候选面板，采纳/忽略逐条操作；采纳后「复制 N 题」导出成 `ai_finance_eval.py` 的 CASES 片段，避免把偶发误判固化成判据。
+- 接口：`GET /api/eval/candidates`、`POST /api/eval/candidates/{id}`、`GET /api/eval/candidates/export`。
+
 ### 成本与可控：提示缓存 + 优雅停止
 
 - **Anthropic 提示缓存**：`cache_mark` 给 claude 系模型的稳定前缀（system）打 `cache_control` 断点，工具循环每轮重发的同一份提示按缓存计价；OpenAI 系自动前缀缓存无需标记，其他端点原样透传。缓存命中 token 落 `llm_calls.cached_tokens`，追踪面板汇总行与单条行显示"缓存 N tok"。

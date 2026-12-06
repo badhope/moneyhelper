@@ -294,7 +294,7 @@ async def save_run_feedback(
         raise ValueError("rating 只能是 1 / -1 / 0")
     conn = await _conn()
     cur = await conn.execute(
-        "SELECT id FROM runs WHERE user_id=? AND id=?",
+        "SELECT id, question, tools FROM runs WHERE user_id=? AND id=?",
         (current_user_id(), int(run_id)),
     )
     row = await cur.fetchone()
@@ -313,6 +313,17 @@ async def save_run_feedback(
         (current_user_id(), int(run_id)),
     )
     out = await cur.fetchone()
+    if rating < 0:
+        # 点踩即样本：把"问的是什么/当时调了哪些工具"收进候选池，供人工确认后进题库
+        from .eval_pool import add_candidate
+
+        try:
+            tools = json.loads(row["tools"] or "[]")
+        except Exception:  # noqa: BLE001 — 老库/坏 JSON 不影响反馈本身
+            tools = []
+        await add_candidate(
+            row["question"], [str(t) for t in tools], reason=reason, run_id=int(run_id)
+        )
     return dict(out) if out is not None else None
 
 

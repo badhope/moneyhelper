@@ -13,6 +13,9 @@ from fastapi import APIRouter, HTTPException, Query
 
 from .. import db, model_eval
 from ..eval_bank import get_questions, question_count
+from ..logging_utils import get_logger as _get_logger
+
+log = _get_logger(__name__)
 
 router = APIRouter()
 
@@ -120,3 +123,32 @@ async def eval_leaderboard() -> dict[str, Any]:
     """排行榜：本次进程内跑过的模型成绩，按分数降序。没有数据时返回空，不塞假条目。"""
     rows = model_eval.leaderboard(_results)
     return {"count": len(rows), "leaderboard": rows}
+
+
+# ---------------------------------------------------------------------------
+# 候选评测题：点踩样本 → 人工确认 → 导出 CASES
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/eval/candidates")
+async def eval_candidates(status: str = Query(default="pending")) -> dict[str, Any]:
+    items = await db.list_candidates(status)
+    return {"items": items, "count": len(items)}
+
+
+@router.get("/api/eval/candidates/export")
+async def eval_candidates_export() -> dict[str, Any]:
+    """已采纳候选 → ai_finance_eval.py 的 CASES 片段（前端复制进脚本）。"""
+    return {"cases": await db.export_cases()}
+
+
+@router.post("/api/eval/candidates/{cid}")
+async def eval_candidate_decide(cid: int, payload: dict | None = None) -> dict[str, Any]:
+    status = str((payload or {}).get("status") or "").strip()
+    try:
+        ok = await db.set_candidate_status(cid, status)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not ok:
+        raise HTTPException(status_code=404, detail="候选不存在")
+    return {"ok": True, "status": status}
