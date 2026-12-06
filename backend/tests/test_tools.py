@@ -243,6 +243,7 @@ async def test_web_search_preserves_event_loop_policy(monkeypatch) -> None:
     assert "搜索结果" in out
 
 
+@pytest.mark.timeout(90)
 def test_ddgs_import_restores_policy_in_fresh_process() -> None:
     """子进程实测 import 副作用被立即恢复（修复前 Windows 上首次 import 必被换策略）。"""
     import subprocess
@@ -264,6 +265,6 @@ def test_ddgs_import_restores_policy_in_fresh_process() -> None:
         cwd=backend_dir,
         capture_output=True,
         text=True,
-        timeout=25,
+        timeout=60,  # 子进程要重新 import app（litellm 自身约 12s），给足余量避免假超时
     )
     assert proc.returncode == 0, proc.stderr

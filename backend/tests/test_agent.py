@@ -216,6 +216,14 @@ async def test_agent_calls_tool_then_answers(temp_db, monkeypatch):
         return _chat_resp(content="你的持仓总市值 X 元。")
 
     _inject(monkeypatch, handler)
+    # 工具实现本身不是这条用例的对象：真实现会去拉实时行情，测试机上要等网络超时
+    # （实测 9s，满载时顶到 30s 超时假红）。这里换成本地桩，断言仍是"工具结果回填"。
+    import app.agent_tooling as tooling
+
+    async def _fake_market(_args):
+        return json.dumps({"total_market_value": 0}, ensure_ascii=False)
+
+    monkeypatch.setitem(tooling.ALLOWED_IMPL, "get_market_view", _fake_market)
     llm._cfg = {
         "base": "http://mock.invalid/v1",
         "key": "sk-test",

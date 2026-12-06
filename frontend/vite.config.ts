@@ -77,6 +77,9 @@ export default defineConfig({
           )
             return "markdown";
           if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) return "react";
+          // 基础 UI 依赖（Radix 原语 + 图标）只随首屏加载一次，单独成块便于长期缓存，
+          // 也避免它们和业务代码一起把主包顶过告警阈值。
+          if (id.includes("node_modules/@radix-ui") || id.includes("node_modules/lucide-react")) return "ui";
           return undefined;
         },
       },

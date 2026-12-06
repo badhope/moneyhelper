@@ -39,6 +39,7 @@ async def save_run(
     steps: list[dict[str, Any]] | None = None,
     plan: list[dict[str, Any]] | None = None,
     stopped: bool = False,
+    trace_id: str = "",
 ) -> dict[str, Any]:
     conn = await _conn()
     created = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -49,8 +50,8 @@ async def save_run(
         cur = await conn.execute(
             "INSERT INTO runs(user_id,thread_id,question,answer,level,flags_json,created_at,"
             "route,llm,route_reason,tools,actions,attachments_json,tokens_in,tokens_out,"
-            "sources_json,steps_json,plan_json,stopped)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "sources_json,steps_json,plan_json,stopped,trace_id)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             current_user_id(),
             thread_id or "default",
@@ -71,6 +72,7 @@ async def save_run(
             json.dumps(steps or [], ensure_ascii=False),
             json.dumps(plan or [], ensure_ascii=False),
             1 if stopped else 0,
+            (trace_id or "")[:32],
             ),
         )
         await conn.commit()

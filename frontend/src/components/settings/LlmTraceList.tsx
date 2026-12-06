@@ -29,6 +29,20 @@ type Call = {
  */
 type ToolMs = { count: number; avg_ms: number; max_ms: number; errors: number };
 
+/** 一次问答的汇总：trace_id 把这一问的所有模型调用串起来（成本/耗时归属到问题）。 */
+type Turn = {
+  trace_id: string;
+  question: string;
+  created_at: string;
+  route: string;
+  llm: string;
+  calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost: number;
+  latency_ms: number;
+};
+
 /** 最慢的三个工具：只挑有耗时的，按平均耗时降序（回答"时间花在哪"）。 */
 export function slowestTools(tool_ms: Record<string, ToolMs> | undefined, limit = 3) {
   return Object.entries(tool_ms ?? {})
@@ -41,6 +55,7 @@ export function LlmTraceList() {
   const { t } = useI18n();
   const [calls, setCalls] = useState<Call[]>([]);
   const [tools, setTools] = useState<Record<string, ToolMs>>({});
+  const [turns, setTurns] = useState<Turn[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const sum = summarize(calls);
@@ -50,10 +65,13 @@ export function LlmTraceList() {
     setLoading(true);
     setError("");
     try {
-      const res = await api<{ calls: Call[]; tool_ms?: Record<string, ToolMs> }>(
-        "/api/llm/traces?limit=20"
-      );
+      const res = await api<{
+        calls: Call[];
+        turns?: Turn[];
+        tool_ms?: Record<string, ToolMs>;
+      }>("/api/llm/traces?limit=20");
       setCalls(res.calls ?? []);
+      setTurns(res.turns ?? []);
       setTools(res.tool_ms ?? {});
     } catch (e) {
       setError(String(e));
@@ -87,6 +105,25 @@ export function LlmTraceList() {
           {sum.trimmed ? ` · ${t("settings.traceTrim")} ${sum.trimmed} tok` : ""}
           {sum.cached ? ` · ${t("settings.traceCached")} ${sum.cached} tok` : ""}
         </p>
+      ) : null}
+      {turns.length > 0 ? (
+        <div className="mb-2 space-y-1">
+          <div className="text-[11px] text-muted-foreground">{t("settings.traceTurns")}</div>
+          {turns.map((turn) => (
+            <div
+              key={turn.trace_id}
+              className="flex items-center justify-between gap-2 rounded border border-border/50 px-2 py-1 text-[11px]"
+            >
+              <span className="min-w-0 flex-1 truncate" title={turn.question}>
+                {turn.question || "-"}
+              </span>
+              <span className="shrink-0 text-muted-foreground">
+                {turn.calls} {t("settings.traceTurnCalls")} · {(turn.latency_ms / 1000).toFixed(1)}s · $
+                {turn.cost.toFixed(4)} · {turn.prompt_tokens + turn.completion_tokens} tok
+              </span>
+            </div>
+          ))}
+        </div>
       ) : null}
       {slowest.length > 0 ? (
         <p className="mb-1.5 text-[11px] text-muted-foreground">

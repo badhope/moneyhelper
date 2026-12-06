@@ -14,9 +14,11 @@ function wrapper({ children }: { children: React.ReactNode }) {
 
 const RUNS = {
   runs: [
-    { id: 2, kind: "agent", model: "gpt-4o-mini", total: 9, passed: 7, score_pct: 77.8, created_at: "2026-12-06T02:00:00+08:00" },
-    { id: 1, kind: "capability", model: "deepseek-v3", total: 50, passed: 41, score_pct: 82, created_at: "2026-12-05T21:00:00+08:00" },
-    { id: 0, kind: "capability", model: "deepseek-v3", total: 50, passed: 44, score_pct: 88, created_at: "2026-12-05T20:00:00+08:00" },
+    { id: 5, kind: "capability", model: "deepseek-v3", total: 50, passed: 44, score_pct: 88, created_at: "2026-12-06T14:22:00+08:00" },
+    { id: 4, kind: "agent", model: "gpt-4o-mini", total: 9, passed: 7, score_pct: 77.8, created_at: "2026-12-06T14:20:00+08:00" },
+    { id: 3, kind: "capability", model: "gpt-4o-mini", total: 50, passed: 38, score_pct: 76, created_at: "2026-12-06T14:00:00+08:00" },
+    { id: 2, kind: "agent", model: "deepseek-v3", total: 9, passed: 6, score_pct: 66.7, created_at: "2026-12-05T21:00:00+08:00" },
+    { id: 1, kind: "capability", model: "deepseek-v3", total: 50, passed: 41, score_pct: 82, created_at: "2026-12-05T20:00:00+08:00" },
   ],
 };
 
@@ -31,13 +33,13 @@ describe("EvalSection 评测记录", () => {
     });
     render(<EvalSection />, { wrapper });
 
-    await waitFor(() => expect(screen.getAllByText("deepseek-v3").length).toBeGreaterThan(1));
-    expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument();
-    expect(screen.getAllByText("capability").length).toBeGreaterThan(1);
-    expect(screen.getAllByText("tools").length).toBeGreaterThan(0);
-    expect(screen.getByText("41/50")).toBeInTheDocument();
-    // deepseek 能力 82 相比上次 88 下降：显示跌幅，不是只列绝对值
-    expect(screen.getByText("▼6")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("gpt-4o-mini")).toBeTruthy());
+    // 两个模型各一行：deepseek 只出现一次（分组后不再按次平铺）
+    expect(screen.getAllByText("deepseek-v3").length).toBe(1);
+    // 每个模型只显示最新一条：deepseek 能力 44/50
+    expect(document.body.textContent).toContain("44/50");
+    // 最新 88 对比同口径上一条 82 → ▲6
+    expect(screen.getByText("▲6")).toBeTruthy();
   });
 
   it("历史为空时不渲染记录块", async () => {

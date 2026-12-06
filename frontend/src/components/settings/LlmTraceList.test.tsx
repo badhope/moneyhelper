@@ -57,4 +57,22 @@ describe("LlmTraceList", () => {
     expect(screen.getByText(/settings.traceCached 400 tok/)).toBeTruthy();
     expect(screen.getAllByText(/settings.traceCached 400/).length).toBe(2);
   });
+
+  it("按轮次汇总：一问的多次调用合成一行，成本与耗时归属到问题", async () => {
+    (api as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      calls: [CALL({ id: 1 })],
+      turns: [
+        {
+          trace_id: "tr-1", question: "这个月花了多少", created_at: "2026-12-05T10:00:00+08:00",
+          route: "finance", llm: "gpt-4o-mini", calls: 3,
+          prompt_tokens: 900, completion_tokens: 100, cost: 0.004, latency_ms: 4200,
+        },
+      ],
+    });
+    render(<LlmTraceList />);
+    await waitFor(() => expect(screen.getByText("这个月花了多少")).toBeTruthy());
+    expect(screen.getByText(/3 settings.traceTurnCalls/)).toBeTruthy();
+    expect(screen.getByText(/4\.2s/)).toBeTruthy();
+    expect(screen.getByText(/\$0\.0040/)).toBeTruthy();
+  });
 });

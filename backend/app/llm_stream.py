@@ -182,6 +182,7 @@ async def _trace(
     """记一条调用事实（best-effort，绝不影响问答）。"""
     try:
         from .db.llm_trace import record_llm_call
+        from .run_trace import current as current_trace
 
         prompt, completion, cost = _usage_of(cfg, resp, usage)
         u = usage if usage is not None else (getattr(resp, "usage", None) if resp is not None else None)
@@ -203,6 +204,7 @@ async def _trace(
             fallback_count=fallbacks,
             status=status,
             error=error,
+            trace_id=current_trace(),
             trim_clipped=int((trim or {}).get("clipped", 0)),
             trim_dropped=int((trim or {}).get("dropped", 0)),
             cached_tokens=cached,

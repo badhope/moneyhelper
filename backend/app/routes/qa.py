@@ -10,7 +10,7 @@ import uuid
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from .. import agent_stop, db, service
+from .. import agent_stop, db, run_trace, service
 from ..logging_utils import get_logger as _get_logger
 from ..middleware import spawn_background
 from .qa_confirm import router as confirm_router
@@ -160,6 +160,7 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
 
     async def runner(emit) -> None:
         agent_stop.clear(thread_id)  # 新一轮开始：清掉上一轮可能残留的停止信号
+        trace_id = run_trace.new()   # 本轮问答的串联标记：模型调用与落库共用
         # 重新生成：先移除该会话最后一条问答，再以同一问题重新作答（替换而非追加）
         replaced_attachments: list[dict[str, object]] = []
         if regenerate:
@@ -233,6 +234,7 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
                 steps=result.get("steps") or [],
                 plan=result.get("plan") or [],
                 stopped=bool(result.get("stopped")),
+                trace_id=trace_id,
             )
         except Exception:  # noqa: BLE001 — 落库失败不打断交付
             log.exception("save_run failed")
@@ -265,6 +267,7 @@ async def _ask_impl(payload: dict, protocol: str = "internal"):
                 "sources": sources,
                 # 本轮落库后的 run id：让新回答立刻能点赞/点踩，不必刷新历史
                 "run_id": int((run_row or {}).get("id") or 0),
+                "trace_id": trace_id,
                 # 待确认写操作：前端拿 token 显示确认卡片，确认后走 /api/confirm 执行
                 "pending_token": result.get("pending_token", ""),
                 "pending_summary": result.get("pending_summary", ""),

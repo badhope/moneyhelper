@@ -86,7 +86,11 @@ async def llm_traces(limit: int = Query(default=30, ge=1, le=200)) -> dict:
     tool_ms = {
         k.split(".", 1)[1]: v for k, v in stats.items() if k.startswith(("tool.", "mcp.")) and "." in k
     }
-    return {"calls": await db.recent_llm_calls(limit), "tool_ms": tool_ms}
+    return {
+        "calls": await db.recent_llm_calls(limit),
+        "turns": await db.recent_turns(10),
+        "tool_ms": tool_ms,
+    }
 
 
 @router.get("/api/llm/plan-stats")

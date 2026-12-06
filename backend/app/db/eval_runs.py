@@ -84,9 +84,13 @@ async def latest_eval(kind: str = "") -> dict | None:
     return row
 
 
-async def leaderboard(limit: int = 20) -> list[dict]:
-    """每个模型只取最近一次成绩（换模型后再跑会覆盖，不堆历史噪声）。"""
-    rows = await list_eval_runs(limit=200)
+async def leaderboard(limit: int = 20, kind: str = "capability") -> list[dict]:
+    """每个模型只取最近一次成绩（换模型后再跑会覆盖，不堆历史噪声）。
+
+    默认只排能力评测：它固定 50 题、同一套判据，跨模型可比；
+    工具评测只有 9 题，分数混进来会把两个口径排成一张榜（假的可比性）。
+    """
+    rows = await list_eval_runs(limit=200, kind=kind)
     seen: dict[str, dict] = {}
     for r in rows:  # 已按 id 倒序，先遇到的就是最新
         seen.setdefault(str(r.get("model") or "default"), r)

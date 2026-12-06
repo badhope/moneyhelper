@@ -314,6 +314,7 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id            INTEGER NOT NULL DEFAULT 0,
     thread_id          TEXT NOT NULL DEFAULT '',
+    trace_id           TEXT NOT NULL DEFAULT '',   -- 一次问答的串联标记（run_trace）
     kind               TEXT NOT NULL DEFAULT '',   -- narrate/summary/json/chat/tool
     model              TEXT NOT NULL DEFAULT '',
     provider           TEXT NOT NULL DEFAULT '',

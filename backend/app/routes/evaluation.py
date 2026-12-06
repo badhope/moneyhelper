@@ -112,9 +112,9 @@ async def eval_ledger_list(limit: int = 50) -> dict[str, Any]:
 
 
 @router.get("/api/eval/leaderboard")
-async def eval_leaderboard() -> dict[str, Any]:
-    """排行榜：库里每个模型最近一次成绩，按分数降序。没有数据返回空，不塞假条目。"""
-    rows = await db.eval_leaderboard()
+async def eval_leaderboard(kind: str = Query(default="capability")) -> dict[str, Any]:
+    """排行榜：库里每个模型最近一次成绩，按分数降序。默认只排能力评测（同一口径可比）。"""
+    rows = await db.eval_leaderboard(kind=kind)
     return {"count": len(rows), "leaderboard": rows}
 
 

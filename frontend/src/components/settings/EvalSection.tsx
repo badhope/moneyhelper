@@ -103,6 +103,38 @@ export function EvalSection() {
     }
   };
 
+  // 按模型分组：一个模型一行，能力/工具各取最新一条并对比同口径上一条。
+  // 平铺列表在跑过十次后会变成十条噪声，按模型收口才看得出"换了模型有没有变好"。
+  const models = (() => {
+    const map = new Map<
+      string,
+      {
+        model: string;
+        at: string;
+        capability?: { run: EvalRun; delta: number };
+        agent?: { run: EvalRun; delta: number };
+      }
+    >();
+    runs.forEach((r, i) => {
+      const key = r.model || "default";
+      let row = map.get(key);
+      if (!row) {
+        row = { model: key, at: r.created_at };
+        map.set(key, row);
+      }
+      const kindKey = r.kind === "agent" ? "agent" : "capability";
+      if (row[kindKey]) return; // 已有更新的一条（列表按时间倒序）
+      const prev = runs.slice(i + 1).find((x) => x.model === r.model && x.kind === r.kind);
+      row[kindKey] = {
+        run: r,
+        delta: prev ? Math.round((r.score_pct - prev.score_pct) * 10) / 10 : 0,
+      };
+    });
+    return [...map.values()].sort(
+      (a, b) => (b.capability?.run.score_pct ?? -1) - (a.capability?.run.score_pct ?? -1),
+    );
+  })();
+
   return (
     <Section
       title={t("settings.navEval")}
@@ -234,41 +266,62 @@ export function EvalSection() {
         </div>
       )}
 
-      {runs.length > 0 && (
+      {models.length > 0 && (
         <div className="mt-3">
           <div className="mb-1 flex items-center gap-1.5 text-xs font-medium">
             <Award className="w-3.5 h-3.5 text-muted-foreground" />
             {t("settings.evalHistory")}
           </div>
-          <div className="space-y-0.5">
-            {runs.map((r, i) => {
-              // 同模型同口径的上一条：趋势的意义是"比上次好还是差"，不是绝对值本身
-              const prev = runs.slice(i + 1).find((x) => x.model === r.model && x.kind === r.kind);
-              const delta = prev ? Math.round((r.score_pct - prev.score_pct) * 10) / 10 : 0;
-              return (
-              <div key={r.id} className="flex items-baseline gap-2 text-[11px]">
-                <Badge variant="muted" className="shrink-0">
-                  {r.kind === "agent" ? t("settings.evalKindAgent") : t("settings.evalKindCapability")}
-                </Badge>
-                <span className="min-w-0 flex-1 truncate">{r.model || "-"}</span>
-                <span className="tabular-nums">{r.score_pct}</span>
-                <span
-                  className={cn(
-                    "w-8 shrink-0 tabular-nums",
-                    delta > 0 ? "text-emerald-600" : delta < 0 ? "text-red-600" : "text-muted-foreground",
-                  )}
-                >
-                  {delta === 0 ? "—" : `${delta > 0 ? "▲" : "▼"}${Math.abs(delta)}`}
+          <div className="space-y-1">
+            {models.map((m) => (
+              <div
+                key={m.model}
+                className="flex items-center gap-2 rounded border border-border/50 px-2 py-1 text-[11px]"
+              >
+                <span className="w-28 shrink-0 truncate" title={m.model}>
+                  {m.model || "-"}
                 </span>
-                <span className="text-muted-foreground">
-                  {r.passed}/{r.total}
-                </span>
+                {(["capability", "agent"] as const).map((kind) => {
+                  const cell = kind === "capability" ? m.capability : m.agent;
+                  return (
+                    <span key={kind} className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                      <span className="shrink-0 text-muted-foreground">
+                        {kind === "capability"
+                          ? t("settings.evalKindCapability")
+                          : t("settings.evalKindAgent")}
+                      </span>
+                      {cell ? (
+                        <>
+                          <span className="tabular-nums">{cell.run.score_pct}</span>
+                          <span
+                            className={cn(
+                              "w-8 shrink-0 tabular-nums",
+                              cell.delta > 0
+                                ? "text-emerald-600"
+                                : cell.delta < 0
+                                  ? "text-red-600"
+                                  : "text-muted-foreground",
+                            )}
+                          >
+                            {cell.delta === 0
+                              ? "—"
+                              : `${cell.delta > 0 ? "▲" : "▼"}${Math.abs(cell.delta)}`}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {cell.run.passed}/{cell.run.total}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </span>
+                  );
+                })}
                 <span className="shrink-0 text-muted-foreground">
-                  {r.created_at.slice(5, 16).replace("T", " ")}
+                  {m.at.slice(5, 16).replace("T", " ")}
                 </span>
               </div>
-              );
-            })}
+            ))}
           </div>
         </div>
       )}

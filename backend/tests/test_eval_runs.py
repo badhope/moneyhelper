@@ -42,6 +42,16 @@ async def test_leaderboard_keeps_latest_per_model(temp_db):
     assert len(rows) == 1 and rows[0]["passed"] == 40
 
 
+async def test_leaderboard_excludes_tool_kind_by_default(temp_db):
+    """两个口径题量不同，混排会给出假的可比性：默认榜只排能力评测。"""
+    from app import db
+
+    await db.record_eval(kind="agent", model="tool-only", total=9, passed=9)   # 100 分
+    await db.record_eval(kind="capability", model="cap", total=50, passed=40)  # 80 分
+    rows = await db.eval_leaderboard()
+    assert [r["model"] for r in rows] == ["cap"]
+
+
 async def test_history_api_empty_then_filled(client, temp_db):
     from app import db
 

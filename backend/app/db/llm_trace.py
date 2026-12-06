@@ -28,6 +28,7 @@ async def record_llm_call(
     status: str = "ok",
     error: str = "",
     thread_id: str = "",
+    trace_id: str = "",
     trim_clipped: int = 0,
     trim_dropped: int = 0,
     cached_tokens: int = 0,
@@ -42,13 +43,14 @@ async def record_llm_call(
         conn = await _core._conn()
         async with get_write_lock():
             await conn.execute(
-                "INSERT INTO llm_calls(user_id,thread_id,kind,model,provider,prompt_tokens,"
+                "INSERT INTO llm_calls(user_id,thread_id,trace_id,kind,model,provider,prompt_tokens,"
                 "completion_tokens,cost,latency_ms,fallback_count,status,error,"
                 "trim_clipped,trim_dropped,cached_tokens,created_at)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     current_user_id(),
                     thread_id or "",
+                    (trace_id or "")[:32],
                     (kind or "")[:16],
                     (model or "")[:80],
                     (provider or "")[:24],
@@ -69,6 +71,33 @@ async def record_llm_call(
     except Exception:  # noqa: BLE001 — 追踪不该影响问答
         # 调用量大，这里不打 warning（否则日志比业务还吵）
         pass
+
+
+async def recent_turns(limit: int = 10) -> list[dict]:
+    """最近 N 次问答的汇总：一问花了多少钱、多少 token、多少时间。
+
+    只聚合有 trace_id 的轮次——老数据没有串联标记，硬凑会给出错误的归属。
+    """
+    limit = max(1, min(int(limit or 10), 50))
+    rows = await fetch_all(
+        "SELECT r.trace_id, r.question, r.created_at, r.route, r.llm,"
+        " COUNT(c.id) AS calls,"
+        " SUM(c.prompt_tokens) AS prompt_tokens, SUM(c.completion_tokens) AS completion_tokens,"
+        " SUM(c.cost) AS cost, SUM(c.latency_ms) AS latency_ms"
+        " FROM runs r LEFT JOIN llm_calls c"
+        "   ON c.trace_id=r.trace_id AND c.user_id=r.user_id"
+        " WHERE r.user_id=? AND r.trace_id<>''"
+        " GROUP BY r.trace_id ORDER BY r.id DESC LIMIT ?",
+        (current_user_id(), limit),
+    )
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["question"] = (d.get("question") or "")[:80]
+        d["cost"] = round(float(d.get("cost") or 0), 4)
+        d["latency_ms"] = int(d.get("latency_ms") or 0)
+        out.append(d)
+    return out
 
 
 async def prune_llm_calls(days: int = 90, keep_rows: int = 50_000) -> int:
@@ -99,7 +128,7 @@ async def recent_llm_calls(limit: int = 50) -> list[dict]:
     """最近 N 次调用（当前租户）。limit 夹在 1..200。"""
     limit = max(1, min(int(limit or 50), 200))
     return await fetch_all(
-        "SELECT id, kind, model, provider, prompt_tokens, completion_tokens, cost,"
+        "SELECT id, trace_id, kind, model, provider, prompt_tokens, completion_tokens, cost,"
         " latency_ms, fallback_count, trim_clipped, trim_dropped, cached_tokens, status, error, created_at"
         " FROM llm_calls WHERE user_id=? ORDER BY id DESC LIMIT ?",
         (current_user_id(), limit),

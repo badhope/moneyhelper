@@ -181,3 +181,34 @@ async def test_traces_expose_tool_latency(client) -> None:  # noqa: ARG001 — �
     assert res.status_code == 200
     assert body["tool_ms"]["get_kline"]["count"] == 1
     assert body["tool_ms"]["get_quote"]["errors"] == 1
+
+
+async def test_trace_id_links_turn_to_calls(temp_db):  # noqa: ARG001 — 需要库
+    """一次问答的多次调用挂在同一个 trace_id 上，按轮次能算出一问的总成本/耗时。"""
+    from app import db
+
+    await db.save_run(
+        thread_id="t1", question="这个月花了多少", answer="a", level="ok", trace_id="tr-1"
+    )
+    for kind, cost, ms in (("narrate", 0.001, 900), ("tool", 0.002, 1500)):
+        await db.record_llm_call(
+            kind=kind, model="m", cost=cost, latency_ms=ms, prompt_tokens=10,
+            completion_tokens=5, thread_id="t1", trace_id="tr-1",
+        )
+    # 另一个问题不该被混进来
+    await db.record_llm_call(kind="chat", model="m", cost=0.5, trace_id="tr-2")
+    turns = await db.recent_turns(5)
+    assert len(turns) == 1
+    t = turns[0]
+    assert t["trace_id"] == "tr-1" and t["calls"] == 2
+    assert round(t["cost"], 4) == 0.003 and t["latency_ms"] == 2400
+    assert t["question"].startswith("这个月")
+
+
+async def test_turns_skip_legacy_rows_without_trace(temp_db):  # noqa: ARG001 — 需要库
+    """老数据没有 trace_id，不能硬算成一问（会给出错误归属）。"""
+    from app import db
+
+    await db.save_run(thread_id="old", question="旧问题", answer="a", level="ok")
+    await db.record_llm_call(kind="chat", model="m", cost=0.1, thread_id="old")
+    assert await db.recent_turns(5) == []
