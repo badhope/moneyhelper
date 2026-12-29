@@ -21,27 +21,46 @@ def risk_checks(
 
     if market:
         conc = market.get("concentration") or {}
-        for b in conc.get("asset_breaches", []):
+        threshold = conc.get("threshold_pct")
+
+        def _pct(item: dict[str, Any]) -> float:
+            try:
+                return round(float(item.get("investable_pct") or item.get("pct") or 0), 1)
+            except (TypeError, ValueError):
+                return 0.0
+
+        asset_breaches = [b for b in (conc.get("asset_breaches") or []) if isinstance(b, dict)]
+        industry_breaches = [b for b in (conc.get("industry_breaches") or []) if isinstance(b, dict)]
+        # 同一持仓的「标的集中」和「行业集中」若占比相同（该行业就这一只仓），
+        # 合并成一句，别让总览把同一件事说两遍（SELF-CHECK 发现 3）。
+        industry_by_pct = {_pct(b): b for b in industry_breaches}
+        merged_pcts: set[float] = set()
+        for b in asset_breaches:
+            pct = _pct(b)
+            ind = industry_by_pct.get(pct)
+            if ind is not None:
+                merged_pcts.add(pct)
+            if en:
+                text = f"{b['name']} {pct}% of investable assets — above the {threshold}% single-position cap"
+                if ind is not None:
+                    text += f" (and so is the {ind.get('industry')} industry)"
+            else:
+                text = f"{b['name']} 占持仓 {pct}% 超过 {threshold}% 单一持仓阈值"
+                if ind is not None:
+                    text += f"（{ind.get('industry')} 行业同样集中）"
+            flags.append({"level": "warn", "code": "CONCENTRATION", "text": text})
+        for b in industry_breaches:
+            pct = _pct(b)
+            if pct in merged_pcts:
+                continue  # 已并入同占比的标的告警
             flags.append(
                 {
                     "level": "warn",
                     "code": "CONCENTRATION",
                     "text": (
-                        f"{b['name']} {b.get('investable_pct') or b['pct']}% of investable assets — above the {conc.get('threshold_pct')}% single-position cap"
+                        f"{b['industry']} industry {pct}% of investable assets — above the {threshold}% cap"
                         if en
-                        else f"{b['name']} 占持仓 {b.get('investable_pct') or b['pct']}% 超过 {conc.get('threshold_pct')}% 单一持仓阈值"
-                    ),
-                }
-            )
-        for b in conc.get("industry_breaches", []):
-            flags.append(
-                {
-                    "level": "warn",
-                    "code": "CONCENTRATION",
-                    "text": (
-                        f"{b['industry']} industry {b.get('investable_pct') or b['pct']}% of investable assets — above the {conc.get('threshold_pct')}% cap"
-                        if en
-                        else f"{b['industry']} 行业占持仓 {b.get('investable_pct') or b['pct']}% 超过 {conc.get('threshold_pct')}% 阈值"
+                        else f"{b['industry']} 行业占持仓 {pct}% 超过 {threshold}% 阈值"
                     ),
                 }
             )

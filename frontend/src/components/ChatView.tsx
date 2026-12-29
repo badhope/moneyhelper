@@ -527,7 +527,7 @@ export function ChatView({
             if (id === "new-session") onNewSession();
             else onNavigate(id.replace(/^go-/, ""));
           }}
-          modelName={bootstrap?.health?.model}
+          modelName={bootstrap?.health?.llm_configured ? bootstrap.health.model : undefined}
           modelCatalog={bootstrap?.model_catalog}
           enabledModels={bootstrap?.enabled_models}
           onSwitchModel={async (base, model) => {

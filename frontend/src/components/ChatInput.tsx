@@ -378,7 +378,7 @@ export const ChatInput = memo(
 
             <div className="flex items-end gap-1.5">
               {/* 模型快捷切换：只在有多个已点亮模型时出现，单模型不占地方 */}
-              {onSwitchModel && modelOptions.length > 1 && (
+              {onSwitchModel && llmConfigured && modelOptions.length > 1 && (
                 <label className="mb-0.5 shrink-0 max-sm:hidden" title={tr("chat.switchModel")}>
                   <span className="sr-only">{tr("chat.switchModel")}</span>
                   <select
