@@ -14,7 +14,7 @@
 | 4 | scheduler 时区统一 Asia/Shanghai；订阅提醒原子化 | ✅ 已完成 | `app/tz.py` + `db.replace_memory_by_kind`；`test_sub_scheduler.py` +3 |
 | 5 | nlparse：6 位数字误判金额、日期回退 | ✅ 已完成 | `nlparse_lexicon` / `nlparse_entry`；`test_nlparse.py` +3 |
 | 6 | 前端 3 处小问题 | ⬜ 待做 | — |
-| 7 | `_COUNT_ALLOWED_TABLES` 死配置 | ⬜ 待做 | — |
+| 7 | `_COUNT_ALLOWED_TABLES` 死配置 | ✅ 已完成 | 白名单改真实表名 `audit_logs`、删 `transactions_fts`；`test_count_allowlist.py` |
 
 ## 第一梯队
 

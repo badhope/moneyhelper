@@ -2,6 +2,12 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · db._count 白名单校名）
+
+### 修复（docs/REVIEW-FINDINGS.md 死配置）
+
+- `db.seed._COUNT_ALLOWED_TABLES` 白名单校名：`audit_log` → `audit_logs`（真实表名），删除本库 schema 中不存在的 `transactions_fts`；`db._count` 调用链（`init_db` 的 `_count("positions")`）保持可用。新增 `tests/test_count_allowlist.py`。
+
 ## [未发布] - 2026-12-30（开源对标改造 · nlparse 解析修复）
 
 ### 修复（docs/REVIEW-FINDINGS.md #4 nlparse 两条）
