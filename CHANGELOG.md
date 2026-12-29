@@ -2,6 +2,16 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · 自动规则二期：补齐可映射触发/动作 + 历史试跑）
+
+### 新增
+
+- 规则引擎补齐 Firefly 可映射的触发条件与动作（`app/ledger_rules.py`）：
+  - 触发新增 `category_contains / category_starts / category_ends`、`date_is / date_before / date_after`（支持 `YYYY-MM-DD` 与 `today` / `yesterday` / `tomorrow`）。
+  - 动作新增 `clear_category`（分类清回「其他」）、`set_amount`（改金额，保留收支方向）、`set_transaction_date`、`convert_deposit` / `convert_withdrawal`（改成收入 / 支出方向）。
+  - 新接口 `POST /api/ledger-rules/{rule_id}/test`：历史流水试跑（对标 Firefly `testTriggers`），用该规则扫最近 500 条流水，返回命中前 N 条与执行后的字段；试跑不看 enabled。
+- 单测 `test_ledger_rules.py` 13 → 18 条；全量 pytest 2103 通过（基线 2–7 一起验收）。
+
 ## [未发布] - 2026-12-30（开源对标改造 · 前端 3 处体验修复）
 
 ### 修复（docs/SELF-CHECK.md 发现 2–4）

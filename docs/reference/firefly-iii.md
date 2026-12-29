@@ -85,15 +85,20 @@
 | Firefly III | MoneyHelper 映射 |
 |---|---|
 | `description_*` × 4 | `description_*` × 4 → 匹配 `transactions.item` |
+| `category_is/contains/ends/starts` | 同四类 → 匹配 `transactions.category` |
 | `amount_more / amount_less / amount_is` | 同 `amount_*`，比较 `abs(amount)` |
 | `type` | `type_is`（`收入` / `支出`，按 amount 正负） |
-| `category` | `category_is` |
+| `date_on / date_before / date_after` | `date_is / date_before / date_after`（`YYYY-MM-DD` 或 `today` / `yesterday` / `tomorrow`） |
 | `-` 前缀 | 同：`-description_contains` 取反 |
 | `set_category` | `set_category`（≤20 字） |
+| `clear_category` | `clear_category`（分类清回「其他」） |
 | `set_description` | `set_item`（≤80 字，对应我们的 `item` 列） |
+| `set_amount` | `set_amount`（改绝对金额，保留收支方向） |
+| `set_transaction_date` | `set_transaction_date`（`YYYY-MM-DD` 或 `today` / `yesterday` / `tomorrow`） |
+| `convert_deposit` / `convert_withdrawal` | 同 → 改成收入 / 支出方向（amount 取正 / 取负） |
 | `strict` / `stop_processing` / `order` | `strict` / `stop_processing` / `priority`（小者先，同 priority 按 id） |
 | `RuleGroup` | 暂不做组（单层 priority 够用；需要时再加） |
-| 33 个动作 | 只做有字段落点的 2 个（set_category / set_item），其余不做假动作 |
+| 33 个动作 | 做有字段落点的 7 个；账号/标签/备注/预算/账单/储蓄罐类动作我们无对应列，不做假动作 |
 
 **行为**
 - `apply_rules(tx, rules)`：按 priority 升序逐条判断，命中执行动作，`stop_processing=True` 即停；
@@ -102,9 +107,10 @@
 - 入账自动跑：`db.add_transaction` 调 `apply_for_current_user`；`db.add_transactions_batch`
   一次取启用规则、`compile_rules` 后逐条 `apply_rules` 再入库（无启用规则时不改动 transaction）。
 - 接口：`GET/POST /api/ledger-rules`、`PUT/DELETE /api/ledger-rules/{rule_id}`、
-  `POST /api/ledger-rules/preview`（给一条假想交易，看会命中什么、变成什么）。
-- 单测：`backend/tests/test_ledger_rules.py`（13 条：归一化校验、AND/OR、取反、金额/方向、
-  priority + stop、compile、CRUD + 单笔/批量入账联动 + 试跑）。
+  `POST /api/ledger-rules/preview`（给一条假想交易，看会命中什么、变成什么）、
+  `POST /api/ledger-rules/{rule_id}/test`（历史试跑，对标 Firefly `testTriggers`：扫最近 500 条流水返回命中的前 N 条与执行后的字段；试跑不看 enabled）。
+- 单测：`backend/tests/test_ledger_rules.py`（18 条：归一化校验、AND/OR、取反、金额/方向、
+  category_*/date_*、7 个动作、priority + stop、compile、CRUD + 单笔/批量入账联动 + 试跑 + 历史试跑）。
 
 ## 7. 其它可学（拟进后续批次）
 
