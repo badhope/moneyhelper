@@ -107,3 +107,41 @@ async def test_sub_dedup_same_month(temp_db):
 
     mem = await db.fetch_all("SELECT * FROM user_memory WHERE kind LIKE 'subscription_due:%'")
     assert len(mem) == 1, "同月应只保留 1 条"
+
+
+@pytest.mark.anyio
+async def test_replace_memory_by_kind_is_atomic(temp_db, monkeypatch):
+    """订阅提醒的删旧写新必须是同一事务：中途失败回滚，旧提醒仍在、新内容不写入。"""
+    from app.db import memory as memory_db
+
+    await db.add_memory("旧提醒内容", kind="subscription_due:2026-10")
+
+    async def _boom(conn):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(memory_db, "_mark_user_data", _boom)
+    with pytest.raises(RuntimeError):
+        await db.replace_memory_by_kind("subscription_due:2026-10", "新提醒内容")
+
+    rows = await db.fetch_all(
+        "SELECT content FROM user_memory WHERE kind=?", ("subscription_due:2026-10",)
+    )
+    assert [r["content"] for r in rows] == ["旧提醒内容"]
+
+
+@pytest.mark.anyio
+async def test_replace_memory_by_kind_replaces_in_place(temp_db):
+    await db.replace_memory_by_kind("kind_x", "第一版")
+    await db.replace_memory_by_kind("kind_x", "第二版")
+    rows = await db.fetch_all("SELECT content FROM user_memory WHERE kind=?", ("kind_x",))
+    assert [r["content"] for r in rows] == ["第二版"]
+
+
+def test_business_timezone_is_asia_shanghai():
+    """调度 CronTrigger 与提醒日期共用 Asia/Shanghai（不随服务器系统时区漂）。"""
+    from datetime import timedelta
+
+    from app.tz import now_cn, today_cn
+
+    assert now_cn().utcoffset() == timedelta(hours=8)
+    assert today_cn() == now_cn().date()

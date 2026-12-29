@@ -11,6 +11,7 @@ from ._core import (
     _conn,
     _mark_user_data,
     fetch_all,
+    write_txn,
 )
 from .tenant import current_user_id
 
@@ -78,7 +79,7 @@ async def add_memory(content: str, kind: str = "fact") -> dict[str, Any]:
         raise ValueError("记忆内容不能为空")
     if len(content) > 500:
         content = content[:500]
-    kind = str(kind or "fact").strip()[:20] or "fact"
+    kind = str(kind or "fact").strip()[:40] or "fact"
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     conn = await _conn()
     cur = await conn.execute(
@@ -127,6 +128,7 @@ async def clear_memory() -> dict[str, Any]:
 
 async def delete_memory_by_kind(kind: str) -> dict[str, Any]:
     """按 kind 精确匹配批量删除 user_memory（用于同月订阅提醒去重 + 其他分类清理）。"""
+    kind = str(kind or "").strip()[:40]
     if not kind:
         return {"ok": False, "reason": "empty kind"}
     conn = await _conn()
@@ -136,6 +138,39 @@ async def delete_memory_by_kind(kind: str) -> dict[str, Any]:
     await _mark_user_data(conn)
     await conn.commit()
     return {"ok": True, "deleted": cur.rowcount}
+
+
+async def replace_memory_by_kind(kind: str, content: str) -> dict[str, Any]:
+    """原子替换：同一事务里删掉该 kind 的旧记忆并写入新内容。
+
+    原先「delete_memory_by_kind 再 add_memory」是两笔独立提交：中途崩溃/进程退出会
+    留下「旧的删了、新的没写」的空档（订阅到期提醒当月丢失）。这里用 write_txn
+    包成要么全成、要么全败；异常回滚保留旧内容。
+    """
+    kind = str(kind or "").strip()[:40]
+    content = str(content or "").strip()
+    if not kind:
+        return {"ok": False, "reason": "empty kind"}
+    if not content:
+        raise ValueError("记忆内容不能为空")
+    if len(content) > 500:
+        content = content[:500]
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    uid = current_user_id()
+    async with write_txn() as conn:
+        # 同时清掉旧版 add_memory 截断到 20 字的同类记录（如 subscription_due:202），
+        # 否则升级后第一次替换会留下一行旧格式提醒。
+        await conn.execute(
+            "DELETE FROM user_memory WHERE user_id=? AND (kind=? OR kind=?)",
+            (uid, kind, kind[:20]),
+        )
+        await conn.execute(
+            "INSERT INTO user_memory(user_id,content,kind,created_at,updated_at)"
+            " VALUES(?,?,?,?,?)",
+            (uid, content, kind, now, now),
+        )
+        await _mark_user_data(conn)
+    return {"ok": True, "kind": kind}
 
 
 async def touch_memory(mem_id: int) -> dict[str, Any]:

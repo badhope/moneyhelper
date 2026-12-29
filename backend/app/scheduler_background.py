@@ -5,11 +5,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from . import db
 from .db.tenant import current_tenant_id
 from .logging_utils import get_logger
+from .tz import today_cn
 
 log = get_logger(__name__)
 
@@ -23,7 +24,7 @@ async def _month_end_close() -> dict[str, object]:
       不让一张异常凭证把整月结账卡死（关账那步会因仍有草稿而失败，此时同样只记日志）；
     - 全程不抛异常：定时任务抛异常会被 APScheduler 记成失败任务并可能在下次重排丢失。
     """
-    today = datetime.now().astimezone().date()
+    today = today_cn()
     prev_end = today.replace(day=1) - timedelta(days=1)
     tenant = current_tenant_id()
     periods = await db.gl_list_periods(tenant)

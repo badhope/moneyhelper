@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from . import db
+from .tz import CN_TZ
 
 SUBS_REMIND_WITHIN_DAYS = 7
 
@@ -16,7 +17,8 @@ async def _check_subscriptions_due() -> dict[str, object]:
     subs = await db.list_subscriptions()
     if not subs:
         return {"subscriptions": 0, "due": 0, "reminded": False}
-    today = datetime.now().astimezone().date()
+    # 统一按北京时间算「今天」（与 CronTrigger 的 Asia/Shanghai 一致，不随服务器系统时区漂）
+    today = datetime.now(CN_TZ).astimezone(CN_TZ).date()
     soon: list[dict[str, Any]] = []
     for s in subs:
         dd = (s.get("due_day") or "").strip()
@@ -46,8 +48,6 @@ async def _check_subscriptions_due() -> dict[str, object]:
     soon.sort(key=lambda x: x["days_until"])
     month_key = today.strftime("%Y-%m")
     marker = f"subscription_due:{month_key}"
-    # 本月首次写：先清旧月的同 marker，再写入（保证内容随 today 刷新但只保留一条）
-    await db.delete_memory_by_kind(marker)
     total = 0.0
     bullets: list[str] = []
     for s_n in soon:
@@ -67,7 +67,9 @@ async def _check_subscriptions_due() -> dict[str, object]:
             f"**小计**：{len(soon)} 笔待缴，月度合计 {total:.2f} 元 / 月",
         ]
     )
-    await db.add_memory(content, kind=marker)
+    # 原子替换同 marker 的旧提醒（单事务删旧写新）：原先先删后写是两笔提交，
+    # 中途崩溃会丢当月提醒；异常回滚时旧内容仍在。
+    await db.replace_memory_by_kind(marker, content)
     return {
         "subscriptions": len(subs),
         "due": len(soon),

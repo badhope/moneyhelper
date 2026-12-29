@@ -2,6 +2,14 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · 调度时区与提醒原子性）
+
+### 修复（docs/REVIEW-FINDINGS.md #4 #6）
+
+- **调度 / 提醒统一北京时间**：新增 `app/tz.py`（`CN_TZ = ZoneInfo("Asia/Shanghai")`）作为业务时区真源；CronTrigger / AsyncIOScheduler、晨报与订阅巡检的「今天」、月末结账补偿、`last_run_at` 统一用它（此前日期走 `datetime.now().astimezone()` 系统时区，服务器非 CST 时报告日期/到期窗口会错位；失败路径的 `last_run_at` 是 naive 时间）。
+- **订阅提醒原子替换**：新增 `db.replace_memory_by_kind(kind, content)`（单事务删旧写新，异常回滚保留旧提醒），`_check_subscriptions_due` 改用它；顺带修了 `user_memory.kind` 截断到 20 字导致「按 kind 删旧提醒删不掉」的问题（上限提到 40 字，替换时兼容清理旧 20 字记录）。
+- 测试：`test_sub_scheduler.py` 新增 3 条（事务回滚保留旧提醒、原地替换、时区 +08:00）。
+
 ## [未发布] - 2026-12-30（开源对标改造 · 基线口径修复）
 
 ### 修复（docs/REVIEW-FINDINGS.md #2 #3）

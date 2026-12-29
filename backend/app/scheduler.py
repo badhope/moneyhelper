@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -24,6 +23,7 @@ from .scheduler_background import (  # noqa: F401,E402 — 对外同名导出（
 )
 from .scheduler_skills import run_skill_action  # noqa: F401,E402
 from .scheduler_subs import _check_subscriptions_due  # noqa: F401,E402
+from .tz import CN_TZ, now_cn_iso
 
 log = get_logger(__name__)
 
@@ -65,14 +65,14 @@ def _reschedule() -> None:
     else:
         _sched.add_job(
             _cron_job,
-            CronTrigger(hour=h, minute=m, timezone="Asia/Shanghai"),
+            CronTrigger(hour=h, minute=m, timezone=CN_TZ),
             id="morning_report",
         )
         _state["next_run_at"] = f"每天 {h:02d}:{m:02d}"
     # 订阅巡检始终按晨报时间点跑（未配置时间时用 08:00），与晨报开关无关
     _sched.add_job(
         _check_subscriptions_due,
-        CronTrigger(hour=h, minute=m, timezone="Asia/Shanghai"),
+        CronTrigger(hour=h, minute=m, timezone=CN_TZ),
         id="subs_due_check",
     )
     # 连接中心自动同步：公开数据源每小时刷新；账单收件箱每 10 分钟扫一次
@@ -81,7 +81,7 @@ def _reschedule() -> None:
     # 月末结账：每月 1 日 02:00 把上月草稿过账后关账（用户不需要点任何按钮）
     _sched.add_job(
         run_scheduled_month_end,
-        CronTrigger(day=1, hour=2, minute=0, timezone="Asia/Shanghai"),
+        CronTrigger(day=1, hour=2, minute=0, timezone=CN_TZ),
         id="month_end_close",
     )
 
@@ -93,7 +93,7 @@ async def _cron_job() -> None:
         # 不能让静默吞异常导致晨报连续失败 N 天无感知
         log.exception("cron job failed: %s", exc)
         _state["last_error"] = f"晨报生成失败: {exc}"
-        _state["last_run_at"] = datetime.now().isoformat()
+        _state["last_run_at"] = now_cn_iso()
 
 
 # ---------------------------------------------------------------------------
@@ -143,9 +143,9 @@ async def sync_skill_jobs() -> None:
                 # APScheduler day_of_week 使用 mon-sun 名称；0=周一…6=周日 与 date.weekday() 一致
                 names = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
                 dow = ",".join(names[d] for d in days)
-                trigger = CronTrigger(day_of_week=dow, hour=h, minute=m, timezone="Asia/Shanghai")
+                trigger = CronTrigger(day_of_week=dow, hour=h, minute=m, timezone=CN_TZ)
             else:
-                trigger = CronTrigger(hour=h, minute=m, timezone="Asia/Shanghai")
+                trigger = CronTrigger(hour=h, minute=m, timezone=CN_TZ)
             _sched.add_job(_skill_action_job, trigger, id=f"{_SKILL_JOB_PREFIX}{sid}", args=[sid])
         except Exception as exc:  # noqa: BLE001 — 单个技能排程失败不影响其他
             log.warning("skill job add failed (%s): %s", sid, exc)
@@ -191,7 +191,7 @@ async def start() -> None:
         _state["report_enabled"] = await agent_config.is_skill_enabled("morning_report")
     except Exception:  # noqa: BLE001
         _state["report_enabled"] = True
-    _sched = AsyncIOScheduler(timezone="Asia/Shanghai")
+    _sched = AsyncIOScheduler(timezone=CN_TZ)
     _reschedule()
     await sync_skill_jobs()
     _sched.start()

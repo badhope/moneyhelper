@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from . import db
@@ -20,11 +20,12 @@ from .scheduler_background import (
     _sync_connect_sources,
 )
 from .scheduler_subs import _check_subscriptions_due
+from .tz import now_cn, today_cn
 
 
 async def _month_end_snapshot() -> dict[str, Any]:
     """读取上月结账后的真实状态，不做任何写操作。"""
-    today = datetime.now().astimezone().date()
+    today = today_cn()
     prev_end = today.replace(day=1) - timedelta(days=1)
     month = f"{prev_end.year}-{prev_end.month:02d}"
     tenant = current_tenant_id()
@@ -229,7 +230,7 @@ async def recover_missed_month_end(
     - 月结幂等（已关账直接 skipped），因此可以安全补跑；
     - 同一天用日期做幂等键，进程反复重启不会制造多条运行。
     """
-    local = datetime.now().astimezone()
+    local = now_cn()
     today = today or local.date()
     current_hour = local.hour if hour is None else hour
     if today.day == 1 and current_hour < 2:
