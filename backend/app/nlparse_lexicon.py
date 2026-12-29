@@ -168,12 +168,18 @@ def _cn_to_float(token: str) -> float | None:
 
 
 def _parse_amount(text: str) -> float | None:
-    """提取金额：阿拉伯数字带货币单位 → 阿拉伯数字 → 中文数字。返回元，None 表示没有金额。"""
+    """提取金额：阿拉伯数字带货币单位 → 阿拉伯数字 → 中文数字。返回元，None 表示没有金额。
+
+    无货币单位的裸数字里跳过 6 位纯数字（600519 / 000001 / 300750… 是 A 股代码形态）：
+    否则「转账 600519」「自选 600519」会被记成 60 万元。要记 600519 元就写「600519 元」。
+    """
     for pattern in (_AMOUNT_PREFIX, _AMOUNT_SUFFIX):
         m = pattern.search(text)
         if m:
             return _to_amount(m)
-    m = _AMOUNT_PLAIN.search(_NON_AMOUNT_DIGITS.sub(" ", text))
-    if m:
+    for m in _AMOUNT_PLAIN.finditer(_NON_AMOUNT_DIGITS.sub(" ", text)):
+        digits = m.group(1).replace(",", "")
+        if not m.group(2) and re.fullmatch(r"\d{6}", digits):
+            continue  # 6 位裸数字：代码不是金额
         return _to_amount(m)
     return _cn_amount(text)

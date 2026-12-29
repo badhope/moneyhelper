@@ -12,7 +12,7 @@
 | 2 | 月收入口径统一（DTI vs 储蓄率） | ✅ 已完成 | `app/calculations/baseline.py` + `db.income_baseline`；`test_baseline_metrics.py` 11 条 |
 | 3 | 应急金月数改近 3 个月均值 | ✅ 已完成 | `db.essential_baseline`；月初虚高对比用例 |
 | 4 | scheduler 时区统一 Asia/Shanghai；订阅提醒原子化 | ✅ 已完成 | `app/tz.py` + `db.replace_memory_by_kind`；`test_sub_scheduler.py` +3 |
-| 5 | nlparse：6 位数字误判金额、日期回退 | ⬜ 待做 | — |
+| 5 | nlparse：6 位数字误判金额、日期回退 | ✅ 已完成 | `nlparse_lexicon` / `nlparse_entry`；`test_nlparse.py` +3 |
 | 6 | 前端 3 处小问题 | ⬜ 待做 | — |
 | 7 | `_COUNT_ALLOWED_TABLES` 死配置 | ⬜ 待做 | — |
 

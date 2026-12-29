@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import pytest
 from app import nlparse
 
 
@@ -74,6 +75,34 @@ def test_valid_explicit_date_still_parsed() -> None:
     r = nlparse.parse("2026-09-10 午饭 30 元")
     assert r is not None
     assert r["date"] == "2026-09-10"
+    assert r["amount"] == -30
+
+
+def test_six_digit_code_is_not_amount() -> None:
+    """6 位裸数字是 A 股代码形态（600519 / 000001），不记为金额；带货币单位才认。"""
+    assert nlparse.parse("转账 600519") is None
+    assert nlparse.parse("自选 000001") is None
+    assert nlparse.parse("买手机 600519 元")["amount"] == -600519
+
+
+def test_six_digit_code_skipped_then_real_amount_used() -> None:
+    r = nlparse.parse("买股票 600519 花了 1000 元")
+    assert r is not None
+    assert r["amount"] == -1000
+
+
+@pytest.mark.anyio
+async def test_parse_with_ai_keeps_relative_date_when_ai_date_invalid(monkeypatch) -> None:
+    """模型给的日期非法时，回退规则解析原话里的相对日期（昨天），而不是直接回退今天。"""
+    from app import llm
+
+    async def _fake(system, user, timeout=20.0, schema=None):
+        return {"type": "expense", "category": "餐饮", "amount": 30, "date": "2026-13-40", "item": "午饭"}
+
+    monkeypatch.setattr(llm, "json_complete", _fake)
+    r = await nlparse.parse_with_ai("昨天午饭 30")
+    assert r is not None
+    assert r["date"] == (datetime.now().astimezone().date() - timedelta(days=1)).isoformat()
     assert r["amount"] == -30
 
 
