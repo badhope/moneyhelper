@@ -12,6 +12,7 @@ import { SECTION_GROUPS, type SectionId } from "@/components/settings/sections";
 import { PrefsSection } from "@/components/settings/PrefsSection";
 import { RulesSection } from "@/components/settings/RulesSection";
 import { BudgetSection } from "@/components/settings/BudgetSection";
+import { LedgerRulesSection } from "@/components/settings/LedgerRulesSection";
 import { AiSection } from "@/components/settings/AiSection";
 import { ReportSection } from "@/components/settings/ReportSection";
 import { MemorySection } from "@/components/settings/MemorySection";
@@ -37,6 +38,7 @@ const SECTIONS: { id: SectionId; labelKey: string; icon: typeof Wallet }[] = [
   { id: "prefs", labelKey: "settings.navPrefs", icon: SlidersHorizontal },
   { id: "rules", labelKey: "settings.navRules", icon: Wallet },
   { id: "budget", labelKey: "settings.navBudget", icon: PiggyBank },
+  { id: "ledgerRules", labelKey: "settings.navLedgerRules", icon: Wand2 },
   { id: "ai", labelKey: "settings.navAi", icon: Brain },
   { id: "roles", labelKey: "settings.navRoles", icon: UserCog },
   { id: "skills", labelKey: "settings.navSkills", icon: Sparkles },
@@ -234,6 +236,8 @@ export function SettingsView({ onDirtyChange }: { onDirtyChange?: (dirty: boolea
         {active === "rules" && <RulesSection form={form} onField={set} />}
 
         {active === "budget" && <BudgetSection />}
+
+        {active === "ledgerRules" && <LedgerRulesSection />}
 
         {active === "ai" && (
           <AiSection

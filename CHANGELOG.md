@@ -2,6 +2,13 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · 账本自动规则设置页）
+
+### 新增
+
+- 设置页新增「账本自动规则」分区（`LedgerRulesSection`，设置 → 常规 → 账本自动规则）：规则列表（优先级 / AND·OR / 命中即停 / 停用徽章 + 触发 → 动作摘要）、新建/编辑（15 种触发 + 取反、7 种动作、无参数动作隐藏 value 输入）、删除、**历史试跑**（`POST /api/ledger-rules/{id}/test` 列出命中流水与执行后字段）、**单条试跑**（preview）。补中英文词条。
+- 规则引擎从「只有 API」变成有真实页面入口。
+
 ## [未发布] - 2026-12-30（开源对标改造 · Firefly III 定期账单：订阅到期自动入账）
 
 ### 新增
