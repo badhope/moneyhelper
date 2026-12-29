@@ -27,6 +27,7 @@ from .gl import router as gl_router
 from .goals import router as goals_router
 from .import_routes import router as import_router
 from .ledger import router as ledger_router
+from .ledger_rules import router as ledger_rules_router
 from .longtask import router as longtask_router
 from .market import router as market_router
 from .members import router as members_router
@@ -68,6 +69,7 @@ __all__ = [
     "goals_router",
     "import_router",
     "ledger_router",
+    "ledger_rules_router",
     "longtask_router",
     "market_router",
     "members_router",

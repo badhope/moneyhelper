@@ -47,6 +47,7 @@ from .routes import (
     goals_router,
     import_router,
     ledger_router,
+    ledger_rules_router,
     longtask_router,
     market_router,
     members_router,
@@ -141,6 +142,7 @@ app.include_router(authz_router)
 app.include_router(family_router)
 app.include_router(qa_router)
 app.include_router(ledger_router)
+app.include_router(ledger_rules_router)
 app.include_router(system_router)
 app.include_router(research_router)
 app.include_router(thread_context_router)

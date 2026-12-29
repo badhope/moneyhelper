@@ -67,6 +67,17 @@ async def add_transaction(
 
     from .tenant import current_user_id
 
+    item_text = str(item).strip()[:80] or "未命名"
+    category_text = str(category).strip()[:20] or "其他"
+    # 账本自动规则（Firefly III Rules 语义）：入账前按当前用户规则改分类/摘要
+    from .ledger_rules import apply_for_current_user
+
+    applied = await apply_for_current_user(
+        {"date": d, "item": item_text, "category": category_text, "amount": amt}
+    )
+    item_text = applied["transaction"].get("item", item_text)
+    category_text = applied["transaction"].get("category", category_text)
+
     conn = await _conn()
     cur = await conn.execute(
         "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared)"
@@ -74,8 +85,8 @@ async def add_transaction(
         (
             current_user_id(),
             d,
-            str(item).strip()[:80] or "未命名",
-            str(category).strip()[:20] or "其他",
+            item_text,
+            category_text,
             amt,
             resolved_owner,
             1 if resolved_shared else 0,

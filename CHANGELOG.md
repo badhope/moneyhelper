@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · Firefly III 账本自动规则）
+
+### 新增（对标 Firefly III Rules）
+
+- **账本自动规则**（`app/ledger_rules.py` 纯函数引擎 + 表 `ledger_rules` + `/api/ledger-rules*`）：入账前按用户配置的规则自动改摘要 / 分类。
+  - 触发条件 9 种：`description_contains / starts / ends / is`（匹配 `item`）、`amount_more / less / is`（比较绝对金额）、`type_is`（收入 / 支出）、`category_is`；`type` 带 `-` 前缀（如 `-description_contains`）或 `negate: true` 取反。
+  - `strict=True`（默认）= 全部触发都满足才命中（AND），`false` = 任一满足即命中（OR）；`priority` 小者先执行（同值按 rule_id）；`stop_processing=True` 命中即停。
+  - 动作：`set_category`（≤20 字）、`set_item`（≤80 字）。
+  - 接口：`GET/POST /api/ledger-rules`、`PUT/DELETE /api/ledger-rules/{rule_id}`、`POST /api/ledger-rules/preview`（试跑：给一条假想流水看命中哪些规则、最终字段）。
+  - 单笔 `add_transaction` 与批量 `add_transactions_batch` 入账都会自动执行规则；无启用规则时不改动流水。
+- 文档：`docs/reference/firefly-iii.md`（对标笔记）、`docs/reference/PROGRESS.md`（总进度）；单测 `backend/tests/test_ledger_rules.py` 13 条。
+
 ## [未发布] - 2026-12-30（开源对标改造 · 基线修复）
 
 ### 修复
