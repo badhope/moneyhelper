@@ -82,12 +82,25 @@ async def collect_dashboard(lang: str = "zh", *, use_cache: bool = True) -> dict
     total_tx = await db.count_transactions()
     subs = await db.list_subscriptions()
     debts = await db.list_debts()
-    led = ledger_view(txs, subs, debts, settings, positions, live)
-    # 用 SQL 聚合值覆盖 Python 全表扫描的结果，保证两条路径口径一致且更快
+    # 口径基线（REVIEW-FINDINGS #2 #3）：月收入 = 近 12 个有流水月份的流水均值（回退设置）；
+    # 必要支出 = 近 3 个有流水月份的必要支出均值。都用 SQL 聚合一次，不拉明细。
+    income_basis = await db.income_baseline(month)
+    essential_basis = await db.essential_baseline(month, cats)
+    led = ledger_view(
+        txs,
+        subs,
+        debts,
+        settings,
+        positions,
+        live,
+        income_basis=income_basis,
+        essential_basis=essential_basis,
+    )
+    # 用 SQL 聚合值覆盖 Python 全表扫描的结果，保证两条路径口径一致且更快。
+    # savings_rate 不再被覆盖：ledger_view 用统一的「月收入」口径算好了。
     led["income"] = cashflow["income"]
     led["expense"] = cashflow["expense"]
     led["net"] = cashflow["net"]
-    led["savings_rate"] = cashflow["savings_rate"]
     led["by_category"] = cashflow["by_category"]
     flags = risk_checks(m, led, lang)
     goals = goal_progress(await db.list_goals())
@@ -127,6 +140,8 @@ async def collect_dashboard(lang: str = "zh", *, use_cache: bool = True) -> dict
                 "expense",
                 "net",
                 "savings_rate",
+                "monthly_income",
+                "income_source",
                 "by_category",
             )
         },

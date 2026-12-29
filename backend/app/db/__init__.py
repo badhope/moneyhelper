@@ -157,6 +157,8 @@ from .external_channels import (
 from .budgets import (
     budget_usage,
     count_transactions,
+    essential_baseline,
+    income_baseline,
     list_budgets,
     month_cashflow,
     month_expense_by_category,
@@ -661,6 +663,8 @@ __all__ = [
     "merge_positions_by_name",
     "merge_transactions",
     "month_cashflow",
+    "essential_baseline",
+    "income_baseline",
     "month_expense_by_category",
     "monthly_trend",
     "motion_tally",

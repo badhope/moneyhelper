@@ -84,8 +84,11 @@ def risk_checks(
                     ),
                 }
             )
-        # 无收入记录时储蓄率不可计算，报「0% 偏低」是数据缺失的伪信号
-        if ledger.get("income", 0) > 0 and ledger.get("savings_rate", 100) < SAVINGS_RATE_WARN_PCT:
+        # 无收入记录时储蓄率不可计算，报「0% 偏低」是数据缺失的伪信号。
+        # 月收入由 ledger_view 统一给出（近 12 月流水月均，回退设置）；
+        # 手工构造的 ledger（测试/旧调用方）没有 monthly_income 时退回当月 income。
+        savings_income = ledger.get("monthly_income") or ledger.get("income", 0)
+        if savings_income > 0 and ledger.get("savings_rate", 100) < SAVINGS_RATE_WARN_PCT:
             flags.append(
                 {
                     "level": "warn",

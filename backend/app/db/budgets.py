@@ -191,6 +191,55 @@ async def month_cashflow(month: str, essential_categories: list[str] | None = No
     }
 
 
+async def income_baseline(month: str, months: int = 12) -> dict[str, Any]:
+    """近 N 个自然月（含当月）有流水月份的月均收入（SQL 聚合一次，不拉明细）。
+
+    口径与纯函数 `calculations.baseline.income_baseline` 一致；返回值里
+    source="ledger" 时调用方用它作统一「月收入」，否则回退 settings.monthly_income。
+    """
+    from ..calculations.baseline import income_baseline as _income_baseline
+    from ..calculations.baseline import shift_month
+
+    safe = max(1, int(months))
+    start = shift_month(month, -(safe - 1))
+    rows = await fetch_all(
+        "SELECT substr(date,1,7) AS month,"
+        " SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) AS income,"
+        " COUNT(*) AS count"
+        " FROM transactions WHERE user_id=? AND substr(date,1,7)>=? AND substr(date,1,7)<=?"
+        " GROUP BY month",
+        (current_user_id(), start, month),
+    )
+    return _income_baseline([dict(r) for r in rows], month, safe)
+
+
+async def essential_baseline(
+    month: str, essential_categories: list[str] | None = None, months: int = 3
+) -> dict[str, Any]:
+    """近 N 个自然月（含当月）有流水月份的必要支出月均（SQL 聚合一次）。
+
+    应急金月数的分母用这个月均值，不再用「当月必要支出」（月初数据不全时月数虚高）。
+    """
+    from ..calculations.baseline import essential_baseline as _essential_baseline
+    from ..calculations.baseline import shift_month
+
+    safe = max(1, int(months))
+    cats = [str(c).strip() for c in (essential_categories or []) if str(c).strip()]
+    if not cats:
+        return _essential_baseline([], month, safe)
+    start = shift_month(month, -(safe - 1))
+    marks = ",".join("?" for _ in cats)
+    rows = await fetch_all(
+        "SELECT substr(date,1,7) AS month,"
+        f" SUM(CASE WHEN amount < 0 AND category IN ({marks}) THEN -amount ELSE 0 END) AS essential,"
+        " COUNT(*) AS count"
+        " FROM transactions WHERE user_id=? AND substr(date,1,7)>=? AND substr(date,1,7)<=?"
+        " GROUP BY month",
+        (*cats, current_user_id(), start, month),
+    )
+    return _essential_baseline([dict(r) for r in rows], month, safe)
+
+
 async def count_transactions() -> int:
     """当前租户流水总条数（分页展示用，避免为了显示总数而拉全表）。"""
     rows = await fetch_all("SELECT COUNT(*) AS n FROM transactions WHERE user_id=?", (current_user_id(),))
