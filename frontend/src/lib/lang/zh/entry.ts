@@ -145,6 +145,7 @@ export const zh_entry: Record<string, string> = {
   "entry.monthlyCost": "月支出（元）",
   "entry.note": "备注（可留空）",
   "entry.notePh": "家庭共用",
+  "entry.autoPostSub": "到期自动记一笔流水（扣款日生成「订阅」分类的支出）",
   "entry.addSubscription": "添加订阅",
   "entry.sectionPosition": "添加持仓",
   "entry.priceHint": "现价用于估算市值，也可等行情自动更新",

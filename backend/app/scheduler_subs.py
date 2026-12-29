@@ -78,6 +78,11 @@ async def _check_subscriptions_due() -> dict[str, object]:
     }
 
 
+async def _post_due_subscriptions_job() -> dict[str, Any]:
+    """每日巡检：到扣款日的订阅自动记一笔流水（对标 Firefly III Recurrence 自动生成交易）。"""
+    return await db.post_due_subscriptions()
+
+
 def _upcoming_due_date(today, due_day: int) -> Any:
     """返回 upcomingdue date（本月或下月），限定在 today+WINDOW 内；None 表示不在窗口。"""
     candidate_this_month = _safe_date(today.year, today.month, due_day)

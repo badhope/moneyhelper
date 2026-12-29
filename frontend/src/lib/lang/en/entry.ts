@@ -145,6 +145,7 @@ export const en_entry: Record<string, string> = {
   "entry.monthlyCost": "Monthly cost (¥)",
   "entry.note": "Note (optional)",
   "entry.notePh": "Shared with family",
+  "entry.autoPostSub": "Auto-post a transaction on the due day (category: Subscription)",
   "entry.addSubscription": "Add subscription",
   "entry.sectionPosition": "Add holding",
   "entry.priceHint": "Current price is used to estimate market value; quotes auto-update.",

@@ -127,9 +127,21 @@
 
 新增：`calculations/budget_auto.py`（`compute_next_budget`）+ 表 `budget_autobudgets` + `db.list_autobudgets/save_autobudgets/generate_autobudgets` + `GET/PUT /api/budgets/auto` + 设置页「预算」区自动预算规则编辑；单测 `test_budget_auto.py` 6 条。
 
+**已做（2026-12-30 第三批）：订阅到期自动入账**（对照 `app/Models/Recurrence.php` + `Bill.php`）
+
+| Firefly III | MoneyHelper 映射 |
+|---|---|
+| `Recurrence` 按周期自动生成交易 | 订阅 `auto_post=1`：到 `due_day` 自动记一笔（`date=扣款日 / item=订阅名 / category=订阅 / amount=-monthly`） |
+| `repeat_freq`（weekly/monthly/quarterly/yearly） | 我们的 `monthly` 字段就是「月支出」，所以只做 monthly（due_day 每月；不足 31 天的月份夹到月末） |
+| 幂等：同一期不重复生成 | `last_posted=YYYY-MM` 同月只记一次；库里已有同名同日同额流水（手工记过）只标已记、不重复入账 |
+| 定时任务跑 | 每日调度 `subs_auto_post`（与订阅到期巡检同一触发时间）+ 手动 `POST /api/subscriptions/post-due` |
+| `Bill` 的到期前提醒 | 已有：`_check_subscriptions_due` 7 天内到期写 user_memory（早于 Firefly，保留） |
+| 金额区间 amount_min/max、跳过某期 | 未做（我们订阅金额是固定月费，区间无落点） |
+
+新增：`subscriptions.auto_post / last_posted`（老库迁移补列）+ `db.post_due_subscriptions` + 调度任务 + API + 录入页订阅表单勾选；单测 `test_subscription_auto_post.py` 4 条。
+
 **待做（下一批）**
 
-- `Bill` / `Recurrence` 的「到期前提醒 + 自动生成交易」→ 对照 `subscriptions`；
 - 对账（reconcile）与 `reconciled` 标记；
 - 多币种/汇率（`currency_exchange_rates`）；
 - JSON:API 响应规范（`Transformers`）与 Webhook；
