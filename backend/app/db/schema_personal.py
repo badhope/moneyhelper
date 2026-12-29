@@ -26,10 +26,12 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 CREATE INDEX IF NOT EXISTS idx_tx_month ON transactions(date);
 CREATE TABLE IF NOT EXISTS subscriptions (
-    name    TEXT PRIMARY KEY,
-    monthly REAL NOT NULL,
-    note    TEXT NOT NULL DEFAULT '',
-    due_day TEXT NOT NULL DEFAULT ''   -- 每月几号扣款（'' 表示未设置）
+    name        TEXT PRIMARY KEY,
+    monthly     REAL NOT NULL,
+    note        TEXT NOT NULL DEFAULT '',
+    due_day     TEXT NOT NULL DEFAULT '',  -- 每月几号扣款（'' 表示未设置）
+    auto_post   INTEGER NOT NULL DEFAULT 0, -- 1=到扣款日自动记一笔支出流水（对标 Firefly Recurrence）
+    last_posted TEXT NOT NULL DEFAULT ''   -- 最近一次自动入账的月份 YYYY-MM（同月只记一次）
 );
 CREATE TABLE IF NOT EXISTS debts (
     name     TEXT PRIMARY KEY,

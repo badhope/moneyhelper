@@ -26,7 +26,11 @@ async def _migrate_add_columns() -> None:
             # 一次问答的串联标记：把模型调用挂到具体那一问上
             "trace_id": "TEXT NOT NULL DEFAULT ''",
         },
-        "subscriptions": {"due_day": "TEXT NOT NULL DEFAULT ''"},
+        "subscriptions": {
+            "due_day": "TEXT NOT NULL DEFAULT ''",
+            "auto_post": "INTEGER NOT NULL DEFAULT 0",
+            "last_posted": "TEXT NOT NULL DEFAULT ''",
+        },
         "debts": {"due_day": "TEXT NOT NULL DEFAULT ''"},
         # 问答来源可溯源：route/llm 落库后历史回答也能显示真实来源（此前只能显示等级）
         "runs": {

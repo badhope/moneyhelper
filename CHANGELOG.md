@@ -2,6 +2,17 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · Firefly III 定期账单：订阅到期自动入账）
+
+### 新增
+
+- **订阅到期自动入账**（对标 Firefly III `Recurrence` 自动生成交易）：
+  - `subscriptions` 新增 `auto_post`（默认关）与 `last_posted`（已自动入账月份 `YYYY-MM`）列，新库建表 + 老库 `_migrate_add_columns` 补列；`add_subscription` 支持 `auto_post`。
+  - `db.post_due_subscriptions(as_of)`：到扣款日（`as_of >= 当月 due_day`，不足 31 天的月份夹到月末）且当月没自动记过 → 记一笔 `date=扣款日 / item=订阅名 / category=订阅 / amount=-monthly`；同月只记一次；库里已有同名同日同额流水（手工记过）只标已记、不重复入账。
+  - 每日调度任务 `subs_auto_post`（与订阅到期巡检同一触发时间）+ 手动触发 `POST /api/subscriptions/post-due`。
+  - 录入页「订阅」表单新增「到期自动记一笔流水」勾选（中英文词条）。
+  - 单测 `tests/test_subscription_auto_post.py` 4 条。
+
 ## [未发布] - 2026-12-30（开源对标改造 · Firefly III 自动预算 reset / rollover / adjusted）
 
 ### 新增

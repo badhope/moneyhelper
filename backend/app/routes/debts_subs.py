@@ -41,6 +41,13 @@ async def subscriptions_list() -> dict:
     return {"subscriptions": items}
 
 
+@router.post("/api/subscriptions/post-due")
+async def subscriptions_post_due() -> dict:
+    """手动触发：把已到扣款日、开了 auto_post 的订阅记成流水（每日定时任务也会跑）。"""
+    out = await db.post_due_subscriptions()
+    return {"ok": True, **out}
+
+
 @router.post("/api/subscriptions")
 async def create_subscription(payload: dict) -> dict:
     return await crud.create_entity(

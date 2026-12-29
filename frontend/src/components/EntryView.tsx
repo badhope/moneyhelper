@@ -512,7 +512,7 @@ function DebtForm({ onDone }: { onDone: () => void }) {
 
 function SubscriptionForm({ onDone }: { onDone: () => void }) {
   const { t: tt } = useI18n();
-  const [f, setF] = useState({ name: "", monthly: "", dueDay: "", note: "" });
+  const [f, setF] = useState({ name: "", monthly: "", dueDay: "", note: "", autoPost: false });
   const [err, setErr] = useState("");
 
   const sub = useMutate<undefined, undefined>({
@@ -524,6 +524,7 @@ function SubscriptionForm({ onDone }: { onDone: () => void }) {
           monthly: Number(f.monthly),
           due_day: f.dueDay.trim(),
           note: f.note.trim(),
+          auto_post: f.autoPost,
         }),
       }).then(() => undefined),
     key: undefined,
@@ -531,7 +532,7 @@ function SubscriptionForm({ onDone }: { onDone: () => void }) {
     onSettled: (_res, e) => {
       if (e) setErr(errMsg(e));
       else {
-        setF({ name: "", monthly: "", dueDay: "", note: "" });
+        setF({ name: "", monthly: "", dueDay: "", note: "", autoPost: false });
         onDone();
       }
     },
@@ -564,6 +565,10 @@ function SubscriptionForm({ onDone }: { onDone: () => void }) {
           <input className={inputCls} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={tt("entry.notePh")} />
         </div>
       </div>
+      <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <input type="checkbox" checked={f.autoPost} onChange={(e) => setF({ ...f, autoPost: e.target.checked })} />
+        {tt("entry.autoPostSub")}
+      </label>
       {err ? <FieldError>{err}</FieldError> : null}
       <Button size="sm" onClick={submit} disabled={!f.name || !f.monthly || sub.isPending}>
         <Plus className="w-3.5 h-3.5" /> {tt("entry.addSubscription")}

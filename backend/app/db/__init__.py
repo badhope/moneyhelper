@@ -191,6 +191,7 @@ from .debts import (
     add_subscription,
     delete_debt,
     delete_subscription,
+    post_due_subscriptions,
 )
 from .dept_reports import (
     DECISIONS as DEPT_DECISIONS,
@@ -468,6 +469,7 @@ __all__ = [
     "add_position",
     "add_reflection",
     "add_subscription",
+    "post_due_subscriptions",
     "add_trade",
     "add_transaction",
     "add_transactions_batch",
