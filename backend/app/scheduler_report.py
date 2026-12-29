@@ -5,13 +5,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from . import db, service
 from . import scheduler as _facade
 from .logging_utils import get_logger
 from .provenance import record_provenance
+from .tz import now_cn_iso
 
 log = get_logger(__name__)
 
@@ -77,7 +77,7 @@ async def generate_report() -> dict[str, Any]:
             skip_session=True,
         )
         _facade._state["generated"] += 1
-        _facade._state["last_run_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        _facade._state["last_run_at"] = now_cn_iso()
         _facade._state["last_error"] = None
         # 记录晨报生成审计：审计失败不应把已生成的晨报标成失败
         try:
