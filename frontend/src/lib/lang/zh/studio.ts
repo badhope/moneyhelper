@@ -210,6 +210,7 @@ export const zh_studio: Record<string, string> = {
   "settings.navPrefs": "偏好",
   "settings.navRules": "账本规则",
   "settings.navBudget": "预算",
+  "settings.navLedgerRules": "账本自动规则",
   "settings.navAi": "AI 回答",
   "settings.navReport": "每日晨报",
   "settings.navMemory": "长期记忆",

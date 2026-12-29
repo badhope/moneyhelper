@@ -210,6 +210,7 @@ export const en_studio: Record<string, string> = {
   "settings.navPrefs": "Preferences",
   "settings.navRules": "Ledger rules",
   "settings.navBudget": "Budget",
+  "settings.navLedgerRules": "Ledger rules",
   "settings.navAi": "AI answers",
   "settings.navReport": "Daily briefing",
   "settings.navMemory": "Long-term memory",

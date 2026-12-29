@@ -14,7 +14,7 @@
  */
 
 export const SECTION_GROUPS = [
-  { key: "settings.groupGeneral", ids: ["prefs", "rules", "budget", "family", "org"] },
+  { key: "settings.groupGeneral", ids: ["prefs", "rules", "budget", "ledgerRules", "family", "org"] },
   { key: "settings.groupAi", ids: ["ai", "knowledge", "report", "memory", "eval"] },
   {
     key: "settings.groupStudio",
