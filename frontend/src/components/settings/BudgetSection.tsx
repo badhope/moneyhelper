@@ -19,6 +19,7 @@ function parseCats(text: string): { name: string; amount: number }[] {
 }
 
 type BudgetSuggestion = { total: number; categories: Record<string, number> };
+type AutoRule = { category: string; mode: "reset" | "rollover" | "adjusted"; amount: string; enabled: boolean };
 
 /** 预算编辑（总额 + 分类行），状态与保存逻辑已下沉到本组件 */
 export function BudgetSection() {
@@ -26,6 +27,7 @@ export function BudgetSection() {
   const { toast } = useToast();
   const [budgetTotal, setBudgetTotal] = useState("");
   const [budgetCats, setBudgetCats] = useState("");
+  const [autoRules, setAutoRules] = useState<AutoRule[]>([]);
 
   const applySuggestion = (s: BudgetSuggestion) => {
     setBudgetTotal(String(s.total));
@@ -58,10 +60,45 @@ export function BudgetSection() {
       .catch(() => {
         /* 预算读取失败不阻塞设置页 */
       });
+    api<{ rules: { category: string; mode: AutoRule["mode"]; amount: number; enabled: boolean }[] }>("/api/budgets/auto")
+      .then((d) => {
+        if (!alive) return;
+        setAutoRules(
+          (d.rules ?? []).map((r) => ({
+            category: r.category,
+            mode: r.mode,
+            amount: String(r.amount),
+            enabled: r.enabled !== false,
+          })),
+        );
+      })
+      .catch(() => {
+        /* 自动预算读取失败不阻塞设置页 */
+      });
     return () => {
       alive = false;
     };
   }, []);
+
+  const saveAuto = useMutate<AutoRule[], void>({
+    fn: async (rules) => {
+      await api("/api/budgets/auto", {
+        method: "PUT",
+        body: JSON.stringify({
+          rules: rules
+            .filter((r) => r.category.trim() !== "" && Number(r.amount) > 0)
+            .map((r) => ({
+              category: r.category.trim() === t("settings.autoBudgetTotal") ? "__total" : r.category.trim(),
+              mode: r.mode,
+              amount: Number(r.amount),
+              enabled: r.enabled,
+            })),
+        }),
+      });
+      return undefined;
+    },
+    key: "settings.autoBudgetSaved",
+  });
 
   const doSave = () => {
     const items: { category: string; amount: number }[] = [];
@@ -164,6 +201,89 @@ export function BudgetSection() {
             })()}
           </div>
         )}
+
+        {/* 自动预算（对标 Firefly III AutoBudget）：每月打开预算时按规则自动补齐没设过的分类 */}
+        <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-medium">{t("settings.autoBudgetTitle")}</div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setAutoRules((rs) => [...rs, { category: "", mode: "reset", amount: "", enabled: true }])}
+            >
+              + {t("settings.autoBudgetAdd")}
+            </Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">{t("settings.autoBudgetHint")}</p>
+          {autoRules.length === 0 ? (
+            <div className="text-xs text-muted-foreground">{t("settings.autoBudgetEmpty")}</div>
+          ) : (
+            <div className="space-y-1.5">
+              {autoRules.map((r, i) => (
+                <div key={i} className="flex items-center gap-1.5">
+                  <input
+                    className={`${inputCls} h-8 min-w-0 flex-1`}
+                    value={r.category === "__total" ? t("settings.autoBudgetTotal") : r.category}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setAutoRules((rs) =>
+                        rs.map((x, j) => (j === i ? { ...x, category: v === t("settings.autoBudgetTotal") ? "__total" : v } : x)),
+                      );
+                    }}
+                    placeholder={t("settings.autoBudgetCat")}
+                    aria-label={t("settings.autoBudgetCat")}
+                  />
+                  <select
+                    className={`${inputCls} h-8 w-24 shrink-0`}
+                    value={r.mode}
+                    onChange={(e) =>
+                      setAutoRules((rs) =>
+                        rs.map((x, j) => (j === i ? { ...x, mode: e.target.value as AutoRule["mode"] } : x)),
+                      )
+                    }
+                    aria-label={t("settings.autoBudgetTitle")}
+                  >
+                    <option value="reset">{t("settings.autoBudgetReset")}</option>
+                    <option value="rollover">{t("settings.autoBudgetRollover")}</option>
+                    <option value="adjusted">{t("settings.autoBudgetAdjusted")}</option>
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    className={`${inputCls} h-8 w-20 shrink-0`}
+                    value={r.amount}
+                    onChange={(e) =>
+                      setAutoRules((rs) => rs.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))
+                    }
+                    placeholder={t("settings.autoBudgetAmount")}
+                    aria-label={t("settings.autoBudgetAmount")}
+                  />
+                  <input
+                    type="checkbox"
+                    checked={r.enabled}
+                    onChange={(e) =>
+                      setAutoRules((rs) => rs.map((x, j) => (j === i ? { ...x, enabled: e.target.checked } : x)))
+                    }
+                    aria-label={t("settings.autoBudgetTitle")}
+                  />
+                  <button
+                    type="button"
+                    className="px-1 text-sm text-muted-foreground hover:text-red-500"
+                    onClick={() => setAutoRules((rs) => rs.filter((_, j) => j !== i))}
+                    aria-label={t("settings.autoBudgetEmpty")}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => void saveAuto.mutate(autoRules)} disabled={saveAuto.isPending}>
+                  {t("settings.autoBudgetSave")}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </Section>
   );

@@ -24,6 +24,9 @@ async def get_budgets(month: str | None = None) -> dict:
     m = (month or "").strip() or _current_month()
     if not re.fullmatch(r"(20\d{2}|19\d{2})-(0[1-9]|1[0-2])", m):
         return JSONResponse({"error": "月份需为 YYYY-MM（01–12）"}, status_code=400)
+    # 自动预算（对标 Firefly III AutoBudget）：本月还没设置过的分类按规则自动补上
+    # （reset / rollover / adjusted，只补缺口，不动手工改过的预算）
+    await db.generate_autobudgets(m)
     rows = await db.list_budgets(m)
     budgets = [
         {
@@ -39,6 +42,33 @@ async def get_budgets(month: str | None = None) -> dict:
         "budgets": budgets,
         "usage": await db.budget_usage(m),
     }
+
+
+@router.get("/api/budgets/auto")
+async def get_autobudgets() -> dict:
+    """自动预算规则（对标 Firefly III AutoBudget）：reset / rollover / adjusted 三种模式。"""
+    rules = await db.list_autobudgets()
+    return {
+        "rules": rules,
+        "count": len(rules),
+        "max": 30,
+        "modes": ["reset", "rollover", "adjusted"],
+        "period": "monthly",
+    }
+
+
+@router.put("/api/budgets/auto")
+async def put_autobudgets(payload: dict) -> dict:
+    """整表替换保存自动预算规则；下次打开对应月份预算时自动补缺。"""
+    items = (payload or {}).get("rules")
+    if not isinstance(items, list):
+        return JSONResponse({"error": "rules 需为数组"}, status_code=400)
+    try:
+        out = await db.save_autobudgets(items)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    analysis.invalidate_dashboard_cache()
+    return {"ok": True, **out}
 
 
 @router.put("/api/budgets")
