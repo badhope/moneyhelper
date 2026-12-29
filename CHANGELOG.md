@@ -2,6 +2,15 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · 前端 3 处体验修复）
+
+### 修复（docs/SELF-CHECK.md 发现 2–4）
+
+- **移动端财报 JSON 文本域**：`StatementsPage` 的 textarea 加 `whitespace-pre-wrap break-all overflow-x-hidden`，长 JSON 行自动换行，不再内部横向滚动。
+- **总览集中度不再重复**：`risk_checks` 中同一持仓的「标的集中」和「行业集中」占比相同时合并成一条（「贵州茅台 占持仓 100.0% 超过 40% 单一持仓阈值（白酒 行业同样集中）」），不再同一件事两行。
+- **未配置模型不显示具体模型名**：`ChatView` 仅当 `health.llm_configured` 为真才把 `modelName` 传给输入区 / TopBar；`ChatInput` 的模型快捷切换同样以已配置为前提。
+- 验收：`tsc --noEmit` 0 错误、`npm run build` 通过、vitest 262 通过；后端 `test_analysis.py` 新增合并告警用例。
+
 ## [未发布] - 2026-12-30（开源对标改造 · db._count 白名单校名）
 
 ### 修复（docs/REVIEW-FINDINGS.md 死配置）

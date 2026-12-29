@@ -118,6 +118,15 @@ def test_risk_checks_flags() -> None:
     assert "EMERGENCY_FUND" in codes
 
 
+def test_concentration_flags_merge_same_holding_industry_breach() -> None:
+    """同一持仓的标的集中与行业集中占比相同 → 合并成一条，总览不重复两句话。"""
+    m = analysis.market_view(POSITIONS, LIVE)
+    led = analysis.ledger_view(TXN, [], [], SETTINGS, POSITIONS, LIVE)
+    conc = [f for f in analysis.risk_checks(m, led) if f["code"] == "CONCENTRATION"]
+    assert len(conc) == 1
+    assert "贵州茅台" in conc[0]["text"] and "白酒" in conc[0]["text"] and "同样集中" in conc[0]["text"]
+
+
 def test_risk_checks_no_flags_on_healthy() -> None:
     # 多元化组合（含现金）：集中度按「非现金市值」计，三只标的各约 33%，均低于阈值
     healthy_pos = [

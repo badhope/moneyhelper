@@ -572,7 +572,7 @@ export function StatementsPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           spellCheck={false}
-          className="h-48 w-full resize-y rounded-lg border border-border/70 bg-background p-3 font-mono text-xs leading-relaxed outline-none transition-colors focus:border-primary"
+          className="h-48 w-full resize-y overflow-x-hidden whitespace-pre-wrap break-all rounded-lg border border-border/70 bg-background p-3 font-mono text-xs leading-relaxed outline-none transition-colors focus:border-primary"
           placeholder={t("stmt3.placeholder")}
           aria-label={t("stmt3.aria")}
         />
