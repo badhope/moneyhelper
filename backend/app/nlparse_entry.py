@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 from .nlparse_date import _parse_date
 from .nlparse_item import (
@@ -64,10 +64,6 @@ def parse(text: str) -> dict | None:
     if any(m in t for m in QUERY_MARKERS) and not any(v in t for v in RECORD_VERBS):
         return None
 
-    # 6 位数字是 A 股代码形态（600519/000001…），不是记账金额：出现代码语境时不做记账。
-    if re.search(r"\d{6}", t) and any(k in t for k in ("股", "买入", "卖出", "清仓", "建仓", "加仓", "股票", "基金", "ETF")):
-        return None
-
     is_income = any(k in t for k in INCOME_KEYWORDS)
     category, hit = "其他", None
     for cat, words in CATEGORY_KEYWORDS:
@@ -120,10 +116,14 @@ async def parse_with_ai(text: str) -> dict | None:
             else "其他"
         )
         item = str(data.get("item", "")).strip()[:40] or cat
-        # 日期校验：允许今天/昨天/前天等相对词（AI 已给绝对日期则校验格式）
+        # 日期校验：模型给的日期缺失或日历非法（如 2026-13-40）时，别直接回退今天——
+        # 先用规则把原话里的相对日期（昨天/前天/大前天）与显式日期捞回来，捞不到才今天。
         d = str(data.get("date", "")).strip()
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
-            d = datetime.now().astimezone().date().isoformat()
+        try:
+            date.fromisoformat(d)
+        except ValueError:
+            parsed_d, _ = _parse_date(text, datetime.now().astimezone().date())
+            d = parsed_d or datetime.now().astimezone().date().isoformat()
         amount = abs(amount) if data.get("type") == "income" else -abs(amount)
         return {"date": d, "item": item, "category": cat, "amount": amount}
     except Exception:  # noqa: BLE001 — 模型输出不规整时回退规则结果
