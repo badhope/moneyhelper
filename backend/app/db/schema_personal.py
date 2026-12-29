@@ -51,6 +51,16 @@ CREATE TABLE IF NOT EXISTS budgets (
     amount   REAL NOT NULL,
     PRIMARY KEY (user_id, month, category)
 );
+CREATE TABLE IF NOT EXISTS budget_autobudgets (
+    user_id    INTEGER NOT NULL DEFAULT 0,
+    category   TEXT NOT NULL,                    -- __total 或分类名
+    mode       TEXT NOT NULL DEFAULT 'reset',    -- reset / rollover / adjusted（对标 Firefly AutoBudget）
+    amount     REAL NOT NULL DEFAULT 0,
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (user_id, category)
+);
 CREATE TABLE IF NOT EXISTS runs (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     thread_id     TEXT NOT NULL,

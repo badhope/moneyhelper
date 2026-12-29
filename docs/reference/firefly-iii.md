@@ -112,10 +112,25 @@
 - 单测：`backend/tests/test_ledger_rules.py`（18 条：归一化校验、AND/OR、取反、金额/方向、
   category_*/date_*、7 个动作、priority + stop、compile、CRUD + 单笔/批量入账联动 + 试跑 + 历史试跑）。
 
-## 7. 其它可学（拟进后续批次）
+## 7. 后续批次
 
-- 预算：`BudgetLimit` 按周期限额 + `CreateAutoBudgetLimits` 自动预算 → 我们 `budgets` 可加「自动预算」；
+**已做（2026-12-30 第二批）：自动预算**（对照 `app/Jobs/CreateAutoBudgetLimits.php` + `AutoBudgetType`）
+
+| Firefly III | MoneyHelper 映射 |
+|---|---|
+| `auto_budget_type` = reset / rollover / adjusted | 同名三模式（`budget_autobudgets.mode`） |
+| `auto_budget_amount` / 周期 `monthly` | `amount`；我们的 `budgets.month` 是自然月，只做 monthly（daily/weekly/quarterly/half_year/yearly 在月度模型里没有落点，不做假动作） |
+| 周期开始日若该周期无 BudgetLimit 则生成 | 打开某月预算（`GET /api/budgets?month=`）时 `generate_autobudgets` 补缺：该月已有预算不动 |
+| rollover：上周期结余 > 0 才加进来 | 同：`amount + (prev_budget − prev_spent)`，≤0 回落 `amount` |
+| adjusted：上周期限额 + 设定 − 上周期支出 | 同；可用额 < 0 时我们回落到设定金额（Firefly 写 1，这里不跟） |
+| Firefly 按币种、按用户跑 job | 我们按当前用户懒生成（打开预算即补） |
+
+新增：`calculations/budget_auto.py`（`compute_next_budget`）+ 表 `budget_autobudgets` + `db.list_autobudgets/save_autobudgets/generate_autobudgets` + `GET/PUT /api/budgets/auto` + 设置页「预算」区自动预算规则编辑；单测 `test_budget_auto.py` 6 条。
+
+**待做（下一批）**
+
 - `Bill` / `Recurrence` 的「到期前提醒 + 自动生成交易」→ 对照 `subscriptions`；
 - 对账（reconcile）与 `reconciled` 标记；
 - 多币种/汇率（`currency_exchange_rates`）；
-- JSON:API 响应规范（`Transformers`）与 Webhook。
+- JSON:API 响应规范（`Transformers`）与 Webhook；
+- CSV 列映射预设（Firefly 的导入已拆到独立仓 `firefly-iii/data-importer`，要看需另克隆）。

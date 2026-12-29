@@ -26,8 +26,8 @@
 | 摸底 | ✅ | 读 Models/Rule*、TransactionRules/Engine/SearchRuleEngine.php、config/firefly.php、SelectController |
 | 笔记 | ✅ | `docs/reference/firefly-iii.md` |
 | 落地 ① 账本自动规则 | ✅ | `app/ledger_rules.py` + `ledger_rules` 表 + `/api/ledger-rules*`（含历史试跑 `/test`）；15 触发 / 7 动作；单笔/批量入账联动；`test_ledger_rules.py` 18 条 |
-| 落地 ② CSV 列映射预设 + 重复检测 | ⬜ | Firefly 的 `Import/*` |
-| 落地 ③ 预算周期 / 自动预算 | ⬜ | Firefly `BudgetLimit` + `CreateAutoBudgetLimits` |
+| 落地 ② CSV 列映射预设 + 重复检测 | ⬜ | Firefly 的 `Import/*` 已拆到独立仓 `firefly-iii/data-importer`（需另克隆） |
+| 落地 ③ 自动预算（monthly + reset/rollover/adjusted） | ✅ | `calculations/budget_auto.py` + 表 `budget_autobudgets` + `GET/PUT /api/budgets/auto` + 设置页 UI；`test_budget_auto.py` 6 条 |
 | 落地 ④ 定期账单（Bill/Recurrence）对照订阅 | ⬜ | — |
 | 验收 | ⏳ | 本批全量 pytest 正在跑 |
 

@@ -2,6 +2,16 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · Firefly III 自动预算 reset / rollover / adjusted）
+
+### 新增
+
+- **自动预算**（对标 Firefly III `AutoBudget` + `CreateAutoBudgetLimits`）：`app/calculations/budget_auto.py` + 表 `budget_autobudgets` + `GET/PUT /api/budgets/auto`。
+  - 三种模式：`reset` 固定金额；`rollover` 上月结余（上月预算 − 上月支出）> 0 时带入本月（设定金额 + 结余），否则设定金额；`adjusted` 按「上月限额 + 设定金额 − 上月支出」，结果为负回落设定金额；上月无该分类预算时按设定金额（新规则首月）。
+  - 打开某月预算（`GET /api/budgets?month=`）时自动补齐「还没设过」的分类，已有预算（手工/之前生成）不动；再打开幂等。
+  - 设置页「预算」区新增自动预算规则编辑（分类 / 模式 / 金额 / 启用 / 删除），补中英文词条。
+  - 单测 `tests/test_budget_auto.py` 6 条（三种模式纯函数 + API 生成 / 幂等 / 不覆盖手工 / 校验）。
+
 ## [未发布] - 2026-12-30（开源对标改造 · 自动规则二期：补齐可映射触发/动作 + 历史试跑）
 
 ### 新增

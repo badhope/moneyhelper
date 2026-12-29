@@ -136,6 +136,112 @@ async def month_expense_by_category(month: str) -> dict[str, float]:
     return {r["category"]: float(r["spent"] or 0) for r in rows}
 
 
+# --------------------------------------------------------------------------
+# 自动预算（budget_autobudgets，对标 Firefly III AutoBudget）：每月打开预算时自动补缺
+# --------------------------------------------------------------------------
+
+AUTO_BUDGET_MODES = ("reset", "rollover", "adjusted")
+MAX_AUTOBUDGETS = 30
+
+
+async def list_autobudgets() -> list[dict[str, Any]]:
+    """当前用户的自动预算规则。"""
+    rows = await fetch_all(
+        "SELECT category, mode, amount, enabled, created_at, updated_at FROM budget_autobudgets"
+        " WHERE user_id=? ORDER BY category",
+        (current_user_id(),),
+    )
+    return [{**dict(r), "enabled": bool(r.get("enabled"))} for r in rows]
+
+
+async def save_autobudgets(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """整表替换式保存自动预算规则（校验失败抛 ValueError；同一事务内删旧写新）。"""
+    from ..calculations.budget_auto import AUTO_MODES
+    from ..timeutil import now_iso
+
+    seen: dict[str, dict[str, Any]] = {}
+    for it in items:
+        if not isinstance(it, dict):
+            raise ValueError("规则需为对象")
+        cat = str(it.get("category") or "").strip()[:40]
+        if not cat:
+            raise ValueError("规则缺少分类（总预算用 __total）")
+        mode = str(it.get("mode") or "reset").strip().lower()
+        if mode not in AUTO_MODES:
+            raise ValueError(f"不支持的自动预算模式：{mode}")
+        try:
+            amt = float(it.get("amount") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("金额必须是数字") from None
+        if not (amt > 0):
+            raise ValueError("金额必须大于 0")
+        enabled = it.get("enabled", True)
+        if isinstance(enabled, str):
+            enabled = enabled.strip().lower() in {"1", "true", "yes", "on"}
+        seen[cat] = {
+            "category": cat,
+            "mode": mode,
+            "amount": round(amt, 2),
+            "enabled": 1 if enabled else 0,
+        }
+    if len(seen) > MAX_AUTOBUDGETS:
+        raise ValueError(f"自动预算规则最多 {MAX_AUTOBUDGETS} 条")
+    uid = current_user_id()
+    now = now_iso()
+    async with write_txn() as conn:
+        await conn.execute("DELETE FROM budget_autobudgets WHERE user_id=?", (uid,))
+        for r in seen.values():
+            await conn.execute(
+                "INSERT INTO budget_autobudgets(user_id,category,mode,amount,enabled,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?)",
+                (uid, r["category"], r["mode"], r["amount"], r["enabled"], now, now),
+            )
+    return {"ok": True, "count": len(seen)}
+
+
+async def generate_autobudgets(month: str) -> dict[str, Any]:
+    """按自动预算规则为 month 生成「还没设置过」的预算行（对标 Firefly AutoBudget）。
+
+    - 只补缺口：某分类在该月已有预算（手工或之前生成）就不动；
+    - reset → 设定金额；rollover → 上月结余带入；adjusted → 按上月限额 + 设定金额 − 上月支出；
+    - 上月没有该分类预算时，直接按设定金额（新规则首月）。
+    返回 {"created": n, "items": [{category, amount, mode}]}。
+    """
+    from ..calculations.baseline import shift_month
+    from ..calculations.budget_auto import compute_next_budget
+
+    rules = [r for r in await list_autobudgets() if r["enabled"] and float(r["amount"] or 0) > 0]
+    if not rules:
+        return {"created": 0, "items": []}
+    existing = {r["category"] for r in await list_budgets(month)}
+    prev_month = shift_month(month, -1)
+    prev_budgets = {r["category"]: float(r["amount"] or 0) for r in await list_budgets(prev_month)}
+    spent_by_cat = await month_expense_by_category(prev_month)
+    for cat in NON_CONSUMPTION_CATEGORIES:
+        spent_by_cat.pop(cat, None)
+    prev_total_spent = round(sum(spent_by_cat.values()), 2)
+
+    uid = current_user_id()
+    created: list[dict[str, Any]] = []
+    async with write_txn() as conn:
+        for rule in rules:
+            cat = rule["category"]
+            if cat in existing:
+                continue
+            prev_budget = prev_budgets.get(cat)
+            prev_spent = prev_total_spent if cat == "__total" else spent_by_cat.get(cat, 0.0)
+            amt = compute_next_budget(rule["mode"], rule["amount"], prev_budget, prev_spent)
+            if amt <= 0:
+                continue
+            await conn.execute(
+                "INSERT INTO budgets(user_id,month,category,amount) VALUES(?,?,?,?)"
+                " ON CONFLICT(user_id,month,category) DO NOTHING",
+                (uid, month, cat, amt),
+            )
+            created.append({"category": cat, "amount": amt, "mode": rule["mode"]})
+    return {"created": len(created), "items": created}
+
+
 async def month_cashflow(month: str, essential_categories: list[str] | None = None) -> dict[str, Any]:
     """当月现金流聚合（SQL GROUP BY，不把明细拉到 Python 侧再算）。
 
