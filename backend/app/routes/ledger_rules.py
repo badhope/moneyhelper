@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
+from .. import db
 from ..auth import get_current_user
 from ..db import ledger_rules as rules_db
 from ..db.tenant import current_tenant_id, current_user_id
@@ -17,6 +18,7 @@ from ..ledger_rules import (
     MAX_RULES,
     NAME_LIMIT,
     TRIGGER_TYPES,
+    apply_rules,
     compile_rules,
     normalize_actions,
     normalize_triggers,
@@ -147,7 +149,54 @@ async def preview_ledger_rules(payload: dict[str, Any]) -> Any:
     }
     rows = await rules_db.list_rules(enabled_only=True)
     rules = compile_rules(rows)
-    from ..ledger_rules import apply_rules
-
     result = apply_rules(tx, rules)
     return {"ok": True, "input": tx, "result": result, "rule_count": len(rules)}
+
+
+@router.post("/api/ledger-rules/{rule_id}/test")
+async def test_ledger_rule(rule_id: str, payload: dict[str, Any] | None = None) -> Any:
+    """历史流水试跑（对标 Firefly 的 testTriggers）：用这条规则扫最近流水，看会命中哪些。
+
+    试跑不看规则的 enabled 状态（先试后存），只返回命中的前 limit 条（最多 100）。
+    """
+    body = payload or {}
+    try:
+        limit = max(1, min(100, int(body.get("limit") or 20)))
+    except (TypeError, ValueError):
+        limit = 20
+    tenant, user = current_tenant_id(), current_user_id()
+    rule = await rules_db.get_rule(tenant, user, rule_id)
+    if rule is None:
+        return _bad("规则不存在")
+    compiled = compile_rules([{**rule, "enabled": True}])
+    if not compiled:
+        return _bad("规则无法编译")
+    one = compiled[0]
+    txs = await db.list_transactions(limit=500)
+    matched: list[dict[str, Any]] = []
+    for t in txs:
+        base = {
+            "id": t.get("id"),
+            "date": str(t.get("date") or ""),
+            "item": t.get("item") or "",
+            "category": t.get("category") or "",
+            "amount": t.get("amount") or 0,
+        }
+        res = apply_rules(base, [one])
+        if not res["hits"]:
+            continue
+        matched.append(
+            {
+                **base,
+                "after": {k: res["transaction"].get(k) for k in ("date", "item", "category", "amount")},
+            }
+        )
+        if len(matched) >= limit:
+            break
+    return {
+        "ok": True,
+        "tested": len(txs),
+        "matched": len(matched),
+        "limit": limit,
+        "matches": matched,
+    }

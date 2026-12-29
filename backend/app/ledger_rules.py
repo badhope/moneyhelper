@@ -9,10 +9,13 @@ Firefly III 的规则模型（见 docs/reference/firefly-iii.md）：
 
 MoneyHelper 的字段映射（名字不同，语义对齐）：
 - description_* → transactions.item（摘要）
+- category_is/contains/starts/ends → transactions.category
 - amount_more / amount_less / amount_is → abs(amount)
 - type_is → 收入 / 支出（按 amount 正负）
-- category_is → transactions.category
-- 动作：set_category → category 列；set_item → item 列（Firefly 的 set_description）
+- date_is / date_before / date_after → transactions.date
+- 动作：set_category / clear_category → category；set_item（Firefly set_description）→ item；
+  set_amount → amount（保留收支方向）；set_transaction_date → date；
+  convert_deposit / convert_withdrawal → 改成收入 / 支出方向
 
 本模块是纯函数（不触库），DB 与路由在 app/db/ledger_rules.py、app/routes/ledger_rules.py。
 """
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any
 
 MAX_RULES = 50
@@ -30,6 +34,9 @@ NAME_LIMIT = 40
 TEXT_LIMIT = 120
 CATEGORY_LIMIT = 20
 ITEM_LIMIT = 80
+DEFAULT_CATEGORY = "其他"
+
+DATE_TOKENS = frozenset({"today", "yesterday", "tomorrow"})
 
 TRIGGER_TYPES = frozenset(
     {
@@ -37,19 +44,58 @@ TRIGGER_TYPES = frozenset(
         "description_starts",
         "description_ends",
         "description_is",
+        "category_is",
+        "category_contains",
+        "category_starts",
+        "category_ends",
         "amount_more",
         "amount_less",
         "amount_is",
         "type_is",
-        "category_is",
+        "date_is",
+        "date_before",
+        "date_after",
     }
 )
-ACTION_TYPES = frozenset({"set_category", "set_item"})
+ACTION_TYPES = frozenset(
+    {
+        "set_category",
+        "clear_category",
+        "set_item",
+        "set_amount",
+        "set_transaction_date",
+        "convert_deposit",
+        "convert_withdrawal",
+    }
+)
 DIRECTIONS = frozenset({"收入", "支出"})
 
 
 def clean_text(value: Any) -> str:
     return " ".join(str(value or "").split()).strip()
+
+
+def resolve_date_value(value: str, today: date | None = None) -> str:
+    """把日期取值解成 YYYY-MM-DD：支持 today / yesterday / tomorrow 与 ISO 日期。"""
+    token = str(value or "").strip().lower()
+    base = today or date.today()
+    if token == "today":
+        return base.isoformat()
+    if token == "yesterday":
+        return (base - timedelta(days=1)).isoformat()
+    if token == "tomorrow":
+        return (base + timedelta(days=1)).isoformat()
+    return str(value or "").strip()
+
+
+def _valid_date_value(value: str) -> bool:
+    if value.strip().lower() in DATE_TOKENS:
+        return True
+    try:
+        date.fromisoformat(value.strip())
+    except ValueError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -58,10 +104,12 @@ class Trigger:
     value: str
     negate: bool = False
 
-    def matches(self, tx: dict[str, Any]) -> bool:
+    def matches(self, tx: dict[str, Any], today: date | None = None) -> bool:
         t, v = self.type, self.value
         item = str(tx.get("item") or "").strip().lower()
         cat = str(tx.get("category") or "").strip()
+        cat_low = cat.lower()
+        tx_date = str(tx.get("date") or "").strip()[:10]
         try:
             amount = float(tx.get("amount") or 0)
         except (TypeError, ValueError):
@@ -75,6 +123,14 @@ class Trigger:
             ok = item.endswith(low)
         elif t == "description_is":
             ok = item == low
+        elif t == "category_is":
+            ok = cat == v
+        elif t == "category_contains":
+            ok = low in cat_low
+        elif t == "category_starts":
+            ok = cat_low.startswith(low)
+        elif t == "category_ends":
+            ok = cat_low.endswith(low)
         elif t == "amount_more":
             ok = abs(amount) > float(v)
         elif t == "amount_less":
@@ -83,8 +139,12 @@ class Trigger:
             ok = abs(abs(amount) - float(v)) < 0.005
         elif t == "type_is":
             ok = ("收入" if amount > 0 else "支出") == v
-        elif t == "category_is":
-            ok = cat == v
+        elif t == "date_is":
+            ok = tx_date == resolve_date_value(v, today)
+        elif t == "date_before":
+            ok = bool(tx_date) and tx_date < resolve_date_value(v, today)
+        elif t == "date_after":
+            ok = bool(tx_date) and tx_date > resolve_date_value(v, today)
         else:  # 未知类型不命中（落库前已校验，防御历史脏数据）
             ok = False
         return (not ok) if self.negate else ok
@@ -93,7 +153,7 @@ class Trigger:
 @dataclass(frozen=True)
 class Action:
     type: str
-    value: str
+    value: str = ""
 
 
 @dataclass
@@ -107,10 +167,10 @@ class Rule:
     triggers: list[Trigger] = field(default_factory=list)
     actions: list[Action] = field(default_factory=list)
 
-    def matches(self, tx: dict[str, Any]) -> bool:
+    def matches(self, tx: dict[str, Any], today: date | None = None) -> bool:
         if not self.triggers:
             return False
-        flags = [t.matches(tx) for t in self.triggers]
+        flags = [t.matches(tx, today) for t in self.triggers]
         return all(flags) if self.strict else any(flags)
 
 
@@ -147,12 +207,14 @@ def normalize_triggers(raw: Any) -> list[dict[str, Any]]:
             value = str(num)
         if trigger_type == "type_is" and value not in DIRECTIONS:
             raise ValueError("type_is 的值只能是 收入 / 支出")
+        if trigger_type.startswith("date_") and not _valid_date_value(value):
+            raise ValueError(f"第 {i + 1} 条触发条件的日期需为 YYYY-MM-DD 或 today/yesterday/tomorrow")
         out.append({"type": trigger_type, "value": value, "negate": negate})
     return out
 
 
 def normalize_actions(raw: Any) -> list[dict[str, Any]]:
-    """校验并归一化动作列表（落库前）。"""
+    """校验并归一化动作列表（落库前）。无参数动作的 value 归一化为空串。"""
     if raw is None:
         return []
     if not isinstance(raw, list):
@@ -167,12 +229,24 @@ def normalize_actions(raw: Any) -> list[dict[str, Any]]:
         if action_type not in ACTION_TYPES:
             raise ValueError(f"不支持的动作类型：{action_type or '空'}")
         value = clean_text(item.get("value"))
-        if not value:
+        if action_type in {"clear_category", "convert_deposit", "convert_withdrawal"}:
+            value = ""  # 无参数动作
+        elif not value:
             raise ValueError(f"第 {i + 1} 条动作缺少 value")
-        if action_type == "set_category" and len(value) > CATEGORY_LIMIT:
+        elif action_type == "set_category" and len(value) > CATEGORY_LIMIT:
             raise ValueError(f"分类名最多 {CATEGORY_LIMIT} 字")
-        if action_type == "set_item" and len(value) > ITEM_LIMIT:
+        elif action_type == "set_item" and len(value) > ITEM_LIMIT:
             raise ValueError(f"摘要最多 {ITEM_LIMIT} 字")
+        elif action_type == "set_amount":
+            try:
+                num = float(value)
+            except ValueError:
+                raise ValueError(f"第 {i + 1} 条动作的金额必须是数字") from None
+            if not math.isfinite(num) or num <= 0:
+                raise ValueError(f"第 {i + 1} 条动作的金额必须是正数")
+            value = str(num)
+        elif action_type == "set_transaction_date" and not _valid_date_value(value):
+            raise ValueError(f"第 {i + 1} 条动作的日期需为 YYYY-MM-DD 或 today/yesterday/tomorrow")
         out.append({"type": action_type, "value": value})
     return out
 
@@ -216,7 +290,9 @@ def compile_rules(rows: list[dict[str, Any]]) -> list[Rule]:
     return compiled
 
 
-def apply_rules(tx: dict[str, Any], rules: list[Rule]) -> dict[str, Any]:
+def apply_rules(
+    tx: dict[str, Any], rules: list[Rule], today: date | None = None
+) -> dict[str, Any]:
     """对一条流水按规则执行动作（不修改入参）。
 
     返回 {"transaction": {...}, "hits": [...], "stopped": bool}；
@@ -226,14 +302,35 @@ def apply_rules(tx: dict[str, Any], rules: list[Rule]) -> dict[str, Any]:
     hits: list[dict[str, Any]] = []
     stopped = False
     for rule in sorted(rules, key=lambda r: (r.priority, r.rule_id)):
-        if not rule.enabled or not rule.matches(out):
+        if not rule.enabled or not rule.matches(out, today):
             continue
         applied: list[dict[str, str]] = []
         for action in rule.actions:
             if action.type == "set_category":
                 out["category"] = action.value
+            elif action.type == "clear_category":
+                out["category"] = DEFAULT_CATEGORY
             elif action.type == "set_item":
                 out["item"] = action.value
+            elif action.type == "set_amount":
+                try:
+                    cur = float(out.get("amount") or 0)
+                except (TypeError, ValueError):
+                    cur = 0.0
+                new_amount = float(action.value)
+                out["amount"] = -new_amount if cur < 0 else new_amount  # 保留收支方向
+            elif action.type == "set_transaction_date":
+                out["date"] = resolve_date_value(action.value, today)
+            elif action.type == "convert_deposit":
+                try:
+                    out["amount"] = abs(float(out.get("amount") or 0))
+                except (TypeError, ValueError):
+                    out["amount"] = 0.0
+            elif action.type == "convert_withdrawal":
+                try:
+                    out["amount"] = -abs(float(out.get("amount") or 0))
+                except (TypeError, ValueError):
+                    out["amount"] = 0.0
             applied.append({"type": action.type, "value": action.value})
         hits.append({"rule_id": rule.rule_id, "name": rule.name, "actions": applied})
         if rule.stop_processing:

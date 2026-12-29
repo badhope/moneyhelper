@@ -199,3 +199,90 @@ async def test_ledger_rule_validation_errors(client) -> None:
     )
     assert resp2.status_code == 400
     assert "动作" in resp2.json()["error"]
+
+# ---------------------------------------------------------------------------
+# Firefly 可映射能力补齐：category_* / date_* / 更多动作 / 历史试跑
+# ---------------------------------------------------------------------------
+
+
+def test_category_and_date_triggers() -> None:
+    rule = _rule(
+        triggers=[
+            Trigger("category_contains", "餐"),
+            Trigger("date_after", "2026-09-30"),
+        ],
+        actions=[Action("set_category", "饮食")],
+    )
+    tx = {"date": "2026-10-02", "item": "午饭", "category": "餐饮外卖", "amount": -25}
+    assert apply_rules(tx, [rule])["transaction"]["category"] == "饮食"
+    tx2 = {"date": "2026-09-29", "item": "午饭", "category": "餐饮外卖", "amount": -25}
+    assert apply_rules(tx2, [rule])["hits"] == []
+
+
+def test_date_is_today_token() -> None:
+    from datetime import date
+
+    rule = _rule(triggers=[Trigger("date_is", "today")])
+    today = date.today().isoformat()
+    assert apply_rules(
+        {"date": today, "item": "滴滴", "category": "其他", "amount": -12}, [rule]
+    )["hits"]
+    assert not apply_rules(
+        {"date": "2020-01-01", "item": "滴滴", "category": "其他", "amount": -12}, [rule]
+    )["hits"]
+
+
+def test_more_actions() -> None:
+    clear = _rule(rule_id="c", actions=[Action("clear_category")])
+    out = apply_rules({"item": "滴滴", "category": "交通", "amount": -12}, [clear])
+    assert out["transaction"]["category"] == "其他"
+
+    set_amt = _rule(rule_id="a", actions=[Action("set_amount", "100")])
+    out = apply_rules({"item": "滴滴", "category": "交通", "amount": -12}, [set_amt])
+    assert out["transaction"]["amount"] == -100  # 保留支出方向
+
+    set_date = _rule(rule_id="d", actions=[Action("set_transaction_date", "2026-01-01")])
+    out = apply_rules(
+        {"date": "2026-12-30", "item": "滴滴", "category": "交通", "amount": -12}, [set_date]
+    )
+    assert out["transaction"]["date"] == "2026-01-01"
+
+    conv = _rule(rule_id="w", actions=[Action("convert_withdrawal")])
+    assert apply_rules({"item": "滴滴", "category": "其他", "amount": 50}, [conv])["transaction"]["amount"] == -50
+    dep = _rule(rule_id="p", actions=[Action("convert_deposit")])
+    assert apply_rules({"item": "滴滴", "category": "其他", "amount": -50}, [dep])["transaction"]["amount"] == 50
+
+
+def test_normalize_actions_rejects_bad_amount_or_date() -> None:
+    with pytest.raises(ValueError):
+        normalize_actions([{"type": "set_amount", "value": "-5"}])
+    with pytest.raises(ValueError):
+        normalize_actions([{"type": "set_transaction_date", "value": "2026-13-40"}])
+    with pytest.raises(ValueError):
+        normalize_triggers([{"type": "date_before", "value": "not-a-date"}])
+    # 无参数动作不需要 value
+    assert normalize_actions([{"type": "clear_category"}]) == [{"type": "clear_category", "value": ""}]
+
+
+@pytest.mark.asyncio
+async def test_ledger_rule_history_test_endpoint(client) -> None:
+    await db.execute("DELETE FROM transactions")
+    await db.add_transaction("2026-12-29", "滴滴快车", "其他", -32)
+    await db.add_transaction("2026-12-29", "超市", "其他", -60)
+    resp = await client.post(
+        "/api/ledger-rules",
+        json={
+            "name": "历史试跑",
+            "enabled": False,
+            "triggers": [{"type": "description_contains", "value": "滴滴"}],
+            "actions": [{"type": "set_category", "value": "交通"}],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    rule_id = resp.json()["rule"]["rule_id"]
+    res = await client.post(f"/api/ledger-rules/{rule_id}/test", json={"limit": 10})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["ok"] is True and body["matched"] == 1
+    hit = body["matches"][0]
+    assert hit["item"] == "滴滴快车" and hit["after"]["category"] == "交通"
