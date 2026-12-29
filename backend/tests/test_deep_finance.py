@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from datetime import date
 
 import pytest
 from app import db
@@ -185,13 +186,16 @@ def _txns(months: list[int], income: float, expense: float) -> list[dict]:
 
 
 def test_forecast_insufficient_months() -> None:
-    out = cashflow_forecast([{"date": "2026-10-01", "amount": -100, "item": "x"}])
+    # 固定 as_of，避免回看窗口随运行日期漂移
+    out = cashflow_forecast([{"date": "2026-10-01", "amount": -100, "item": "x"}], as_of=date(2026, 10, 15))
     assert out["available"] is False
     assert "不足" in out["reason"]
 
 
 def test_forecast_three_scenarios() -> None:
-    out = cashflow_forecast(_txns([5, 6, 7, 8, 9, 10], 20000, 8000), opening_balance=50000, months_ahead=3)
+    out = cashflow_forecast(
+        _txns([5, 6, 7, 8, 9, 10], 20000, 8000), opening_balance=50000, months_ahead=3, as_of=date(2026, 11, 1)
+    )
     assert out["available"] is True
     assert out["stats"]["median"] == 12000.0
     assert out["scenarios"]["base"]["ending_balance"] == 86000.0
@@ -199,7 +203,7 @@ def test_forecast_three_scenarios() -> None:
 
 
 def test_forecast_flags_negative_balance() -> None:
-    out = cashflow_forecast(_txns([5, 6, 7], 5000, 8000), opening_balance=1000, months_ahead=3)
+    out = cashflow_forecast(_txns([5, 6, 7], 5000, 8000), opening_balance=1000, months_ahead=3, as_of=date(2026, 8, 1))
     assert out["scenarios"]["pessimistic"]["goes_negative"] is True
     assert any("转负" in w for w in out["warnings"])
 
@@ -207,7 +211,7 @@ def test_forecast_flags_negative_balance() -> None:
 def test_forecast_excludes_large_transactions() -> None:
     rows = _txns([5, 6, 7], 10000, 5000)
     rows.append({"date": "2026-06-20", "amount": -300000, "item": "买车"})
-    out = cashflow_forecast(rows, large_amount_threshold=20000)
+    out = cashflow_forecast(rows, large_amount_threshold=20000, as_of=date(2026, 8, 1))
     assert any(item["item"] == "买车" for item in out["excluded_large"])
 
 

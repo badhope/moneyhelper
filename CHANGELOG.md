@@ -2,6 +2,12 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · 基线修复）
+
+### 修复
+
+- 现金流预测 4 条测试（`test_deep_finance.py`）改用固定 `as_of`，不再随运行日期漂移导致 CI 假红；`pytest tests/test_deep_finance.py` 51 条全过。
+
 ## [未发布] - 2026-12-05（三平台收口 + 跨月测试修复 + 模型层治理）
 
 ### 观测：一问一条链（trace_id）
