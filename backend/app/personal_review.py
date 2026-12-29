@@ -20,6 +20,7 @@ from . import analysis, db
 from .analysis_health import goal_progress
 from .analysis_views import _num
 from .calculations._shared import pick_lang
+from .calculations.baseline import resolve_monthly_income
 from .calculations.cashflow_detect import detect_anomalies
 from .connect import store
 from .connect.catalog import get_connector
@@ -254,6 +255,15 @@ async def monthly_review(month: str, lang: str = "zh") -> dict[str, Any]:
     debts = await db.list_debts()
     goals = goal_progress(await db.list_goals())
 
+    # 口径基线（与总览同一套纯函数，见 calculations/baseline.py）：
+    # 月收入 = 近 12 个有流水月份月均（回退设置）；必要支出 = 近 3 个有流水月份月均。
+    income_basis = await db.income_baseline(month)
+    essential_basis = await db.essential_baseline(month, cats)
+    monthly_income, income_source = resolve_monthly_income(income_basis, settings.get("monthly_income"))
+    essential_monthly = float(essential_basis.get("essential_monthly") or 0)
+    if monthly_income > 0:
+        current["savings_rate"] = round((monthly_income - current["expense"]) / monthly_income * 100, 1)
+
     # 异常检测：用目标月前 180 天的同商户样本，但只输出目标月内命中的记录。
     anomaly_start = as_of - timedelta(days=179)
     anomaly_txs = await db.list_transactions_between(anomaly_start.isoformat(), as_of.isoformat())
@@ -265,7 +275,7 @@ async def monthly_review(month: str, lang: str = "zh") -> dict[str, Any]:
     sub_total = round(sum(float(s.get("monthly") or 0) for s in subs), 2)
     debt_total = round(sum(float(d.get("balance") or 0) for d in debts), 2)
     debt_monthly = round(sum(float(d.get("monthly") or 0) for d in debts), 2)
-    income_for_dti = current["income"] or _num(settings.get("monthly_income"))
+    income_for_dti = monthly_income
     dti_pct = round(debt_monthly / income_for_dti * 100, 1) if income_for_dti else 0.0
 
     # 应急金只用现金类持仓，不用总资产；没有现金记录时明确为 0。
@@ -275,7 +285,7 @@ async def monthly_review(month: str, lang: str = "zh") -> dict[str, Any]:
         for p in positions
         if p.get("kind") == "现金"
     )
-    emergency_months = round(cash / current["essential"], 1) if current["essential"] else 0.0
+    emergency_months = round(cash / essential_monthly, 1) if essential_monthly else 0.0
 
     over_categories = [c for c in (budget.get("categories") or []) if c.get("over")]
     top_over = max(over_categories, key=lambda c: float(c.get("spent") or 0) - float(c.get("budget") or 0), default=None)
@@ -332,8 +342,8 @@ async def monthly_review(month: str, lang: str = "zh") -> dict[str, Any]:
                f"Spending exceeded income by {_money_word(-current['net'])} CNY; defer one large non-essential item next month.", lang),
             -current["net"],
         )
-    if current["income"] > 0 and current["savings_rate"] < savings_target:
-        gap = max(0.0, (savings_target - current["savings_rate"]) / 100 * current["income"])
+    if monthly_income > 0 and current["savings_rate"] < savings_target:
+        gap = max(0.0, (savings_target - current["savings_rate"]) / 100 * monthly_income)
         add_action(
             "SAVINGS_BELOW_TARGET",
             _label("发薪先锁定结余", "Lock in savings on payday", lang),
@@ -359,8 +369,8 @@ async def monthly_review(month: str, lang: str = "zh") -> dict[str, Any]:
                f"Total {_money_word(total_anom)} CNY; check for one-off purchases, mistaken or duplicate charges.", lang),
             total_anom,
         )
-    if current["essential"] > 0 and emergency_months < emergency_target:
-        target_cash = emergency_target * current["essential"]
+    if essential_monthly > 0 and emergency_months < emergency_target:
+        target_cash = emergency_target * essential_monthly
         add_action(
             "EMERGENCY_GAP",
             _label("补应急金", "Top up the emergency fund", lang),
@@ -445,6 +455,9 @@ async def monthly_review(month: str, lang: str = "zh") -> dict[str, Any]:
         "savings_target": savings_target,
         "cashflow": {
             **current,
+            "monthly_income": monthly_income,
+            "income_source": income_source,
+            "essential_monthly": round(essential_monthly, 2),
             "top_categories": top_categories,
             "previous": {
                 "month": prev_month,

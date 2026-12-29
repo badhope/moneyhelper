@@ -2,6 +2,14 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · 基线口径修复）
+
+### 修复（docs/REVIEW-FINDINGS.md #2 #3）
+
+- **月收入口径统一**（`app/calculations/baseline.py` + `db.income_baseline`）：月收入 = 近 12 个有流水月份的月均收入；窗口内没有收入流水时回退 `settings.monthly_income`。总览与月度复盘的 DTI、储蓄率、风控 SAVINGS_RATE 标记共用这一个「月收入」；`/api/dashboard` 的 cashflow 新增 `monthly_income` 与 `income_source`（`ledger_avg` / `settings` / `none`）。
+- **应急金月数改近 3 个月均值**（`db.essential_baseline`）：必要支出月均 = 近 3 个有流水月份的必要支出均值，应急金月数 = 现金 / 该均值，月初数据不全时不再虚高；`emergency` 新增 `essential_months_used`。
+- 新增 `backend/tests/test_baseline_metrics.py` 11 条（纯函数、改前后对比、SQL 与纯函数一致、dashboard 接口）；`test_analysis.py` 3 条按新口径更新。
+
 ## [未发布] - 2026-12-30（开源对标改造 · Firefly III 账本自动规则）
 
 ### 新增（对标 Firefly III Rules）

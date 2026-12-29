@@ -96,16 +96,22 @@ def test_ledger_view_filters_other_month() -> None:
 
 
 def test_ledger_view_emergency() -> None:
+    # 口径 #3：必要支出月均 = 近 3 个有流水月份的必要支出均值（8 月 900 + 9 月 7060）/ 2
     led = analysis.ledger_view(TXN, [], [], SETTINGS, POSITIONS, LIVE)
     em = led["emergency"]
-    assert em["essential_monthly"] == 5200.0 + 1860.0
-    assert round(em["months_covered"], 1) == round(40000.0 / 7060.0, 1)
-    assert em["ok"] is False  # 5.7 个月 < 6 个月目标
+    assert em["essential_monthly"] == 3980.0
+    assert em["essential_months_used"] == 2
+    assert round(em["months_covered"], 1) == round(40000.0 / 3980.0, 1)
+    assert em["ok"] is True  # 10.1 个月 ≥ 6 个月目标（旧口径 5.7 个月会误报）
 
 
 def test_risk_checks_flags() -> None:
     m = analysis.market_view(POSITIONS, LIVE)
-    led = analysis.ledger_view(TXN, [], [], SETTINGS, POSITIONS, LIVE)
+    # 显式注入高必要支出月均，让应急金触发 EMERGENCY_FUND（当月口径改月均后 TXN 已达标）
+    led = analysis.ledger_view(
+        TXN, [], [], SETTINGS, POSITIONS, LIVE,
+        essential_basis={"essential_monthly": 8000.0, "months": 3, "source": "ledger"},
+    )
     flags = analysis.risk_checks(m, led)
     codes = {f["code"] for f in flags}
     assert "CONCENTRATION" in codes
@@ -209,7 +215,10 @@ def test_template_answer_mentions_numbers() -> None:
 def test_next_step_advice_gives_action_for_risk_codes() -> None:
     """主动理财引导：有风险 code 时给出对应下一步动作；无风险/空库时返回空串。"""
     m = analysis.market_view(POSITIONS, LIVE)
-    led = analysis.ledger_view(TXN, [], [], SETTINGS, POSITIONS, LIVE)
+    led = analysis.ledger_view(
+        TXN, [], [], SETTINGS, POSITIONS, LIVE,
+        essential_basis={"essential_monthly": 8000.0, "months": 3, "source": "ledger"},
+    )
     flags = analysis.risk_checks(m, led)
     zh = analysis.next_step_advice(flags, True, "zh")
     # 应急金与集中度都命中 → 最多 2 条，均为用户能执行的建议
