@@ -67,6 +67,17 @@ async def add_transactions_batch(
         if c["is_shared"] is None:
             c["is_shared"] = 1
 
+    # 账本自动规则（Firefly III Rules 语义）：一次取规则，逐条应用到 cleaned
+    from ..ledger_rules import apply_rules, compile_rules
+    from .ledger_rules import list_rules as _list_ledger_rules
+
+    rule_rows = await _list_ledger_rules(enabled_only=True)
+    if rule_rows:
+        compiled = compile_rules(rule_rows)
+        for c in cleaned:
+            result = apply_rules(c, compiled)["transaction"]
+            c["item"] = result.get("item", c["item"])
+            c["category"] = result.get("category", c["category"])
 
     uid = current_user_id()
     conn = await _conn()

@@ -1,0 +1,38 @@
+# 开源对标改造进度
+
+> 计划：`MoneyHelper-开源对标改造计划.md`（会话目录）
+> 流程：克隆 → 摸底 → 对标笔记 → 落地（每项独立 commit + 单测）→ 验收 → 勾进度
+> 约束：本轮改造只在本地 commit，不推远端，等 GitHub 官方恢复工单 #5227243 的结论
+
+## 第 1 步：先修基线
+
+| # | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 现金流预测 4 条日期敏感测试固定 `as_of` | ✅ 已完成 | commit `dfb937c`；`test_deep_finance.py` 51 条全过 |
+| 2 | 月收入口径统一（DTI vs 储蓄率） | ⬜ 待做 | — |
+| 3 | 应急金月数改近 3 个月均值 | ⬜ 待做 | — |
+| 4 | scheduler 时区统一 Asia/Shanghai；订阅提醒原子化 | ⬜ 待做 | — |
+| 5 | nlparse：6 位数字误判金额、日期回退 | ⬜ 待做 | — |
+| 6 | 前端 3 处小问题 | ⬜ 待做 | — |
+| 7 | `_COUNT_ALLOWED_TABLES` 死配置 | ⬜ 待做 | — |
+
+## 第一梯队
+
+### 1. Firefly III
+
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| 克隆 | ✅ | `reference/firefly-iii`，commit `37a3ffe`，AGPL-3.0，PHP/Laravel |
+| 摸底 | ✅ | 读 Models/Rule*、TransactionRules/Engine/SearchRuleEngine.php、config/firefly.php、SelectController |
+| 笔记 | ✅ | `docs/reference/firefly-iii.md` |
+| 落地 ① 账本自动规则 | ✅ | `app/ledger_rules.py` + `ledger_rules` 表 + `/api/ledger-rules*` + 单笔/批量入账联动；`test_ledger_rules.py` 13 条 |
+| 落地 ② CSV 列映射预设 + 重复检测 | ⬜ | Firefly 的 `Import/*` |
+| 落地 ③ 预算周期 / 自动预算 | ⬜ | Firefly `BudgetLimit` + `CreateAutoBudgetLimits` |
+| 落地 ④ 定期账单（Bill/Recurrence）对照订阅 | ⬜ | — |
+| 验收 | ⏳ | 本批全量 pytest 正在跑 |
+
+### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
+
+## 第二梯队
+
+⬜ 6–16 全部待开始（Actual Budget / OpenBB / PyPortfolioOpt·skfolio / Lean / paperless-ngx / invoice2data / Docling·MinerU·PaddleOCR / ERPNext·Odoo·Akaunting·Invoice Ninja·Dolibarr / promptfoo·Langfuse / Temporal·Prefect / OpenLineage）
