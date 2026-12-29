@@ -44,8 +44,8 @@ _COUNT_ALLOWED_TABLES = frozenset(
         "subscriptions",
         "members",
         "runs",
-        "audit_log",
-        "transactions_fts",
+        # 真实表名是 audit_logs（原先写的 audit_log 不存在）；transactions_fts 在本库 schema 里没有，已删。
+        "audit_logs",
     }
 )
 
