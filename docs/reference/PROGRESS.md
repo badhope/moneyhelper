@@ -33,6 +33,7 @@
 | A-11 | LLM 用量与预算口径：流式成文未进 llm_calls → 补 `_TracedStream` 追踪 | ✅ | `llm_client.py`；`test_llm_trace.py` +2 |
 | A-12 | 错误降级链审查：终答流超时改跟 LLM_TIMEOUT；run_graph docstring 纠正；AgentUnavailable/stop/三层超时核对 | ✅ | `agent_stream.py`、`agent_graph_run.py`；`test_agent_wrapup_budget.py` +1 |
 | A-13 | 并发安全：pending 连接线程锁、`_register_hitl` 淘汰序、并发两问事件隔离 | ✅ | `agent_pending.py`、`agent_graph_run.py`；`test_concurrency_audit.py` 3 条 |
+| A-14 | Agent 评测集：50→68 题（+risk/tax/general 各 6）、金标答案基线与判分器 100% 校验 | ✅ | `eval_bank_q_core.py`、`eval_gold.py`；`test_eval_gold.py` 5 条 |
 
 ## 第一梯队
 
