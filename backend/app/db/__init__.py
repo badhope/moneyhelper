@@ -273,6 +273,7 @@ from .gl_assertions import (
 from .gl_beancount import gl_export_beancount, gl_import_beancount
 from .gl_query import QUERY_PRESETS as GL_QUERY_PRESETS, gl_query
 from .sales_invoice import (
+    ar_ap_aging,
     ar_ap_summary,
     sales_invoice_confirm,
     sales_invoice_create,
@@ -639,6 +640,7 @@ __all__ = [
     "gl_import_beancount",
     "gl_query",
     "ar_ap_summary",
+    "ar_ap_aging",
     "sales_invoice_confirm",
     "sales_invoice_create",
     "sales_invoice_get",

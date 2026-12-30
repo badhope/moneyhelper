@@ -137,3 +137,15 @@ async def void_sales_invoice(invoice_id: int, scope: int = Depends(_confirm_scop
 @router.get("/api/ar-ap/summary")
 async def get_ar_ap_summary(scope: int = Depends(_read_scope)) -> Any:
     return await db.ar_ap_summary(scope)
+
+
+@router.get("/api/ar-ap/aging")
+async def get_ar_ap_aging(
+    as_of: str | None = None, scope: int = Depends(_read_scope)
+) -> Any:
+    """应收/应付账龄表（D-08）：current / 1-30 / 31-60 / 61-90 / 90+ 分桶与往来单位汇总。"""
+    from ..calculations.aging import _parse_date
+
+    if as_of and _parse_date(as_of) is None:
+        return _bad("as_of 必须是 YYYY-MM-DD")
+    return await db.ar_ap_aging(scope, as_of)
