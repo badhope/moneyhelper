@@ -272,6 +272,16 @@ from .gl_assertions import (
 )
 from .gl_beancount import gl_export_beancount, gl_import_beancount
 from .gl_query import QUERY_PRESETS as GL_QUERY_PRESETS, gl_query
+from .sales_invoice import (
+    ar_ap_summary,
+    sales_invoice_confirm,
+    sales_invoice_create,
+    sales_invoice_get,
+    sales_invoice_list,
+    sales_invoice_record_payment,
+    sales_invoice_submit,
+    sales_invoice_void,
+)
 from .thread_context import (
     delete_chat_project,
     get_chat_project,
@@ -628,6 +638,14 @@ __all__ = [
     "gl_export_beancount",
     "gl_import_beancount",
     "gl_query",
+    "ar_ap_summary",
+    "sales_invoice_confirm",
+    "sales_invoice_create",
+    "sales_invoice_get",
+    "sales_invoice_list",
+    "sales_invoice_record_payment",
+    "sales_invoice_submit",
+    "sales_invoice_void",
     "GL_QUERY_PRESETS",
     "gl_list_assertions",
     "gl_close_period",

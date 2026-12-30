@@ -62,6 +62,7 @@ from .routes import (
     remote_router,
     research_router,
     review_router,
+    sales_invoice_router,
     settings_router,
     share_router,
     statements_router,
@@ -131,6 +132,7 @@ app.include_router(gl_router)
 app.include_router(execute_router)
 app.include_router(expenses_router)
 app.include_router(procurement_router)
+app.include_router(sales_invoice_router)
 app.include_router(longtask_router)
 app.include_router(strategy_router)
 app.include_router(studio_router)
