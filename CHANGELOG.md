@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-09：意图路由回归集 228 条 + 路由词表修复）
+
+### 修复（由 228 条回归基线暴露）
+
+- **子串误伤**：`route_question` 匹配前先剔除常见噪声短语——「执行情况 / 运行情况 / 进行情况 / 履行情况」（含「行情」→「我的预算执行情况」被误判 both）与「账户 / 账号」（含「账」→「股票账户怎么样」被误判 both）。
+- **带空格写法**：匹配前去掉空格（「K 线」此前匹配不到词表里的 `k线`）。
+- **词表补缺**：`MARKET_WORDS` + 大盘 / 股市 / 指数；`LEDGER_WORDS` + 结余 / 超支 / 房租 / 水电费 / 攒；`DATA_QUESTION_MARKS` + 什么样 / 吗 / 情况 / 平衡 / 设置 / 余额表（只与企业业务词组合生效，「帮我写个报销制度」仍为 general）。
+
+### 测试
+
+- 新增 `tests/test_route_regression.py`：228 条问法、7 类意图（ledger 59 / market 53 / both 24 / goal 15 / action 15 / enterprise 16 / general 46）的 100% 基线 + 3 条子串误伤回归。修复前基线掉线 22 条。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-10：上下文 token 计量真实化）
 
 ### 修复
