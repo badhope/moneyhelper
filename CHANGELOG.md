@@ -2,6 +2,24 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（D-07 版式文本解析（Docling/MinerU/PaddleOCR 对标））
+
+### 新增
+
+- **`backend/app/calculations/text_tables.py`**（D-07，对标 Docling / MinerU / PaddleOCR 的版式与中文票据文本后处理，不引入 OCR 引擎）：
+  - `parse_fixed_width_table(text, columns=None)`：≥2 个空格分列的固定宽表格，自动取首行作表头或显式列名，跳过分隔线（`---`/`===`/`+---+`），列不足补空、列超出并入最后一列并记 warnings；单列内容按单空格兜底拆分。
+  - `parse_markdown_table(text)`：Markdown 管道表格（可选前后竖线 + 对齐行），列数不齐补齐并告警。
+  - `parse_tables_auto(text)`：含 Markdown 分隔行 → `markdown`；否则 ≥2 行多空格分列 → `fixed_width`；否则 `none`；空文本报 `ValueError`。
+  - `parse_receipt_text(text)`：中文票据/小票解析——商户（首行）、日期（`YYYY年M月D日` / `YYYY-MM-DD` / `M月D日` → 标准化）、明细行（支持 `x2` 数量/单价换算，排除合计/日期行）、合计（合计/总计/应收/实收/应付/金额合计），核对明细和与合计差额给出 high/medium/low 置信度与 warnings。
+- **路由**（`routes/finance_tax.py`）：
+  - `POST /api/finance/document-tables`：body `{text}` → `{ok, format, tables, count}`；
+  - `POST /api/finance/receipt-parse`：body `{text}` → `{ok, merchant, date, currency, total, items, items_total, confidence, warnings}`；
+  - 空文本 / 非法文本 400。
+
+### 测试
+
+- 新增 `tests/test_text_tables.py` 4 条：固定宽表格（自动表头、跳过隔线、显式列名、列不足补空、列超出并最后一列告警、空白表）；Markdown 表格解析 + 列不齐告警 + 自动版式判定（markdown/fixed_width/none）；中文小票解析（商户/日期/明细/合计核对 high、不一致 medium + 差额、仅合计 medium、纯文本 low + warnings、空文本报错）；两个路由（401、固定宽 200、Markdown 200、空文本 400、小票 200、空文本 400）。
+
 ## [未发布] - 2026-12-31（D-06 invoice2data 模板化发票抽取）
 
 ### 新增

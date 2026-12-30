@@ -100,6 +100,30 @@ async def tax_evaluate(payload: dict[str, Any] | None = None) -> Any:
 # ---------------------------------------------------------------------------
 
 
+@router.post("/api/finance/document-tables")
+async def document_tables(payload: dict[str, Any] | None = None) -> Any:
+    """版式文本表格解析（D-07）：body {text}，自动识别 Markdown / 固定宽表。"""
+    from ..calculations.text_tables import parse_tables_auto
+
+    data = payload or {}
+    try:
+        return {"ok": True, **parse_tables_auto(data.get("text"))}
+    except ValueError as exc:
+        return _bad(str(exc))
+
+
+@router.post("/api/finance/receipt-parse")
+async def receipt_parse(payload: dict[str, Any] | None = None) -> Any:
+    """中文票据/小票文本解析（D-07）：body {text}。"""
+    from ..calculations.text_tables import parse_receipt_text
+
+    data = payload or {}
+    try:
+        return {"ok": True, **parse_receipt_text(data.get("text"))}
+    except ValueError as exc:
+        return _bad(str(exc))
+
+
 @router.get("/api/finance/invoice-templates")
 async def invoice_templates_view() -> dict[str, Any]:
     """发票文本抽取模板列表（D-06，对标 invoice2data）。"""

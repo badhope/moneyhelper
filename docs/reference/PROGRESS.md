@@ -100,6 +100,7 @@
 | D-04 | 回测费用/滑点模型：`calculations/backtest_costs.py`（percent/fixed/zero 佣金 + constant/volume_share/spread/none 滑点 + execution_fill + cost_summary）；`POST /api/calculations/execution-cost` | ✅ | `tests/test_backtest_costs.py` 4 条 |
 | D-05 | OCR 队列/自动标签：`calculations/auto_tags.py`（12 类标签规则 + `auto_tag` + `needs_ocr` + `build_ocr_queue` 优先级队列）；`GET /api/attachments/auto-tags`、`GET /api/attachments/ocr-queue` | ✅ | `tests/test_auto_tags.py` 3 条 |
 | D-06 | invoice2data：模板化发票文本抽取（3 套 YAML 模板 + 回落通用解析） | ✅ | `tests/test_invoice_templates.py` 4 条 |
+| D-07 | 版式文本解析：固定宽表格/Markdown 表格/中文票据解析 | ✅ | `tests/test_text_tables.py` 4 条 |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 
