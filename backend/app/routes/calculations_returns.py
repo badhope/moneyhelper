@@ -136,6 +136,24 @@ async def performance_series(payload: dict[str, Any] | None = None) -> Any:
     return {"ok": True, **out}
 
 
+@router.post("/api/calculations/portfolio-events")
+async def portfolio_events(payload: dict[str, Any] | None = None) -> Any:
+    """交易事件重放（C3-04，对标 Ghostfolio 活动模型）：BUY/SELL/DIVIDEND/INTEREST/FEE。
+
+    body: {events: [{date, type, symbol?, quantity?, price?, amount?, fee?}], market_prices?: {symbol: price}}。
+    """
+    from fastapi.responses import JSONResponse
+
+    from ..calculations.dividend import replay_events
+
+    data = payload or {}
+    try:
+        out = replay_events(data.get("events"), data.get("market_prices"))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True, **out}
+
+
 @router.get("/api/portfolio/performance")
 async def portfolio_performance(days: int = Query(default=365, ge=2, le=3650)) -> dict[str, Any]:
     """当前用户的净资产/组合绩效：读 net_worth_snapshots → TWR / MWR(XIRR) / 最大回撤 / 年化。

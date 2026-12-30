@@ -2,6 +2,19 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C3 · C3-04 交易事件重放：BUY / SELL / DIVIDEND / INTEREST / FEE）
+
+### 新增
+
+- **`app/calculations/dividend.py`**（对标 Ghostfolio 活动模型，不新建证券活动表——`transactions` 只是个人收支流水）：
+  - `replay_events(events, market_prices=None)`：按日期稳定排序重放；BUY 摊薄平均成本（费用计入成本）；SELL 校验不超卖、算已实现盈亏并扣减成本；DIVIDEND / INTEREST 按净额（扣 fee）入收入；FEE 独立列支；输出持仓（股数/成本/均价，给行情时附市值/浮盈/成本收益率）、已实现盈亏、分红、利息、费用、total_return、按标的的已实现/分红排行、按年收入、投资者视角现金流（买入/费用为负，卖出/分红/利息为正，给行情时追加期末市值，可直接送 `calculate_xirr`）。
+- **路由** `POST /api/calculations/portfolio-events`（body `{events, market_prices?}`，非法输入 400 + `error`）。
+- 路由快照 493 → 494 条。
+
+### 测试
+
+- `tests/test_portfolio_events.py` 3 条：全生命周期手算对照（两买一卖一分红一利息一费用，已实现 286.5、总收益 338.5、剩 50 股成本 552.5；行情 15 时市值 750/浮盈 197.5/35.75%；现金流序列与期末市值）、10 类非法输入与清仓归零、路由（未登录 401、正常 200、超卖 400）。
+
 ## [未发布] - 2026-12-31（轨 C3 · C3-03 配置构成（allocation breakdown）与基准对照（benchmark compare））
 
 ### 新增
