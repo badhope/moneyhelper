@@ -5,20 +5,26 @@ from __future__ import annotations
 from typing import Any
 
 from .tax_common import _round
+from .tax_params import get_tax_params
 
-IIT_BRACKETS: tuple[tuple[float, float, float], ...] = (
-    (0.0, 36_000.0, 0.03),
-    (36_000.0, 144_000.0, 0.10),
-    (144_000.0, 300_000.0, 0.20),
-    (300_000.0, 420_000.0, 0.25),
-    (420_000.0, 660_000.0, 0.30),
-    (660_000.0, 960_000.0, 0.35),
-    (960_000.0, float("inf"), 0.45),
-)
+# 参数来自 tax_params.yaml（C4-02），模块常量在 import 时派生，调用方无需改变。
+_IIT = get_tax_params()["iit"]
 
-IIT_MONTHLY_THRESHOLD = 5_000.0
+def _build_brackets(brackets: list[dict]) -> tuple[tuple[float, float, float], ...]:
+    out: list[tuple[float, float, float]] = []
+    low = 0.0
+    for b in brackets:
+        high = float(b["up_to"]) if b.get("up_to") is not None else float("inf")
+        out.append((low, high, float(b["rate"])))
+        low = high if high != float("inf") else low
+    return tuple(out)
 
-IIT_QUICK_DEDUCTION = (0.0, 2_520.0, 16_920.0, 31_920.0, 52_920.0, 85_920.0, 181_920.0)
+
+IIT_BRACKETS: tuple[tuple[float, float, float], ...] = _build_brackets(_IIT["brackets"])
+
+IIT_MONTHLY_THRESHOLD = float(_IIT["monthly_threshold"])
+
+IIT_QUICK_DEDUCTION = tuple(float(b["quick_deduction"]) for b in _IIT["brackets"])
 
 def _iit_annual(taxable: float) -> float:
     """按年应纳税所得额查 7 级超额累进，返回税额。"""

@@ -5,15 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from .tax_common import _round
+from .tax_params import get_tax_params
 
-CIT_RATES = {
-    "standard": 0.25,
-    "high_tech": 0.15,
-    "small_micro": 0.05,  # 小微企业 2023-2027：应纳税所得额 ≤300 万，实际税负 5%
-    "small_micro_20": 0.20,
-}
-
-SMALL_MICRO_LIMIT = 3_000_000.0
+# 参数来自 tax_params.yaml（C4-02）
+_CIT = get_tax_params()["cit"]
+CIT_RATES = {k: float(v) for k, v in _CIT["rates"].items()}
+SMALL_MICRO_LIMIT = float(_CIT["small_micro_limit"])
 
 def corporate_income_tax(
     *,

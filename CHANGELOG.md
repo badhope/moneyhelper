@@ -2,6 +2,12 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C4 · C4-01 浅克隆 OpenFisca + 对照笔记）
+
+### 文档
+
+- 新增 `docs/reference/openfisca.md`：参考仓 `openfisca/openfisca-core`（commit `294e986`，2026-11-30，v46.1.1，AGPL-3.0）目录与机制笔记（Variable、ParameterNode/ParameterScale、MarginalRateTaxScale、Simulation/SimulationBuilder、tracer 依赖链），以及与 MoneyHelper 税算的差异矩阵和 C4-02/03/04 落地映射（参数 YAML 化、静态 DAG 注册表 + 拓扑求值、税算单测集）。仅作概念对照，不引入依赖。
+
 ## [未发布] - 2026-12-31（轨 C3 · C3-05 总览页组合绩效指标卡）
 
 ### 新增
