@@ -65,6 +65,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_gl_line_tenant_entry_no
 CREATE INDEX IF NOT EXISTS idx_gl_line_tenant_account
     ON gl_entry_lines(tenant_id, account_id);
 
+-- 余额断言（C1-03，对标 Beancount balance 指令）：断言「某科目截至某日已过账累计余额 = 期望」。
+-- amount_cents 为有符号余额（借正贷负，与试算平衡 balance 口径一致）；tolerance_cents 为允许容差。
+CREATE TABLE IF NOT EXISTS gl_balance_assertions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id       INTEGER NOT NULL,
+    account_id      INTEGER NOT NULL,
+    as_of_date      TEXT NOT NULL,
+    amount_cents    INTEGER NOT NULL,
+    tolerance_cents INTEGER NOT NULL DEFAULT 0,
+    note            TEXT NOT NULL DEFAULT '',
+    created_at      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_gl_assert_tenant_date
+    ON gl_balance_assertions(tenant_id, as_of_date, account_id);
+
 -- 报销单（切片 5b）：审核通过后生成总账凭证草稿，过账仍走 /api/gl。
 -- 金额存整数分；申请人/审批人分离，企业租户下禁止自审。
 """

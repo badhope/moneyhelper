@@ -1,5 +1,5 @@
 {
- "count": 473,
+ "count": 476,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -16,6 +16,7 @@
   "DELETE /api/execute/brokers/{name}/credentials",
   "DELETE /api/external/channels/{channel_id}",
   "DELETE /api/finance/attribution/rules/{rule_id}",
+  "DELETE /api/gl/assertions/{assertion_id}",
   "DELETE /api/gl/entries/{entry_id}",
   "DELETE /api/goals/{name}",
   "DELETE /api/import/presets/{preset_id}",
@@ -145,6 +146,7 @@
   "GET /api/finance/timeline",
   "GET /api/finance/timeline/{month}",
   "GET /api/gl/accounts",
+  "GET /api/gl/assertions",
   "GET /api/gl/entries",
   "GET /api/gl/entries/{entry_id}",
   "GET /api/gl/integrity",
@@ -342,6 +344,7 @@
   "POST /api/finance/tax/summary",
   "POST /api/finance/tax/vat",
   "POST /api/gl/accounts",
+  "POST /api/gl/assertions",
   "POST /api/gl/bootstrap",
   "POST /api/gl/entries",
   "POST /api/gl/entries/{entry_id}/post",

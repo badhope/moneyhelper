@@ -155,3 +155,100 @@ async def test_gl_integrity_ok_then_detects_dirty_entry(client) -> None:
     # 未登录/无权限：仍然受 gl_read_scope 拦截（没 token → 401）
     r = await client.get("/api/gl/integrity")
     assert r.status_code == 401
+
+
+# ---------------- C1-03：余额断言 assert_balance + 差异报告 ----------------
+
+
+def test_signed_cents_and_tolerance_rules() -> None:
+    import pytest
+
+    from app.calculations.gl import balance_tolerance_cents, to_signed_cents
+
+    assert to_signed_cents("-1000.50") == -100050
+    assert to_signed_cents("700.00") == 70000
+    assert to_signed_cents(0) == 0
+    for bad in ("", None, "NaN", float("inf"), "abc"):
+        with pytest.raises(ValueError):
+            to_signed_cents(bad)
+
+    # Beancount 式：整数 → ±1 元；1 位小数 → ±0.1 元；2 位 → ±0.01 元
+    assert balance_tolerance_cents("700") == 100
+    assert balance_tolerance_cents("700.0") == 10
+    assert balance_tolerance_cents("700.00") == 1
+    assert balance_tolerance_cents("700.000") == 0
+    assert balance_tolerance_cents("700.00", "0.5") == 50
+    with pytest.raises(ValueError):
+        balance_tolerance_cents("700", -1)
+
+
+async def test_balance_assertion_report_and_crud(client) -> None:
+    _, token = await _user("c1-assert")
+    cash = await _account(client, token, "1001", "库存现金", "asset")
+    revenue = await _account(client, token, "4001", "营业收入", "income")
+    await _period(client, token, 2026, 11)
+
+    await _entry(client, token, "2026-11-15", [_line(cash, debit=1000), _line(revenue, credit=1000)], "收款")
+    # 草稿不影响断言
+    await _entry(client, token, "2026-11-20", [_line(cash, debit=500), _line(revenue, credit=500)], "草稿", post=False)
+
+    def body(account: int, date: str, amount, **kw) -> dict:
+        return {"account_id": account, "as_of_date": date, "amount": amount, **kw}
+
+    # 1) 通过：断言日含当日（11-15 当天已计入），容差 1 分
+    r = await client.post("/api/gl/assertions", json=body(cash, "2026-11-15", "1000.00"), headers=_headers(token))
+    assert r.status_code == 200, r.text
+    a1 = r.json()["assertion"]
+    assert a1["ok"] is True and a1["expected"] == 1000.0 and a1["actual"] == 1000.0
+    assert a1["diff"] == 0.0 and a1["tolerance_cents"] == 1
+
+    # 2) 断言日早于记账 → 实际 0
+    r = await client.post("/api/gl/assertions", json=body(cash, "2026-11-01", "0"), headers=_headers(token))
+    assert r.json()["assertion"]["ok"] is True
+
+    # 3) 差 100 元 → 不通过，差异 -100（报告要能看出差多少）
+    r = await client.post("/api/gl/assertions", json=body(cash, "2026-11-30", "900.00"), headers=_headers(token))
+    a3 = r.json()["assertion"]
+    assert a3["ok"] is False and a3["diff"] == 100.0
+
+    # 4) 差 1 分刚好在 2 位小数容差内 → 通过；差 1 分但显式容差 0 → 不通过
+    r = await client.post("/api/gl/assertions", json=body(cash, "2026-11-30", "999.99"), headers=_headers(token))
+    assert r.json()["assertion"]["ok"] is True
+    r = await client.post(
+        "/api/gl/assertions", json=body(cash, "2026-11-30", "999.99", tolerance="0"), headers=_headers(token)
+    )
+    assert r.json()["assertion"]["ok"] is False
+    r = await client.post(
+        "/api/gl/assertions", json=body(cash, "2026-11-30", "900", tolerance="100"), headers=_headers(token)
+    )
+    assert r.json()["assertion"]["ok"] is True
+
+    # 5) 贷方余额科目用负数断言（借正贷负）
+    r = await client.post("/api/gl/assertions", json=body(revenue, "2026-11-30", "-1000.00"), headers=_headers(token))
+    assert r.json()["assertion"]["ok"] is True
+
+    # 差异报告：共 7 条，失败 2 条
+    r = await client.get("/api/gl/assertions", headers=_headers(token))
+    d = r.json()
+    assert d["summary"] == {"total": 7, "passed": 5, "failed": 2, "all_ok": False}
+    failed = [x for x in d["assertions"] if not x["ok"]]
+    assert len(failed) == 2 and all("diff" in x for x in failed)
+
+    r = await client.get("/api/gl/assertions?only_failed=true", headers=_headers(token))
+    d2 = r.json()
+    assert d2["summary"]["total"] == 2 and where_all_not_ok(d2["assertions"])
+
+    # 删除
+    r = await client.delete(f"/api/gl/assertions/{a1['id']}", headers=_headers(token))
+    assert r.json()["deleted"] == 1
+    assert (await client.delete(f"/api/gl/assertions/{a1['id']}", headers=_headers(token))).json()["deleted"] == 0
+
+    # 校验：坏日期 / 不存在科目 / 空金额 / 未登录
+    assert (await client.post("/api/gl/assertions", json=body(cash, "2026-13-40", "1"), headers=_headers(token))).status_code == 400
+    assert (await client.post("/api/gl/assertions", json=body(999999, "2026-11-30", "1"), headers=_headers(token))).status_code == 400
+    assert (await client.post("/api/gl/assertions", json=body(cash, "2026-11-30", None), headers=_headers(token))).status_code == 400
+    assert (await client.post("/api/gl/assertions", json=body(cash, "2026-11-30", "1"))).status_code == 401
+
+
+def where_all_not_ok(items: list[dict]) -> bool:
+    return bool(items) and all(not x["ok"] for x in items)
