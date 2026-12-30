@@ -2,6 +2,24 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 D · D-03 组合优化（对标 PyPortfolioOpt / skfolio））
+
+### 新增
+
+- **`backend/app/calculations/optimizer.py`**（D-03，对标 PyPortfolioOpt / skfolio，纯标准库、无 numpy/scipy 依赖）：
+  - 输入校验：≥2 标的、收益率序列等长且每序列 ≥2 期、有限数字、非空代码；`periods_per_year>0`、`risk_free` 有限。
+  - `cov_matrix` 样本协方差（ddof=1）；高斯消元线性求解与矩阵求逆（奇异安全返回 None）。
+  - `min_variance_weights`：Σ⁻¹1 归一；奇异/零方差回退等权并记 notes。
+  - `risk_parity_weights`：等风险贡献 ERC（乘法不动点 w_i ← √(w_i·b_i/(Σw)_i)，支持自定义 `budget` 风险预算），输出各标的风险贡献占比。
+  - `max_sharpe_weights`：切点组合 w ∝ Σ⁻¹(μ−rf/252)；无正超额或奇异回退最小方差并标 `fallback`；`long_only` 时负权重截断后归一。
+  - `optimize_portfolio(returns, method, risk_free, periods_per_year, long_only)`：四法统一输出 `{method, symbols, weights, risk_contributions, expected_return, volatility, sharpe, notes}`（年化）。
+  - `efficient_frontier(returns, points, risk_free, long_only)`：对目标年化收益等距取点解 KKT 二次规划（[Σ 1 μ; 1ᵀ 0 0; μᵀ 0 0]），输出每点目标/期望收益、年化波动、夏普、权重，不可行点进 skipped；同均值报错。
+- **路由**（`routes/calculations_returns.py`）：`POST /api/calculations/optimize`、`POST /api/calculations/efficient-frontier`（非法输入 400 `{"error"}`，需登录）。
+
+### 测试
+
+- 新增 `tests/test_optimizer.py` 4 条：零协方差两资产解析解（最小方差 0.8/0.2、波动率 0.163951；风险平价 2/3 与 1/3 且风险贡献各 50%，风险预算 [0.25,0.75] → 贡献 25%/75%；等权）；最大夏普与 1001 点网格暴力最优对照、rf 过高回退、long_only 全非负；有效前沿 5 点（期望=目标、权重和 1、最大夏普不低于最小方差、同均值/points 非 2~100 报错）与 10 类非法输入、零方差退化；两条路由（401、优化成功、非法 method/单标的 400、前沿 4 点成功、points=1 400）。
+
 ## [未发布] - 2026-12-31（轨 D · D-02 多源行情聚合降级（对标 OpenBB provider 链））
 
 ### 新增

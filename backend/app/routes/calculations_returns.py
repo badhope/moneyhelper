@@ -136,6 +136,52 @@ async def performance_series(payload: dict[str, Any] | None = None) -> Any:
     return {"ok": True, **out}
 
 
+@router.post("/api/calculations/optimize")
+async def portfolio_optimize(payload: dict[str, Any] | None = None) -> Any:
+    """组合优化（D-03，对标 PyPortfolioOpt/skfolio）：min_variance / risk_parity / max_sharpe / equal。
+
+    body: {returns: {symbol: [期收益...]}, method?, risk_free?, periods_per_year?, long_only?}
+    """
+    from fastapi.responses import JSONResponse
+
+    from ..calculations.optimizer import optimize_portfolio
+
+    data = payload or {}
+    try:
+        out = optimize_portfolio(
+            data.get("returns"),
+            method=str(data.get("method") or "max_sharpe"),
+            risk_free=data.get("risk_free", 0.0),
+            periods_per_year=int(data.get("periods_per_year", 252)),
+            long_only=bool(data.get("long_only", True)),
+        )
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True, **out}
+
+
+@router.post("/api/calculations/efficient-frontier")
+async def portfolio_frontier(payload: dict[str, Any] | None = None) -> Any:
+    """有效前沿（D-03）：body {returns, points?, risk_free?, periods_per_year?, long_only?}。"""
+    from fastapi.responses import JSONResponse
+
+    from ..calculations.optimizer import efficient_frontier
+
+    data = payload or {}
+    try:
+        pts = data.get("points", 10)
+        out = efficient_frontier(
+            data.get("returns"),
+            points=int(pts) if not isinstance(pts, bool) else 10,
+            risk_free=float(data.get("risk_free", 0.0)),
+            periods_per_year=int(data.get("periods_per_year", 252)),
+            long_only=bool(data.get("long_only", False)),
+        )
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True, **out}
+
+
 @router.post("/api/calculations/portfolio-events")
 async def portfolio_events(payload: dict[str, Any] | None = None) -> Any:
     """交易事件重放（C3-04，对标 Ghostfolio 活动模型）：BUY/SELL/DIVIDEND/INTEREST/FEE。
