@@ -1,5 +1,5 @@
 {
- "count": 499,
+ "count": 500,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -173,6 +173,7 @@
   "GET /api/longtasks/{task_id}",
   "GET /api/longtasks/{task_id}/stages/{index}",
   "GET /api/longtasks/{task_id}/stages/{index}/checkpoints",
+  "GET /api/market/quotes/fallback",
   "GET /api/mcp/servers",
   "GET /api/members",
   "GET /api/members/loans",

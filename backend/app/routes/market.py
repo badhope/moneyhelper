@@ -12,6 +12,16 @@ from .. import db, quotes
 router = APIRouter()
 
 
+@router.get("/api/market/quotes/fallback")
+async def quotes_fallback_status() -> dict:
+    """最近一次批量取价的多源降级诊断（D-02）：各源尝试、命中、耗时与最终来源。"""
+    return {
+        "providers": ["eastmoney", "sina", "snapshot"],
+        "last_source": quotes.last_source(),
+        "last_attempts": quotes.last_attempts(),
+    }
+
+
 @router.get("/api/kline")
 async def kline(symbol: str, period: str = "daily", limit: int = 120) -> dict:
     """某标的 K 线（A股/ETF）。period: daily/weekly/monthly。"""

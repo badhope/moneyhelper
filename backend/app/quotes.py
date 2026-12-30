@@ -50,6 +50,12 @@ from .quotes_sources import (  # noqa: F401,E402
 
 _live_cache = TTLCache[str, tuple[dict[str, float], str]](maxsize=256, ttl=30.0)
 
+_last_attempts: list[dict[str, Any]] = []
+
+def last_attempts() -> list[dict[str, Any]]:
+    """最近一次 live_quotes 的各数据源尝试记录（D-02 多源聚合降级诊断）。"""
+    return list(_last_attempts)
+
 _offline: ContextVar[bool] = ContextVar("quotes_offline", default=False)
 
 @contextmanager
@@ -95,14 +101,22 @@ async def live_quotes(positions: list[dict[str, Any]]) -> dict[str, float]:
         _last_source = cached[1]
         return cached[0]
 
-    got = await _eastmoney_quotes(symbols)
-    if got:
-        _last_source = "eastmoney"
+    from .quotes_fallback import fetch_quotes_with_fallback
+
+    # D-02（对标 OpenBB provider 链）：东财 → 新浪 逐源补齐缺口，仍缺的标的回落快照价。
+    snap = {p["symbol"]: float(p["last"]) for p in positions if p.get("kind") != "现金"}
+    fb = await fetch_quotes_with_fallback(
+        symbols,
+        [("eastmoney", _eastmoney_quotes), ("sina", _sina_quotes)],
+        snapshot=snap,
+    )
+    _last_attempts[:] = fb["attempts"]
+    if not fb["providers_used"]:
+        _last_source = "snapshot"
+        got = _snapshot(positions)
     else:
-        got = await _sina_quotes(symbols)
-        _last_source = "sina" if got else "snapshot"
-        if not got:
-            got = _snapshot(positions)
+        _last_source = "+".join(fb["providers_used"])
+        got = fb["quotes"]
     _live_cache[key] = (got, _last_source)
     return got
 
