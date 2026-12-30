@@ -2,6 +2,24 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C2 · C2-04 报表入口层级与信息架构）
+
+### 新增
+
+- **`frontend/src/components/ReportHub.tsx`**：GlPage 新增「报表」页签，把报表入口按三类收拢（对照 Frappe Books 报表族分层）：
+  - 总账类：试算平衡（切到「核对表」页签）、凭证借贷校验（原地调 `GET /api/gl/integrity`，显示通过/不平张数/失败三种反馈）；
+  - 财务报表类：资产负债表 / 利润表 / 现金流量表（跳到同工作区「财务报表」页签）；
+  - 分析类：月度复盘、公司财税（跳对应页签）。
+- **`frontend/src/lib/workspace-nav.ts`**：`requestWorkspaceTab(tab)` 派发 `mh:workspace-tab` 事件；`workspaces.tsx` 的 `Frame` 监听并校验目标页签存在后切换。
+- **`frontend/src/lib/api/gl.ts`**：新增 `GlIntegrity` 类型与 `getGlIntegrity()`。
+- i18n：中英文各 +21 键（`gl.tabReports`、`rpt.*`）。
+- 笔记 `docs/reference/frappe-books.md` 补「Books 菜单 → MoneyHelper 导航对照表」与 C2 证据。
+
+### 测试
+
+- 新增 `frontend/src/components/ReportHub.test.tsx` 2 条：三类分组渲染 + 六张卡片跳转目标断言；凭证借贷校验通过/不平/失败三种反馈。
+- tsc 0 错误；新测试 2 passed。
+
 ## [未发布] - 2026-12-31（轨 C2 · C2-03 销售发票（应收）流——对标 Frappe Books SalesInvoice / PaymentFor）
 
 ### 新增

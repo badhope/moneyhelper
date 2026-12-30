@@ -156,6 +156,27 @@ export const reverseGlEntry = (id: number, body: { entry_date?: string; descript
     body: JSON.stringify(body),
   });
 
+export interface GlIntegrity {
+  ok: boolean;
+  posted_entries: number;
+  draft_entries: number;
+  unbalanced_count: number;
+  unbalanced_entries: {
+    entry_id: number;
+    entry_no: string;
+    entry_date: string;
+    description: string;
+    debit: number;
+    credit: number;
+    diff: number;
+  }[];
+  total_debit: number;
+  total_credit: number;
+  balanced: boolean;
+}
+
+export const getGlIntegrity = () => api<GlIntegrity>("/api/gl/integrity");
+
 export const getGlTrialBalance = (periodId: number) =>
   api<GlTrialBalance>(`/api/gl/trial-balance?period_id=${periodId}`);
 

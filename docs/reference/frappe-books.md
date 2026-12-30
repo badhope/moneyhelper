@@ -38,8 +38,21 @@
 - 不做 ERPNext / 云同步。
 - 不照搬发票提交即全自动出报表的「薄校验」：我们的发票提交仍走 `assert_balanced`（整数分）+ 期间锁 + 权限点。
 
-## 5. 证据（C2-01 已完成；C2-02~04 待续）
+## 5. 导航对照表（Books → MoneyHelper）
+
+| Frappe Books | MoneyHelper | 说明 |
+|---|---|---|
+| Desk 首页快捷入口 | 对话首页 / 工作区 | 对话触发记账，不照搬卡片仪表盘 |
+| ListView（单号/日期/状态/金额列 + 筛选排序） | GlPage 记账记录列表（期间 + 状态筛选 + 关键词搜索） | C2-02 |
+| CommonForm 分区行内编辑 + 借贷实时校验 | GlPage 折叠式凭证编辑器 + 借方合计/贷方合计/差额徽标 | C2-02 |
+| Sales Invoice / Purchase Invoice 提交即过账 + outstanding | 采购应付既有（payables）；销售应收 C2-03 新增（sales_invoices + 收款核销 + 逾期） | 提交与过账拆开：草稿→提交→确认收入（过账），多一道期间与科目校验 |
+| Reports 族：Trial Balance / Balance Sheet / P&L / General Ledger | GlPage「报表」页签三类分组 → 核对表 / 财务报表页签 / 复盘 / 财税 | C2-04 |
+
+## 6. 证据
 
 - 克隆：`reference/books`（commit `8a4ae66`，AGPL-3.0，v0.37.0）
-- 计划书 `C2-01` → ✅（本笔记）
-- C2-02 / C2-03 / C2-04：待做（见计划书）
+- **C2-02**：`GET /api/gl/entries` 加 `status`/`q`（`db/gl_entries_view.py`、`routes/gl.py`）；`GlPage.tsx` 状态筛选/搜索防抖/编辑器实时借贷合计；测试 `test_gl_beancount.py::test_gl_entries_filter_status_and_search` / `test_gl_entries_filter_entry_no_match`；tsc 0 错误、vitest 262 passed
+- **C2-03**：`schema_enterprise_proc.py`（`sales_invoices` / `sales_invoice_payments`）、`app/db/sales_invoice.py`、`routes/sales_invoice.py`、`authz.py`（4 权限点）；测试 `tests/test_sales_invoice.py` 3 条；路由快照 489 条
+- **C2-04**：`frontend/src/components/ReportHub.tsx`、`lib/workspace-nav.ts`、`workspaces.tsx`、`GlPage.tsx`；测试 `ReportHub.test.tsx` 2 条
+- 文档：`CHANGELOG.md`、`docs/reference/PROGRESS.md`、计划书 C2 表全部 ✅
+- 未引入 Electron / Vue / fyo ORM / 打印模板 / 区域税表（印度 GST 等），未复制 GPL 代码。
