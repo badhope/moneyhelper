@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .nlparse_lexicon import NOISE_WORDS
+from .nlparse_lexicon import CURRENCY_WORDS, NOISE_WORDS
 
 
 def _clean_item(rest: str, category: str, hit: str | None) -> str:
@@ -14,6 +14,10 @@ def _clean_item(rest: str, category: str, hit: str | None) -> str:
     t = rest
     for w in NOISE_WORDS:
         t = t.replace(w, " ")
+    # 去币种词/符号/ISO 代码（「买咖啡 $5」→「买咖啡」）
+    for w in CURRENCY_WORDS:
+        t = t.replace(w, " ")
+    t = re.sub(r"[¥￥$€£₩]|\b(?:USD|EUR|GBP|JPY|HKD|TWD|KRW|SGD|AUD|CAD|CNY|RMB|MOP)\b", " ", t)
     t = re.sub(r"\d[\d,.]*", " ", t)  # 去掉残留金额数字
     t = re.sub(r"\s+", " ", t).strip(" ，。！？、")
     t = re.sub(r"^[,，:：\-]+|[,，:：\-]+$", "", t).strip()

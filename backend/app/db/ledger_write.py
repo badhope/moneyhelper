@@ -29,8 +29,14 @@ async def add_transaction(
     note: str = "",
     tags: str | list[str] = "",
     reconciled: bool | int = 0,
+    currency: str = "",
+    fx_rate: float | None = None,
 ) -> dict[str, Any]:
     """入账唯一入口：所有路径（手动 / 一句话记账 / CSV 导入）都必须经过这里。
+
+    currency / fx_rate（多币种 B-01）：currency 为空或等于基准币时按基准币原样入账；
+    外币时 amount 视为该币种的原币金额，按 fx_rate（缺省取 date 当日汇率）折算成
+    基准币金额写入 amount（既有报表口径不变）；缺汇率抛 ValueError。
 
     在此统一做真实日历校验与金额校验——`2026-13-99` 这类正则放行的
     脏日期会污染月度统计（趋势 / 预算 / 现金流），必须在写入前拦截。
@@ -102,21 +108,32 @@ async def add_transaction(
     if isinstance(new_amount, (int, float)) and math.isfinite(float(new_amount)) and float(new_amount) != 0:
         amt = float(new_amount)
 
+    # 多币种换算：amt 是原币金额（currency 为空/基准币时即基准币金额）
+    from . import currency as _currency
+
+    cur_code, orig_amt, base_amt, fx = await _currency.resolve_entry(
+        amt, currency, d, fx_rate
+    )
+
     conn = await _conn()
     cur = await conn.execute(
-        "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared,note,tags,reconciled)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared,note,tags,reconciled,"
+        "currency,orig_amount,fx_rate)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             current_user_id(),
             d,
             item_text,
             category_text,
-            amt,
+            base_amt,
             resolved_owner,
             1 if resolved_shared else 0,
             note_text,
             tags_text,
             rec,
+            cur_code,
+            orig_amt,
+            fx,
         ),
     )
     # 撤销快照：新增前 before_json='{}'，撤回时按 entity_id(=id) 可以直接 DELETE 这条新流水
@@ -133,7 +150,10 @@ async def add_transaction(
                 "date": d,
                 "item": item_text,
                 "category": category_text,
-                "amount": amt,
+                "amount": base_amt,
+                "currency": cur_code,
+                "orig_amount": orig_amt,
+                "fx_rate": fx,
                 "note": note_text,
                 "tags": tags_text,
                 "reconciled": rec,
@@ -141,7 +161,14 @@ async def add_transaction(
         )
     except Exception:  # noqa: BLE001 — webhook 入队失败不能影响入账
         pass
-    return {"ok": True, "id": cur.lastrowid}
+    return {
+        "ok": True,
+        "id": cur.lastrowid,
+        "amount": base_amt,
+        "currency": cur_code,
+        "orig_amount": orig_amt,
+        "fx_rate": fx,
+    }
 
 
 async def delete_transaction(tx_id: int) -> dict[str, Any]:
@@ -183,14 +210,23 @@ async def update_transaction(
     note: str | None = None,
     tags: str | list[str] | None = None,
     reconciled: bool | int | None = None,
+    currency: str | None = None,
+    fx_rate: float | None = None,
 ) -> dict[str, Any]:
-    """编辑一条流水。只传需要改的字段（None 表示不动），金额 0 / NaN 拒绝。"""
+    """编辑一条流水。只传需要改的字段（None 表示不动），金额 0 / NaN 拒绝。
+
+    多币种（B-01b）：
+    - 显式传 currency：amount（若传）视为该币种的原币金额，按 fx_rate / 当日汇率折算；
+    - 不传 currency 只传 amount：按基准币金额改（兼容旧前端），原币金额按 fx 反推；
+    - 只改日期（外币流水）：按新日期汇率重算基准币金额。
+    """
 
     from ..txmeta import normalize_note, normalize_reconciled, normalize_tags
 
     conn = await _conn()
     cur = await conn.execute(
-        "SELECT date,item,category,amount,owner_id,is_shared,note,tags,reconciled FROM transactions"
+        "SELECT date,item,category,amount,owner_id,is_shared,note,tags,reconciled,"
+        "currency,orig_amount,fx_rate FROM transactions"
         " WHERE user_id=? AND id=?",
         (current_user_id(), int(tx_id)),
     )
@@ -208,7 +244,10 @@ async def update_transaction(
     old_note = row["note"] or ""
     old_tags = row["tags"] or ""
     old_rec = int(row["reconciled"] or 0)
-    # 撤销快照：写入操作前的全量旧行（含 note/tags/reconciled），撤回时恢复
+    old_cur = str(row["currency"] or "")
+    old_orig = row["orig_amount"]
+    old_fx = float(row["fx_rate"] or 1.0)
+    # 撤销快照：写入操作前的全量旧行（含 note/tags/reconciled/币种），撤回时恢复
     await _record_snapshot(
         "transaction",
         str(tx_id),
@@ -224,6 +263,9 @@ async def update_transaction(
                 "note": old_note,
                 "tags": old_tags,
                 "reconciled": old_rec,
+                "currency": old_cur,
+                "orig_amount": old_orig if old_orig is not None else old_amt,
+                "fx_rate": old_fx,
             },
             ensure_ascii=False,
         ),
@@ -250,11 +292,43 @@ async def update_transaction(
     if amt == 0 or not math.isfinite(amt):
         raise ValueError("金额不能为 0、NaN 或无穷")
 
+    # 多币种字段（B-01b）：见 docstring 三条口径
+    from . import currency as _currency
+
+    base_code = await _currency.get_base_currency()
+    if currency is not None:
+        orig_candidate = (
+            float(amount)
+            if amount is not None
+            else (float(old_orig) if old_orig is not None else old_amt)
+        )
+        cur_code, orig_amt, amt, fx = await _currency.resolve_entry(
+            orig_candidate, currency, d, fx_rate
+        )
+    else:
+        cur_code = old_cur or base_code
+        if amount is not None:
+            if cur_code == base_code:
+                orig_amt, fx = amt, 1.0
+            else:
+                orig_amt = round(amt / old_fx, 2) if old_fx > 0 else amt
+                fx = old_fx
+        else:
+            orig_amt = float(old_orig) if old_orig is not None else old_amt
+            if cur_code == base_code:
+                fx, amt = 1.0, orig_amt
+            elif d != old_date or fx_rate is not None:
+                _, _, amt, fx = await _currency.resolve_entry(
+                    orig_amt, cur_code, d, fx_rate
+                )
+            else:
+                fx, amt = old_fx, old_amt
+
     await conn.execute(
         "UPDATE transactions SET date=?,item=?,category=?,amount=?,owner_id=?,is_shared=?,"
-        "note=?,tags=?,reconciled=?"
+        "note=?,tags=?,reconciled=?,currency=?,orig_amount=?,fx_rate=?"
         " WHERE user_id=? AND id=?",
-        (d, it, cat, amt, own, shr, nt, tg, rc, current_user_id(), int(tx_id)),
+        (d, it, cat, amt, own, shr, nt, tg, rc, cur_code, orig_amt, fx, current_user_id(), int(tx_id)),
     )
     await _mark_user_data(conn)
     await conn.commit()
@@ -269,6 +343,9 @@ async def update_transaction(
                 "item": it,
                 "category": cat,
                 "amount": amt,
+                "currency": cur_code,
+                "orig_amount": orig_amt,
+                "fx_rate": fx,
                 "note": nt,
                 "tags": tg,
                 "reconciled": rc,
@@ -276,4 +353,11 @@ async def update_transaction(
         )
     except Exception:  # noqa: BLE001 — webhook 入队失败不能影响编辑
         pass
-    return {"ok": True, "id": int(tx_id)}
+    return {
+        "ok": True,
+        "id": int(tx_id),
+        "amount": amt,
+        "currency": cur_code,
+        "orig_amount": orig_amt,
+        "fx_rate": fx,
+    }

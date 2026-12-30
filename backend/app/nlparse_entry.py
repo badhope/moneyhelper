@@ -13,7 +13,12 @@ from .nlparse_item import (
     RECORD_VERBS,
     _clean_item,
 )
-from .nlparse_lexicon import CATEGORY_KEYWORDS, INCOME_KEYWORDS, _parse_amount
+from .nlparse_lexicon import (
+    CATEGORY_KEYWORDS,
+    INCOME_KEYWORDS,
+    _parse_amount,
+    detect_currency,
+)
 from .tz import today_cn
 
 
@@ -83,12 +88,17 @@ def parse(text: str) -> dict | None:
     else:
         amount = -abs(amount)
 
-    return {
+    out = {
         "date": d or today.isoformat(),
         "item": _clean_item(rest, category, hit),
         "category": category,
         "amount": amount,
     }
+    # 币种只在识别到外币/人民币特征时才带这个键（保持旧返回形状不变）
+    cur = detect_currency(t)
+    if cur:
+        out["currency"] = cur
+    return out
 
 
 async def parse_with_ai(text: str) -> dict | None:
@@ -99,7 +109,8 @@ async def parse_with_ai(text: str) -> dict | None:
     system = (
         "你是记账解析器。从用户的一句话里提取 JSON，字段："
         '{"type":"expense|income","category":"餐饮|居住|交通|购物|订阅|投资|还款|收入|其他",'
-        '"amount":数字(元，只写数字), "date":"YYYY-MM-DD", "item":"简短名称(≤10字)"}。'
+        '"amount":数字(只写数字，外币写原币金额), "date":"YYYY-MM-DD", "item":"简短名称(≤10字)",'
+        '"currency":"USD 等三位币种代码，只有明确外币才填，人民币/未提及不填"}。'
         "只输出 JSON，不要任何解释。今天日期：" + today
     )
     data = await llm.json_complete(system, text, timeout=20.0)
@@ -126,6 +137,10 @@ async def parse_with_ai(text: str) -> dict | None:
             parsed_d, _ = _parse_date(text, today_cn())
             d = parsed_d or today_cn().isoformat()
         amount = abs(amount) if data.get("type") == "income" else -abs(amount)
-        return {"date": d, "item": item, "category": cat, "amount": amount}
+        out = {"date": d, "item": item, "category": cat, "amount": amount}
+        cur = str(data.get("currency") or "").strip().upper()
+        if re.fullmatch(r"[A-Z]{3}", cur) and cur != "CNY":
+            out["currency"] = cur
+        return out
     except Exception:  # noqa: BLE001 — 模型输出不规整时回退规则结果
         return None

@@ -122,6 +122,40 @@ _CN_NOT_MONEY = re.compile(
 )
 
 
+# 币种识别（多币种 B-01b）：显式 ISO 代码 / 货币符号 / 中文别名。
+# 匹配顺序从具体到一般：HK$ / NT$ / US$ 等双字符符号要排在裸 $ 之前。
+_CURRENCY_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"(?:US\$|美元|美金|\bUSD\b|\$)", re.I), "USD"),
+    (re.compile(r"(?:€|欧元|\bEUR\b)", re.I), "EUR"),
+    (re.compile(r"(?:£|英镑|\bGBP\b)", re.I), "GBP"),
+    (re.compile(r"(?:日元|日币|円|\bJPY\b)", re.I), "JPY"),
+    (re.compile(r"(?:港币|港元|HK\$|\bHKD\b)", re.I), "HKD"),
+    (re.compile(r"(?:新台币|台币|NT\$|\bTWD\b)", re.I), "TWD"),
+    (re.compile(r"(?:韩元|韩币|₩|\bKRW\b)", re.I), "KRW"),
+    (re.compile(r"(?:新加坡元|新元|新币|S\$|\bSGD\b)", re.I), "SGD"),
+    (re.compile(r"(?:澳门元|澳门币|MOP\$|\bMOP\b)", re.I), "MOP"),
+    (re.compile(r"(?:澳元|澳币|A\$|\bAUD\b)", re.I), "AUD"),
+    (re.compile(r"(?:加元|加币|C\$|\bCAD\b)", re.I), "CAD"),
+    (re.compile(r"(?:人民币|\bCNY\b|\bRMB\b|¥|￥)", re.I), "CNY"),
+]
+
+# 提炼条目名时要剔除的币种词（符号另用正则清）
+CURRENCY_WORDS = [
+    "美元", "美金", "欧元", "英镑", "日元", "日币", "港币", "港元", "新台币", "台币",
+    "韩元", "韩币", "新加坡元", "澳门元", "澳门币", "澳元", "澳币", "加元", "加币",
+    "人民币",
+]
+
+
+def detect_currency(text: str) -> str:
+    """识别一句记账里的币种代码（ISO 4217）；没有币种特征返回 ''（按基准币）。"""
+    t = str(text or "")
+    for pat, code in _CURRENCY_PATTERNS:
+        if pat.search(t):
+            return code
+    return ""
+
+
 def _to_amount(m: re.Match) -> float:
     num = float(m.group(1).replace(",", ""))
     unit = m.group(2) or ""

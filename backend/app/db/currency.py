@@ -142,6 +142,47 @@ async def set_base_currency(code: str) -> dict[str, Any]:
     return {"ok": True, "base": new, "reconverted": len(plan)}
 
 
+async def resolve_entry(
+    amount: float,
+    currency: str | None,
+    date: str,
+    fx_rate: float | None = None,
+) -> tuple[str, float, float, float]:
+    """记账换算：返回 `(原始币种, 原始金额, 基准币金额, 汇率)`。
+
+    - currency 空 / 等于基准币：原样入账（汇率 1，原始金额=基准币金额）。
+    - 外币：fx_rate 显式给则校验后使用；否则取 date 当日（生效日 ≤ date 最近一条）汇率；
+      缺汇率抛 ValueError（带可读提示），绝不静默按 1:1 入账。
+    """
+    base = await get_base_currency()
+    code = normalize_code(currency) or base
+    orig = float(amount)
+    if not math.isfinite(orig) or orig == 0:
+        raise ValueError("金额必须是有限非零数字")
+    if code == base:
+        return base, orig, orig, 1.0
+    if await _core.fetch_one("SELECT code FROM currencies WHERE code=?", (code,)) is None:
+        raise ValueError(f"未知币种：{code}")
+    if fx_rate is not None and str(fx_rate).strip() != "":
+        try:
+            fx = float(fx_rate)
+        except (TypeError, ValueError):
+            raise ValueError("汇率不合法") from None
+        if not math.isfinite(fx) or fx <= 0:
+            raise ValueError("汇率需为大于 0 的有限数字")
+    else:
+        try:
+            fx = await get_rate(code, base, date)
+        except RateNotFound:
+            raise ValueError(
+                f"缺少 {date} {code}→{base} 汇率，请先在「设置 → 币种与汇率」录入"
+            ) from None
+    base_amt = round(orig * fx, 2)
+    if base_amt == 0:
+        raise ValueError("金额太小，按该汇率换算后基准币为 0")
+    return code, orig, base_amt, fx
+
+
 # ---------- 汇率 ----------
 
 

@@ -57,6 +57,7 @@ async def _try_nl_add(
                 "item": p["item"],
                 "category": p["category"],
                 "amount": p["amount"],
+                "currency": p.get("currency", ""),
             }
             for p in parsed_all
         ]

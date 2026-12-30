@@ -48,6 +48,7 @@
 | # | 事项 | 状态 | 证据 |
 |---|---|---|---|
 | B-01a | 多币种数据层 + 换算内核：`currencies`/`exchange_rates` 表、`transactions.currency/orig_amount/fx_rate` 补列、基准币切换重算、缺汇率拒绝 | ✅ | `app/db/currency.py`、`schema_currency.py`、`migrate_columns.py`；`test_currency.py` 7 条 |
+| B-01b | 记账接入币种：add/update/batch 换算、API/导入/nl-add/nlparse 币种识别、缺汇率 400 可读文案 | ✅ | `db/currency.resolve_entry`、`ledger_write.py`、`ledger_batch.py`、`ledger_transactions.py`、`ledger_imports.py`、`nlparse_lexicon.py`；`test_currency_entry.py` 8 条 |
 
 ## 第一梯队
 
