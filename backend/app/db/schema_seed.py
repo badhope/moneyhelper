@@ -139,6 +139,8 @@ SEED_SETTINGS = {
     "remote_public_url": "",  # 对外地址，如 https://money.example.com；留空用当前访问地址
     "remote_session_hours": "12",  # 单次远程会话有效期（1-168 小时）
     "data_note": "seed",
+    # ---- 多币种（B-01）：基准币种；流水 amount 恒为基准币金额 ----
+    "currency_base": "CNY",
 }
 
 # 版本化默认设置：新增键时对已有库补齐默认值

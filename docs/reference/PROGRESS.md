@@ -43,6 +43,12 @@
 | A-21 | 导入/解析核心审计：非法日历抢金额、nlparse/import 时区、CSV BOM | ✅ | `nlparse_date.py`、`nlparse_entry.py`、`csvimport.py`、`routes/ledger_imports.py`；`test_parse_quality.py` 5 条 |
 | A-22 | 核心 API 契约：`/api/ask` 类型校验、stop/confirm/runs 错误码、OpenAPI 路由快照 | ✅ | `routes/qa.py`、`docs/openapi-routes.snapshot.json`；`test_api_contract.py` 6 条 |
 
+## 轨 B — Firefly III 收尾（多币种）
+
+| # | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| B-01a | 多币种数据层 + 换算内核：`currencies`/`exchange_rates` 表、`transactions.currency/orig_amount/fx_rate` 补列、基准币切换重算、缺汇率拒绝 | ✅ | `app/db/currency.py`、`schema_currency.py`、`migrate_columns.py`；`test_currency.py` 7 条 |
+
 ## 第一梯队
 
 ### 1. Firefly III

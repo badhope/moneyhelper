@@ -2,6 +2,19 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 B · B-01a 多币种数据层与换算内核）
+
+### 新增
+
+- **多币种表**：`currencies`（币种字典，内置 CNY/USD/EUR/JPY/HKD/GBP 等 15 种）与 `exchange_rates`（按生效日的历史汇率，`UNIQUE(base,quote,date)` UPSERT）。
+- **流水表补列**：`transactions.currency`（原始币种）/ `orig_amount`（原始金额）/ `fx_rate`（入账汇率）；`amount` 口径不变，仍是**基准币金额**（所有既有报表/预算/现金流内核零改动继续正确）。
+- **`app/db/currency.py`**：币种字典增查、`get_rate`（直连 → 反向 → 经基准币/CNY/USD 三角；取生效日 ≤ 指定日的最近一条；缺汇率抛 `RateNotFound` 不静默 1:1）、`convert`、`upsert_rate`/`list_rates`/`latest_rates`/`delete_rate`、`get_base_currency`/`set_base_currency`（切换基准币种按各流水日期重算全表；缺任何一条汇率先整体拒绝并列出缺哪几条，原始币种与原始金额保留，来回切换不丢信息）。
+- 设置默认 `currency_base=CNY`。
+
+### 测试
+
+- 新增 `tests/test_currency.py` 7 条：建表/种子/默认基准币、汇率校验与同日覆盖、直连/反向/三角/生效日/缺汇率、最新汇率与删除、空账本切基准币、切基准币重算与缺汇率拒绝、第三种币种切换与切回。迁移/租户 24 条无回归。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-22：核心 API 契约）
 
 ### 修复
