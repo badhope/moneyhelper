@@ -2,6 +2,13 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 C2 · C2-01 克隆 Frappe Books 并摸底）
+
+### 文档
+
+- 浅克隆 `frappe/books`（commit `8a4ae66`，AGPL-3.0，Electron + Vue 3 + TypeScript + SQLite，v0.37.0）到 `reference/books`（只读参考，不引入技术栈、不搬代码）。
+- 新增 `docs/reference/frappe-books.md`：发票流（Invoice 公共逻辑 / SalesInvoice / PurchaseInvoice / Party / Payment / PaymentFor / outstandingAmount / submitted 过账）、总账 posting、报表族（TrialBalance / BalanceSheet / ProfitAndLoss / GeneralLedger）、UI 信息架构（ListView + CommonForm 分区 + Report/PrintView）；对照企业域现状给出 C2-02（凭证列表/编辑器 UX）、C2-03（销售发票应收流）、C2-04（报表入口层级）落地清单与不做边界。
+
 ## [未发布] - 2026-12-30（轨 C1 · C1-06 Fava 类 SQL 查询：只读内存 SQLite 查总账 + 预设对照报表）
 
 ### 新增
