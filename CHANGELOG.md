@@ -2,6 +2,19 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-21：导入 / 解析核心审计）
+
+### 修复
+
+- **非法日历日期抢走真金额**：「13月40日 午饭 20」旧解析出 `amount=-40`（日期里的 40 被当金额）。`nlparse_date._parse_date` 在日历非法时把日期片段从文本里摘掉，金额/条目从剩余文本解析。
+- **nlparse 默认「今天」用服务器本地日期** → 改北京时间 `today_cn()`（`parse` / `parse_with_ai`）。
+- **通用 CSV 导入 `year_fill`（缺年份日期补年）用服务器本地年月** → 改 `now_cn()`（`routes/ledger_imports.py`）。
+- **CSV 开头 BOM 未剥**：首列表头带 `\ufeff`（前端列名显示成「\ufeff交易时间」）→ `parse_csv` 先 `lstrip("\ufeff")`。
+
+### 测试
+
+- 新增 `tests/test_parse_quality.py` 5 条（非法日历不抢金额、北京时间 today、收入/还款/多笔/货币符号、CSV BOM、导入补年时区）；修复前 4 条失败。既有 nlparse / csvimport / import 相关 33 条无回归。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-20：计算内核口径审计）
 
 ### 修复

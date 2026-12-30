@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from .. import db, evaluate
+from ..tz import now_cn
 
 router = APIRouter()
 
@@ -37,7 +38,7 @@ async def import_csv_parse(payload: dict) -> dict:
             {"error": "没能识别出日期/金额列，请确认表头包含「日期」「金额」等关键词"},
             status_code=422,
         )
-    year = datetime.now().astimezone().strftime("%Y-%m")
+    year = now_cn().strftime("%Y-%m")
     rows, skips = csvimport.build_rows(
         mapping, parsed["columns"], parsed["rows"], year_fill=year
     )

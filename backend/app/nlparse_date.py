@@ -19,7 +19,9 @@ def _parse_date(text: str, today: date) -> tuple[str | None, str]:
         try:
             d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
         except ValueError:
-            return None, text  # 日历非法（如 13月40日）：不当日期，留给金额解析
+            # 日历非法（如 13月40日）：不当日期，但要把这段数字从文本里摘掉——
+            # 否则「13月40日 午饭 20」的金额会被解析成 40（日期里的数字抢了真金额）。
+            return None, (text[: m.start()] + " " + text[m.end():]).strip()
         return d.isoformat(), re.sub(
             r"\d{4}[-年/]\d{1,2}[-月/]\d{1,2}日?", " ", text, count=1
         )
@@ -30,5 +32,5 @@ def _parse_date(text: str, today: date) -> tuple[str | None, str]:
             d = date(today.year, int(m.group(1)), int(m.group(2)))
             return d.isoformat(), re.sub(r"\d{1,2}月\d{1,2}[日号]", " ", text, count=1)
         except ValueError:
-            return None, text
+            return None, (text[: m.start()] + " " + text[m.end():]).strip()
     return None, text
