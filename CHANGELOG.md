@@ -2,6 +2,17 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-22：核心 API 契约）
+
+### 修复
+
+- **`POST /api/ask` 的 `question` 非字符串**（数字/数组/对象）时旧实现直接 `.strip()` → `AttributeError` → 500；现要求 `isinstance(str)` 且非空，否则 400 `question required`。`thread_id` 非字符串不再 500（回落生成新 id）。
+
+### 新增
+
+- `docs/openapi-routes.snapshot.json`：OpenAPI 方法+路径快照（463 条）。
+- `tests/test_api_contract.py` 6 条：关键端点存在性、路由快照对比、`/api/ask` 类型/超长校验、非字符串 `thread_id` 正常 SSE、`DELETE /api/runs/{id}` 不存在 → `deleted: 0`、`/api/ask/stop` 与 `/api/confirm` 的 400/409 错误码。修复前 2 条失败。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-21：导入 / 解析核心审计）
 
 ### 修复

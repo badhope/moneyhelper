@@ -79,12 +79,18 @@ def _compose_question(question: str, attached_text: str = "", web_search: bool =
 
 
 async def _ask_impl(payload: dict, protocol: str = "internal"):
-    question = ((payload or {}).get("question") or "").strip()
-    if not question:
+    raw_question = (payload or {}).get("question")
+    # 类型校验：question 传数字/数组时旧实现直接 .strip() → AttributeError → 500。
+    # 参数错误必须是 400 + 可读文案。
+    if not isinstance(raw_question, str) or not raw_question.strip():
         return JSONResponse({"error": "question required"}, status_code=400)
+    question = raw_question.strip()
     if len(question) > 2000:
         return JSONResponse({"error": "问题过长（最多 2000 字）"}, status_code=400)
-    thread_id = ((payload or {}).get("thread_id") or "").strip() or uuid.uuid4().hex
+    raw_tid = (payload or {}).get("thread_id")
+    thread_id = (
+        raw_tid.strip() if isinstance(raw_tid, str) and raw_tid.strip() else uuid.uuid4().hex
+    )
     regenerate = bool((payload or {}).get("regenerate"))
     lang = ((payload or {}).get("lang") or "zh").strip() or "zh"
     # 联网搜索开关：只在用户显式开启时追加指令；不改变原问题落库内容

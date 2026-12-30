@@ -41,6 +41,7 @@
 | A-19 | 系统提示词审查：AGENT_SYSTEM 去掉 4 个调不到的写工具名；提示词只提可调用工具（测试钉住） | ✅ | `agents/supervisor/instructions.md`；`test_prompt_consistency.py` 3 条 |
 | A-20 | 计算内核口径：9 处默认日期改北京时间（views/health/goals/net_worth/debt_payoff/valuation/cashflow_*）；空库/除零/跨年抽查 | ✅ | `docs/calc-kernel-audit.md`；`test_calc_tz_defaults.py` 9 条 |
 | A-21 | 导入/解析核心审计：非法日历抢金额、nlparse/import 时区、CSV BOM | ✅ | `nlparse_date.py`、`nlparse_entry.py`、`csvimport.py`、`routes/ledger_imports.py`；`test_parse_quality.py` 5 条 |
+| A-22 | 核心 API 契约：`/api/ask` 类型校验、stop/confirm/runs 错误码、OpenAPI 路由快照 | ✅ | `routes/qa.py`、`docs/openapi-routes.snapshot.json`；`test_api_contract.py` 6 条 |
 
 ## 第一梯队
 
