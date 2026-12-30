@@ -5,16 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from .tax_common import _round
+from .tax_params import get_tax_params
 
-VAT_GENERAL_RATES = (0.13, 0.09, 0.06, 0.0)
-
-VAT_SIMPLE_RATES = (0.05, 0.03, 0.01)
-
-SURCHARGE_RATES = {"city": 0.07, "county": 0.05, "other": 0.01}
-
-EDU_SURCHARGE = 0.03
-
-LOCAL_EDU_SURCHARGE = 0.02
+# 参数来自 tax_params.yaml（C4-02）
+_VAT = get_tax_params()["vat"]
+VAT_GENERAL_RATES = tuple(float(x) for x in _VAT["general_rates"])
+VAT_SIMPLE_RATES = tuple(float(x) for x in _VAT["simple_rates"])
+SURCHARGE_RATES = {k: float(v) for k, v in _VAT["surcharge_rates"].items()}
+EDU_SURCHARGE = float(_VAT["edu_surcharge"])
+LOCAL_EDU_SURCHARGE = float(_VAT["local_edu_surcharge"])
 
 def vat(
     *,

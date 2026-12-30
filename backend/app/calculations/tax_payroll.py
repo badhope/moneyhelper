@@ -6,17 +6,14 @@ from dataclasses import dataclass, field
 
 from .tax_common import _round
 from .tax_iit import individual_income_tax
+from .tax_params import get_tax_params
 
-DEFAULT_EMPLOYEE_RATES = {"pension": 0.08, "medical": 0.02, "unemployment": 0.005, "housing_fund": 0.12}
-
-DEFAULT_EMPLOYER_RATES = {
-    "pension": 0.16,
-    "medical": 0.08,
-    "unemployment": 0.005,
-    "injury": 0.002,
-    "maternity": 0.0,
-    "housing_fund": 0.12,
-}
+# 参数来自 tax_params.yaml（C4-02）
+_PAYROLL = get_tax_params()["payroll"]
+DEFAULT_EMPLOYEE_RATES = {k: float(v) for k, v in _PAYROLL["employee_rates"].items()}
+DEFAULT_EMPLOYER_RATES = {k: float(v) for k, v in _PAYROLL["employer_rates"].items()}
+DEFAULT_BASE_MIN = float(_PAYROLL["base_min"])
+DEFAULT_BASE_MAX = float(_PAYROLL["base_max"])
 
 @dataclass
 class PayrollResult:
@@ -42,8 +39,8 @@ def payroll(
     housing_base: float | None = None,
     employee_rates: dict[str, float] | None = None,
     employer_rates: dict[str, float] | None = None,
-    base_min: float = 3_500.0,
-    base_max: float = 35_000.0,
+    base_min: float | None = None,
+    base_max: float | None = None,
     housing_base_min: float | None = None,
     housing_base_max: float | None = None,
     special_additional: float = 0.0,
@@ -65,6 +62,10 @@ def payroll(
     """
     if gross_salary < 0:
         raise ValueError("应发工资不能为负")
+    if base_min is None:
+        base_min = DEFAULT_BASE_MIN
+    if base_max is None:
+        base_max = DEFAULT_BASE_MAX
     if base_min > base_max:
         # 区间反了会让 min(max(...)) 静默退化成 base_max，
         # 基数与提示文案互相矛盾（实测提示"钳制为 3500"而区间写的是 [35000, 3500]）。
