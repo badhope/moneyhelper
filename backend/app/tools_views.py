@@ -6,12 +6,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from typing import Any
 
 from . import analysis, db, nlparse
 from .provenance import record_provenance
 from .quotes import kline as fetch_kline
+from .tz import now_cn
 
 
 def _compact_market(market: dict[str, Any]) -> dict[str, Any]:
@@ -91,7 +91,7 @@ async def tool_get_monthly_review(args: dict[str, Any]) -> str:
     """查某月结账复盘：收支、预算、异常、数据体检与下月动作。参数：month（YYYY-MM，可省略=本月）。"""
     from .personal_review import monthly_review
 
-    month = str(args.get("month") or "").strip() or datetime.now().strftime("%Y-%m")
+    month = str(args.get("month") or "").strip() or now_cn().strftime("%Y-%m")
     settings = await db.get_settings()
     lang = str(settings.get("lang") or "zh")
     try:
@@ -122,7 +122,7 @@ async def tool_get_risk_flags(_args: dict[str, Any]) -> str:
     )
 async def tool_get_budget(args: dict[str, Any]) -> str:
     """查预算：某月预算设置与实时使用率。参数：month（YYYY-MM，可省略=本月）。"""
-    month = str(args.get("month") or "").strip() or datetime.now().strftime("%Y-%m")
+    month = str(args.get("month") or "").strip() or now_cn().strftime("%Y-%m")
     rows = await db.list_budgets(month)
     budgets = {
         ("总预算" if r["category"] == "__total" else r["category"]): r["amount"]

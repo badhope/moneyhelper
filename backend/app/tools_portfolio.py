@@ -136,12 +136,11 @@ async def tool_get_dca_plans(_args: dict[str, Any]) -> str:
     return json.dumps({"items": out}, ensure_ascii=False)
 async def tool_get_fire_plan(_args: dict[str, Any]) -> str:
     """FIRE 进度：目标本金、储蓄率、预计达成年限。"""
-    from datetime import date as _date
-
     from .calculations import compute_fire
+    from .tz import today_cn
 
     txns = await db.list_transactions()
-    month_prefix = _date.today().strftime("%Y-%m")
+    month_prefix = today_cn().strftime("%Y-%m")
     monthly = [t for t in txns if str(t.get("date", "")).startswith(month_prefix)]
     income = sum(float(t.get("amount", 0)) for t in monthly if float(t.get("amount", 0)) > 0)
     expense = -sum(float(t.get("amount", 0)) for t in monthly if float(t.get("amount", 0)) < 0)
