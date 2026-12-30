@@ -125,3 +125,89 @@ async def test_tax_params_endpoint(client) -> None:
     assert d["params"]["iit"]["monthly_threshold"] == 5000
     assert len(d["params"]["iit"]["brackets"]) == 7
     assert d["params"]["vat"]["surcharge_rates"]["city"] == 0.07
+
+
+def test_tax_boundaries_brackets_and_versions() -> None:
+    """C4-04 税算单测集：分档边界 / 参数校验错误 / 版本一致性。"""
+    import re
+
+    from app.calculations.tax_cit import corporate_income_tax
+    from app.calculations.tax_iit import _iit_annual
+    from app.calculations.tax_variables import (
+        evaluate_tax,
+        group_variables,
+        tax_variable_graph,
+        topo_order,
+    )
+
+    # --- 个税 7 级分档边界（速算扣除数口径）---
+    expected = {
+        36000.0: 1080.0,
+        144000.0: 11880.0,
+        300000.0: 43080.0,
+        420000.0: 73080.0,
+        660000.0: 145080.0,
+        960000.0: 250080.0,
+        1_000_000.0: 268080.0,
+    }
+    for taxable, tax in expected.items():
+        assert _iit_annual(taxable) == tax, taxable
+    assert _iit_annual(0) == 0.0 and _iit_annual(-5) == 0.0
+    # 每跨一档税额单调不减，且每档内税后收入单调递增
+    prev = -1.0
+    for t in range(0, 1_200_001, 30_000):
+        cur = _iit_annual(float(t))
+        assert cur >= prev
+        prev = cur
+
+    # --- 增值税：非法参数与边界 ---
+    with pytest.raises(ValueError, match="不能为负"):
+        tax_vat.vat(sales=-1)
+    with pytest.raises(ValueError, match="location"):
+        tax_vat.vat(sales=100, location="mars")
+    with pytest.raises(ValueError, match="一般计税税率"):
+        tax_vat.vat(sales=100, rate=0.17)
+    with pytest.raises(ValueError, match="简易计税征收率"):
+        tax_vat.vat(sales=100, simple=True, simple_rate=0.06)
+    # 恰好等于免征阈值 → 免征；超过 1 分 → 应税
+    assert tax_vat.vat(sales=100000, exempt_threshold=100000)["method"] == "exempt"
+    assert tax_vat.vat(sales=100000.01, simple=True, simple_rate=0.01, exempt_threshold=100000)["vat_payable"] == 1000.0
+    # 进项 = 销项 → 应纳 0、附加 0、不留抵备注
+    tie = tax_vat.vat(sales=10000, purchases=10000, rate=0.13)
+    assert tie["vat_payable"] == 0.0 and tie["surcharge"] == 0.0 and tie["note"] == ""
+    # 城建税三档：应纳 100 → 附加 12 / 10 / 6
+    for loc, sur in (("city", 12.0), ("county", 10.0), ("other", 6.0)):
+        out = tax_vat.vat(sales=10000, rate=0.13, simple=True, simple_rate=0.01, location=loc)
+        assert out["vat_payable"] == 100.0 and out["surcharge"] == sur
+
+    # --- 企业所得税：15% 高新 / 非法入参 / 亏损大于利润 ---
+    assert corporate_income_tax(revenue=1_000_000, category="high_tech")["tax_payable"] == 150000.0
+    with pytest.raises(ValueError, match="收入不能为负"):
+        corporate_income_tax(revenue=-1)
+    with pytest.raises(ValueError, match="category"):
+        corporate_income_tax(revenue=1, category="nope")
+    deep_loss = corporate_income_tax(revenue=100_000, loss_carryforward=500_000)
+    assert deep_loss["taxable_income"] == 0.0 and deep_loss["loss_used"] == 100000.0
+
+    # --- 工资：基数钳制与默认值来自 YAML ---
+    low = tax_payroll.payroll(gross_salary=2000)
+    high = tax_payroll.payroll(gross_salary=50000)
+    assert low.employee["pension"] == pytest.approx(3500 * 0.08)
+    assert high.employee["pension"] == pytest.approx(35000 * 0.08)
+    mid = tax_payroll.payroll(gross_salary=20000)
+    assert mid.employer_cost == pytest.approx(mid.gross + mid.employer_total, abs=0.01)
+    assert mid.employer_total == pytest.approx(sum(mid.employer.values()), abs=0.01)
+    assert mid.employee_total == pytest.approx(sum(mid.employee.values()), abs=0.01)
+    with pytest.raises(ValueError, match="下限不能大于上限"):
+        tax_payroll.payroll(gross_salary=10000, base_min=40000, base_max=30000)
+
+    # --- 版本一致性：参数 / DAG / 求值结果同版本，且为数字点分 ---
+    ver = tax_params_version()
+    assert re.match(r"^\d+(\.\d+)+$", ver), ver
+    assert get_tax_params()["effective_from"] == "2026-01-01"
+    assert tax_variable_graph()["version"] == ver
+    assert evaluate_tax("vat", {"vat.sales": 10000})["version"] == ver
+    assert evaluate_tax("iit", {"iit.monthly_salary": 10000})["version"] == ver
+    # 每个分组都能独立拓扑排序且无环
+    for grp in ("vat", "cit", "iit", "payroll"):
+        assert len(topo_order(group_variables(grp))) == len(group_variables(grp))

@@ -2,6 +2,16 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C4 · C4-04 税算单测集：参数 / 依赖 / 边界 / 版本）
+
+### 测试
+
+- `tests/test_tax_params.py` 追加 `test_tax_boundaries_brackets_and_versions`（共 5 条）：
+  - 个税 7 级分档临界点逐档对照速算扣除公式（36000→1080 … 100 万→268080）、≤0 归零、0~120 万步进 3 万单调不减；
+  - 增值税非法入参（负销售额、未知 location、17% 一般税率、6% 简易征收率）、免征阈值恰好相等免 / 超 1 分应税、进项=销项税与附加归零且无留抵备注、城建三档附加 12/10/6；
+  - 企业所得税 15% 高新、负收入/非法 category、亏损大于利润（loss_used 只用到利润为止）；工资基数上下限钳制、企业成本=应发+企业五险一金、明细合计一致、基数区间颠倒报错；
+  - 版本一致性：`tax_params_version()` 为数字点分、`effective_from=2026-01-01`、DAG 图与 `evaluate_tax` 输出均带同版本号、四组均可独立拓扑排序。
+
 ## [未发布] - 2026-12-31（轨 C4 · C4-03 税算变量依赖图（DAG）+ 按拓扑序求值）
 
 ### 新增
