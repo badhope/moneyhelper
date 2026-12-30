@@ -35,6 +35,7 @@
 | A-13 | 并发安全：pending 连接线程锁、`_register_hitl` 淘汰序、并发两问事件隔离 | ✅ | `agent_pending.py`、`agent_graph_run.py`；`test_concurrency_audit.py` 3 条 |
 | A-14 | Agent 评测集：50→68 题（+risk/tax/general 各 6）、金标答案基线与判分器 100% 校验 | ✅ | `eval_bank_q_core.py`、`eval_gold.py`；`test_eval_gold.py` 5 条 |
 | A-15 | 记忆召回质量：BM25 单字虚词噪声过滤、score 随结果返回 | ✅ | `db/memory.py`；`test_memory_quality.py` 4 条 |
+| A-16 | HITL 端到端：cancel 不落库、重复确认 noop、nl_pending 过期失效 | ✅ | `test_hitl_flow.py` 3 条 |
 
 ## 第一梯队
 

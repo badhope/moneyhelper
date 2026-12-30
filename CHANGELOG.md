@@ -2,6 +2,16 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-16：HITL 端到端测试）
+
+### 测试
+
+- 新增 `tests/test_hitl_flow.py` 3 条（补齐已有确认/过期/重放覆盖之外的三种路径）：
+  1. `resume_action(token, "cancel")` → 已取消、持仓零变化、token 一次性（再 resume 返回 None）；
+  2. 已 confirm 的 token 再次 resume → None，持仓不重复增加；
+  3. 大额审批（`nl_pending`）隔 2 小时再回「确认」→ 不再被当成审批回执。
+- 审查确认：action 节点 cancel / 抢占失败（已消费）/ 入参非法 / 执行异常 四条分支都已有可读回执。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-15：记忆召回质量）
 
 ### 修复
