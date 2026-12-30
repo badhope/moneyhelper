@@ -56,6 +56,8 @@ async def add_transactions_batch(
                 "note": normalize_note(e.get("note")),
                 "tags": normalize_tags(e.get("tags")),
                 "reconciled": normalize_reconciled(e.get("reconciled")),
+                "currency": str(e.get("currency") or "").strip(),
+                "fx_rate": e.get("fx_rate"),
             }
         )
 
@@ -86,6 +88,21 @@ async def add_transactions_batch(
             c["note"] = normalize_note(c.get("note"))
             c["tags"] = normalize_tags(c.get("tags"))
 
+    # 多币种换算（在规则之后、写库之前；任一条缺汇率整批拒绝，绝不半批入账）
+    from . import currency as _currency
+
+    for i, c in enumerate(cleaned):
+        try:
+            cur_code, orig_amt, base_amt, fx = await _currency.resolve_entry(
+                c["amount"], c.get("currency") or "", c["date"], c.get("fx_rate")
+            )
+        except ValueError as exc:
+            raise ValueError(f"第 {i + 1} 条：{exc}") from None
+        c["currency"] = cur_code
+        c["orig_amount"] = orig_amt
+        c["amount"] = base_amt
+        c["fx_rate"] = fx
+
     uid = current_user_id()
     conn = await _conn()
     results: list[dict[str, Any]] = []
@@ -108,8 +125,8 @@ async def add_transactions_batch(
             for c in cleaned:
                 cur = await conn.execute(
                     "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared,"
-                    "note,tags,reconciled)"
-                    " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    "note,tags,reconciled,currency,orig_amount,fx_rate)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         uid,
                         c["date"],
@@ -121,6 +138,9 @@ async def add_transactions_batch(
                         c.get("note", ""),
                         c.get("tags", ""),
                         int(c.get("reconciled") or 0),
+                        c["currency"],
+                        c["orig_amount"],
+                        c["fx_rate"],
                     ),
                 )
                 await _record_snapshot("transaction", str(cur.lastrowid), "{}")
@@ -132,6 +152,9 @@ async def add_transactions_batch(
                         "item": c["item"],
                         "category": c["category"],
                         "amount": c["amount"],
+                        "currency": c["currency"],
+                        "orig_amount": c["orig_amount"],
+                        "fx_rate": c["fx_rate"],
                     }
                 )
             await _mark_user_data(conn)

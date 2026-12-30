@@ -46,6 +46,8 @@ async def create_transaction(payload: dict) -> dict:
             note=str(payload.get("note") or ""),
             tags=payload.get("tags") or "",
             reconciled=payload.get("reconciled") or 0,
+            currency=str(payload.get("currency") or "").strip(),
+            fx_rate=payload.get("fx_rate"),
         )
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=400)
@@ -85,6 +87,8 @@ async def update_transaction(tx_id: int, payload: dict) -> dict:
             note=p.get("note") if "note" in p else None,
             tags=p.get("tags") if "tags" in p else None,
             reconciled=p.get("reconciled") if "reconciled" in p else None,
+            currency=p.get("currency") if "currency" in p else None,
+            fx_rate=p.get("fx_rate") if "fx_rate" in p else None,
         )
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=400)
@@ -120,7 +124,7 @@ async def nl_add(payload: dict) -> dict:
         try:
             inserted = await db.add_transactions_batch(
                 [{"date": m["date"], "item": m["item"], "category": m["category"],
-                  "amount": m["amount"]} for m in many]
+                  "amount": m["amount"], "currency": m.get("currency", "")} for m in many]
             )
         except Exception as exc:  # noqa: BLE001
             return JSONResponse({"error": str(exc)}, status_code=400)
@@ -148,7 +152,8 @@ async def nl_add(payload: dict) -> dict:
         )
     try:
         ins = await db.add_transaction(
-            parsed["date"], parsed["item"], parsed["category"], parsed["amount"]
+            parsed["date"], parsed["item"], parsed["category"], parsed["amount"],
+            currency=parsed.get("currency", ""),
         )
         rows = await db.fetch_all("SELECT * FROM transactions WHERE id=?", (ins["id"],))
         tx = rows[0] if rows else {"id": ins["id"], **parsed}

@@ -163,7 +163,8 @@ async def tool_record_transaction(args: dict[str, Any]) -> str:
     if parsed is None:
         return "无法从这句话里解析出金额，请让用户改说「昨天打车 32 元」这类格式"
     await db.add_transaction(
-        parsed["date"], parsed["item"], parsed["category"], parsed["amount"]
+        parsed["date"], parsed["item"], parsed["category"], parsed["amount"],
+        currency=parsed.get("currency", ""),
     )
     # 异步审计
     await record_provenance(

@@ -90,7 +90,17 @@ async def import_csv_commit(payload: dict) -> dict:
         if not math.isfinite(amount) or amount == 0:
             errors.append({"row": idx, "item": item, "reason": "金额必须是有限非零数字"})
             continue
-        cleaned.append({"date": date, "item": item, "category": category, "amount": amount})
+        cleaned.append(
+            {
+                "date": date,
+                "item": item,
+                "category": category,
+                "amount": amount,
+                # 多币种（B-01b）：行里带 currency/fx_rate 则按原币入账并折算基准币
+                "currency": str(r.get("currency") or "").strip(),
+                "fx_rate": r.get("fx_rate"),
+            }
+        )
 
     if errors:
         return JSONResponse(
@@ -105,6 +115,9 @@ async def import_csv_commit(payload: dict) -> dict:
 
     try:
         out = await db.add_transactions_batch(cleaned)
+    except ValueError as e:
+        # 缺汇率 / 金额不合法等入参问题：400 可读文案，不报 500
+        return JSONResponse({"ok": False, "error": f"导入失败，已整批取消：{e}"}, status_code=400)
     except Exception as e:  # noqa: BLE001 — 批量写入失败整批回滚
         return JSONResponse({"ok": False, "error": f"写入失败，已回滚：{e}"}, status_code=500)
     return {"ok": True, "imported": out, "failed": []}

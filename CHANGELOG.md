@@ -2,6 +2,20 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 B · B-01b 多币种记账接入）
+
+### 新增 / 修改
+
+- **`db/currency.resolve_entry`**：记账换算唯一入口——币种空/基准币原样入账（汇率 1）；外币按 `fx_rate`（显式）或 `date` 当日汇率折算基准币金额；缺汇率抛 `ValueError`（含「缺少 YYYY-MM-DD USD→CNY 汇率」可读文案），绝不静默 1:1。
+- **`db.add_transaction` / `update_transaction`**：支持 `currency` / `fx_rate`；流水表写入 `currency/orig_amount/fx_rate`，`amount` 仍为基准币金额；撤销快照、Webhook 负载、返回体带币种字段。编辑三条口径：显式传币种按原币折算、只改金额按基准币（原币按汇率反推）、只改日期按新日期汇率重算。
+- **`db.add_transactions_batch`**：逐条支持 `currency/fx_rate`，任一条缺汇率整批拒绝（原子）。
+- **路由**：`POST/PUT /api/transactions` 接收 `currency/fx_rate`；`POST /api/import/commit` 逐行透传币种、缺汇率等入参错误返回 400（不再 500）；`POST /api/nl-add` 与对话一句话记账 `routing_nl`、Agent 工具 `tool_record_transaction` 把解析出的币种带入入账。
+- **nlparse 币种识别**：`detect_currency` 支持 `$ / US$ / 美元 / 美金 / USD`、`€ / 欧元 / EUR`、`£ / 英镑 / GBP`、`日元 / JPY`、`港币 / HKD`、`台币 / TWD`、`韩元 / KRW`、`新加坡元 / SGD`、`澳门元 / MOP`、`澳元 / AUD`、`加元 / CAD`、`¥ / 人民币 / CNY`；条目名清洗掉币种词与符号；识别到才在结果里带 `currency` 键（旧形状不变）；AI 兜底提示词支持可选 `currency` 字段。
+
+### 测试
+
+- 新增 `tests/test_currency_entry.py` 8 条：外币入账折算、缺汇率报错且不落库、显式 fx、编辑四条路径、批量原子（缺汇率整批回滚）、API POST/GET/PUT 往返、nl-add 外币、CSV 导入提交透传币种、nlparse 币种识别。既有 nlparse / csvimport / 账本规则 / 撤销 / Webhook / 导入解析 / 交易与 nl_add API 相关 105 条无回归。
+
 ## [未发布] - 2026-12-30（轨 B · B-01a 多币种数据层与换算内核）
 
 ### 新增
