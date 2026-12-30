@@ -1,5 +1,5 @@
 {
- "count": 477,
+ "count": 479,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -147,6 +147,7 @@
   "GET /api/finance/timeline/{month}",
   "GET /api/gl/accounts",
   "GET /api/gl/assertions",
+  "GET /api/gl/beancount/export",
   "GET /api/gl/entries",
   "GET /api/gl/entries/{entry_id}",
   "GET /api/gl/integrity",
@@ -345,6 +346,7 @@
   "POST /api/finance/tax/vat",
   "POST /api/gl/accounts",
   "POST /api/gl/assertions",
+  "POST /api/gl/beancount/import",
   "POST /api/gl/bootstrap",
   "POST /api/gl/entries",
   "POST /api/gl/entries/{entry_id}/post",

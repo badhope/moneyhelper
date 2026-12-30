@@ -61,6 +61,7 @@
 | C1-02 | 借贷平衡校验 / 试算平衡：期初+本期+期末（无发生额期初科目保留）、`GET /api/gl/integrity` 全量凭证平衡校验 | ✅ | `db/gl_entries_report.py`、`routes/gl.py`；`test_gl_beancount.py` 2 条；路由快照 473 条 |
 | C1-03 | 余额断言：`gl_balance_assertions` 表 + Beancount 式容差 + POST/GET(差异报告)/DELETE `/api/gl/assertions` | ✅ | `db/gl_assertions.py`、`calculations/gl.py`、`routes/gl.py`；`test_gl_beancount.py` +2；路由快照 476 条 |
 | C1-04 | 持仓成本法：FIFO/LIFO/HIFO/移动加权平均（含手续费、禁止卖空、批次明细）+ `POST /api/positions/cost-basis` 四法对照 | ✅ | `calculations/cost_basis.py`、`routes/ledger_positions.py`；`test_gl_beancount.py` +3；路由快照 477 条 |
+| C1-05 | `.beancount` 导出 / 导入：严格子集（open + transaction，借正贷负）、其它指令忽略、非法语法报行号、导入生成草稿凭证（dry_run 预览） | ✅ | `calculations/beancount_text.py`、`db/gl_beancount.py`、`routes/gl.py`；`test_gl_beancount.py` +3；路由快照 479 条 |
 
 ## 第一梯队
 
