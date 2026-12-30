@@ -62,6 +62,13 @@ async def _stream_final_answer(
                     "node": "finalize",
                 })
     except Exception:
+        # 流中断分两种：
+        # - 还没吐过字：退回非流式兜底（strict=True，失败抛 AgentUnavailable）；
+        # - 已经吐出一部分：不能再走非流式——它会把完整答案再「token」推一遍，
+        #   用户看到的会是「半截 + 全文」重复答案。保留已输出部分作为答文。
+        partial = "".join(full_parts).strip()
+        if partial:
+            return partial
         return await _non_stream_answer(client, cfg, messages, tool_schemas, emit, strict=True)
 
     text = "".join(full_parts).strip()
