@@ -25,6 +25,7 @@ from .scheduler_skills import run_skill_action  # noqa: F401,E402
 from .scheduler_subs import (  # noqa: F401,E402
     _check_subscriptions_due,
     _post_due_subscriptions_job,
+    _process_webhooks_job,
 )
 from .tz import CN_TZ, now_cn_iso
 
@@ -85,6 +86,7 @@ def _reschedule() -> None:
         id="subs_auto_post",
     )
     # 连接中心自动同步：公开数据源每小时刷新；账单收件箱每 10 分钟扫一次
+    _sched.add_job(_process_webhooks_job, trigger="interval", minutes=1, id="webhook_deliver")
     _sched.add_job(_sync_connect_sources, trigger="interval", minutes=60, id="connect_auto_sync")
     _sched.add_job(_scan_connect_inbox, trigger="interval", minutes=10, id="connect_inbox_scan")
     # 月末结账：每月 1 日 02:00 把上月草稿过账后关账（用户不需要点任何按钮）

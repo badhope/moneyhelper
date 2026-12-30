@@ -22,6 +22,6 @@
 | **备注 notes**（交易级） | `transactions.note`（≤300 字）+ 规则 `notes_is/contains/starts/ends` 触发、`set_note/clear_note` 动作 + 流水编辑表单 | ✅ 2026-12-30 | — |
 | **多币种 / 汇率** currency_exchange_rates | 单币 CNY | 未做 | — |
 | **对账 reconcile / reconciled 标记** | `transactions.reconciled`（0/1，流水编辑表单可勾选「已对账」） | ✅ 2026-12-30 | 总账期间 + 试算平衡（Firefly 无复式总账体系） |
-| **Webhook** | ❌ 无 | 未做 | — |
+| **Webhook** | `webhooks` + `webhook_deliveries`；交易/预算事件入队 → 每分钟投递（HMAC 签名，失败重试 3 次）+ 测试端点 | ✅ 2026-12-30 | 入队与投递解耦（不阻塞记账） |
 
-**本轮结论**：Firefly III 的记账核心闭环（规则 / 预算与自动预算 / 订阅自动入账 / 报表 / 导入 / 标签 / 备注 / 对账标记）能力覆盖已不少于参考项目；剩余缺口：**多币种汇率**、**Webhook** —— 下一批补。
+**本轮结论**：Firefly III 的记账核心闭环（规则 / 预算与自动预算 / 订阅自动入账 / 报表 / 导入 / 标签 / 备注 / 对账标记 / Webhook）能力覆盖已不少于参考项目；剩余缺口：**多币种汇率** —— 下一批补，然后进入第二项参考仓 Beancount + Fava。

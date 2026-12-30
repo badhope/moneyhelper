@@ -154,6 +154,17 @@ from .external_channels import (
 from .external_channels import (
     save_channel as external_save_channel,
 )
+from .webhooks import (
+    create_webhook,
+    delete_webhook,
+    enqueue_event,
+    enqueue_for_webhook,
+    get_webhook,
+    list_deliveries,
+    list_webhooks,
+    process_pending_webhooks,
+    update_webhook,
+)
 from .budgets import (
     budget_usage,
     count_transactions,
@@ -671,6 +682,15 @@ __all__ = [
     "merge_transactions",
     "month_cashflow",
     "essential_baseline",
+    "create_webhook",
+    "delete_webhook",
+    "enqueue_event",
+    "enqueue_for_webhook",
+    "get_webhook",
+    "list_deliveries",
+    "list_webhooks",
+    "process_pending_webhooks",
+    "update_webhook",
     "income_baseline",
     "generate_autobudgets",
     "list_autobudgets",

@@ -83,6 +83,11 @@ async def _post_due_subscriptions_job() -> dict[str, Any]:
     return await db.post_due_subscriptions()
 
 
+async def _process_webhooks_job() -> dict[str, Any]:
+    """每分钟巡检：投递待发送的 webhook 消息（失败自动重试，最多 3 次）。"""
+    return await db.process_pending_webhooks()
+
+
 def _upcoming_due_date(today, due_day: int) -> Any:
     """返回 upcomingdue date（本月或下月），限定在 today+WINDOW 内；None 表示不在窗口。"""
     candidate_this_month = _safe_date(today.year, today.month, due_day)
