@@ -2,6 +2,20 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C4 · C4-02 税算参数 YAML 化 + 版本号 + `/api/tax/params`）
+
+### 新增
+
+- **`backend/app/calculations/tax_params.yaml`**：税算参数单一事实来源（`version: "2026.12"`、`effective_from`、`source`、`disclaimer`），含个税 7 级分档（up_to/rate/quick_deduction）与 5000 起征、企业所得税 4 档税率与 300 万小微上限、增值税一般/简易税率与附加（城建 7/5/1、教育 3%、地方教育 2%）、五险一金双方比例与基数上下限。
+- **`backend/app/calculations/tax_params.py`**：`load_tax_params(path)`（YAML 读取 + 结构/数值范围校验：版本非空、分档上界递增且只有末档可为 null、税率 0~1 且不低上一档、必填档位齐全、基数 min≤max）、`validate_tax_params`、`get_tax_params`（深拷贝缓存）、`reload_tax_params`、`tax_params_version`。
+- **模块参数化**：`tax_iit.py`（`IIT_BRACKETS` 由 YAML 分档经 `_build_brackets` 还原、`IIT_MONTHLY_THRESHOLD`、`IIT_QUICK_DEDUCTION`）、`tax_cit.py`（`CIT_RATES`、`SMALL_MICRO_LIMIT`）、`tax_vat.py`（一般/简易税率、附加比例）、`tax_payroll.py`（双方默认比例、基数上下限默认改为 `None → YAML 值`）全部从 YAML 派生，既有调用方与数值不变。
+- **路由** `GET /api/tax/params`（返回版本、生效日、来源、免责声明、完整参数）。
+- 依赖：`pyproject.toml` 增加 `PyYAML>=6.0,<7`，package-data `app.calculations = ["*.yaml"]`。路由快照 494 → 495 条。
+
+### 测试
+
+- 新增 `tests/test_tax_params.py` 4 条：YAML 结构/版本/模块常量派生/深拷贝隔离；8 类非法 YAML 校验 + 空文件；改 YAML（阈值 5000→10000）并 reload 模块后同一算法结果随之变化（450→300）、恢复后回到 5000；`/api/tax/params` 未登录 401、带 JWT 200 且字段齐全。
+
 ## [未发布] - 2026-12-31（轨 C4 · C4-01 浅克隆 OpenFisca + 对照笔记）
 
 ### 文档
