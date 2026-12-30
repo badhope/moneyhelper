@@ -356,3 +356,131 @@ async def test_cost_basis_api(client) -> None:
     assert r.status_code == 400 and "超过当前持仓" in r.json()["error"]
     r = await client.post("/api/positions/cost-basis", json={"trades": _trades(), "method": "x"})
     assert r.status_code == 400
+
+
+# ---------------- C1-05：.beancount 导出 / 导入（与 Fava 互通，严格子集） ----------------
+
+
+async def test_beancount_export_and_roundtrip_import(client) -> None:
+    _, token = await _user("c1-bc-src")
+    cash = await _account(client, token, "1001", "库存现金", "asset")
+    revenue = await _account(client, token, "4001", "营业收入", "income")
+    await _period(client, token, 2026, 11)
+    await _entry(client, token, "2026-11-15", [_line(cash, debit=1000), _line(revenue, credit=1000)], "销售收款")
+    await _entry(client, token, "2026-11-18", [_line(cash, debit=88.5), _line(revenue, credit=88.5)], "草稿不导出", post=False)
+
+    r = await client.get("/api/gl/beancount/export", headers=_headers(token))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["ok"] is True and d["transactions"] == 1 and d["accounts"] == 2
+    content = d["content"]
+    assert 'option "operating_currency" "CNY"' in content
+    assert "1970-01-01 open Assets:1001" in content
+    assert "1970-01-01 open Income:4001" in content
+    assert '2026-11-15 * "销售收款"' in content
+    assert "  Assets:1001  1000.00 CNY" in content
+    assert "  Income:4001  -1000.00 CNY" in content
+    assert "草稿不导出" not in content  # 只导出已过账
+
+    # 另一个租户：同 code 科目 + 期间，把导出的文本导进来
+    _, token2 = await _user("c1-bc-dst")
+    await _account(client, token2, "1001", "库存现金", "asset")
+    await _account(client, token2, "4001", "营业收入", "income")
+    await _period(client, token2, 2026, 11)
+
+    # 默认 dry_run：只预览不写库
+    r = await client.post(
+        "/api/gl/beancount/import", json={"content": content}, headers=_headers(token2)
+    )
+    assert r.status_code == 200, r.text
+    pv = r.json()
+    assert pv["ok"] and pv["dry_run"] is True and pv["count"] == 1
+    assert pv["transactions"][0]["date"] == "2026-11-15"
+    assert pv["transactions"][0]["description"] == "销售收款"
+    assert (await client.get("/api/gl/entries", headers=_headers(token2))).json()["entries"] == []
+
+    # dry_run=false：生成草稿（不直接过账）
+    r = await client.post(
+        "/api/gl/beancount/import",
+        json={"content": content, "dry_run": False},
+        headers=_headers(token2),
+    )
+    assert r.status_code == 200, r.text
+    imp = r.json()
+    assert imp["ok"] and imp["count"] == 1 and len(imp["entries"]) == 1
+    entry_id = imp["entries"][0]["id"]
+    e = (await client.get(f"/api/gl/entries/{entry_id}", headers=_headers(token2))).json()
+    assert e["status"] == "draft" and e["entry_date"] == "2026-11-15" and e["description"] == "销售收款"
+    assert {ln["debit"] for ln in e["lines"]} == {1000.0, 0.0}
+    assert {ln["credit"] for ln in e["lines"]} == {1000.0, 0.0}
+
+    # 导出 → 解析 自洽（纯函数层）
+    from app.calculations.beancount_text import parse_beancount
+
+    parsed = parse_beancount(content)
+    assert parsed["errors"] == [] and len(parsed["transactions"]) == 1
+    assert parsed["transactions"][0]["debit_cents"] == 100000 == parsed["transactions"][0]["credit_cents"]
+    assert set(parsed["open_accounts"]) == {"Assets:1001", "Income:4001"}
+
+
+async def test_beancount_import_rejections(client) -> None:
+    _, token = await _user("c1-bc-bad")
+    await _account(client, token, "1001", "库存现金", "asset")
+    await _account(client, token, "4001", "营业收入", "income")
+    await _period(client, token, 2026, 11)
+
+    def post(content: str, **kw):
+        return client.post(
+            "/api/gl/beancount/import", json={"content": content, **kw}, headers=_headers(token)
+        )
+
+    # 借贷不平衡
+    r = await post('2026-11-15 * "不平"\n  Assets:1001  100.00 CNY\n  Income:4001  -90.00 CNY\n')
+    assert r.status_code == 400 and "借贷不平衡" in r.text
+    # 科目不存在
+    r = await post('2026-11-15 * "无科目"\n  Assets:9999  10.00 CNY\n  Income:4001  -10.00 CNY\n')
+    assert r.status_code == 400 and "Assets:9999" in r.text and "总账里没有" in r.text
+    # 币种不是 CNY
+    r = await post('2026-11-15 * "美元"\n  Assets:1001  10.00 USD\n  Income:4001  -10.00 CNY\n')
+    assert r.status_code == 400 and "CNY" in r.text
+    # 省略金额（elision）不支持
+    r = await post('2026-11-15 * "省略"\n  Assets:1001  10.00 CNY\n  Income:4001\n')
+    assert r.status_code == 400 and "不支持的会计分录" in r.text
+    # 期间未打开
+    r = await post('2026-12-15 * "未开期间"\n  Assets:1001  10.00 CNY\n  Income:4001  -10.00 CNY\n')
+    assert r.status_code == 400 and "会计期间未打开" in r.text
+    # 只有 open 没有交易 / 空内容
+    r = await post("1970-01-01 open Assets:1001\n")
+    assert r.status_code == 400 and "没有找到任何交易" in r.text
+    r = await post("   ")
+    assert r.status_code == 400 and "content 必填" in r.text
+    # 一笔都没写进去
+    assert (await client.get("/api/gl/entries", headers=_headers(token))).json()["entries"] == []
+
+
+def test_parse_beancount_ignores_other_directives() -> None:
+    from app.calculations.beancount_text import parse_beancount
+
+    content = '''
+; comment
+option "title" "demo"
+include "other.beancount"
+1970-01-01 open Assets:1001
+1970-01-01 open Income:4001
+2026-01-01 commodity CNY
+2026-11-01 price USD 7.15 CNY
+2026-11-01 balance Assets:1001 100.00 CNY
+2026-11-01 pad Assets:1001 Equity:Opening
+
+2026-11-15 * "销售;收款"
+  Assets:1001  1,000.50 CNY  ; 行内注释
+  Income:4001  -1000.50 CNY
+'''
+    p = parse_beancount(content)
+    assert p["errors"] == []
+    assert p["open_accounts"] == ["Assets:1001", "Income:4001"]
+    assert p["ignored"] >= 6
+    assert len(p["transactions"]) == 1
+    t = p["transactions"][0]
+    assert t["description"] == "销售;收款"
+    assert t["debit_cents"] == 100050 and t["credit_cents"] == 100050

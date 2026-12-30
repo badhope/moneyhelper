@@ -2,6 +2,21 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 C1 · C1-05 `.beancount` 导出 / 导入（与 Fava 互通））
+
+### 新增
+
+- **`app/calculations/beancount_text.py`**（纯文本互操作，严格子集）：
+  - `export_beancount`：`option "operating_currency" "CNY"` + 每科目 `1970-01-01 open 根类型:代码`（asset→Assets / liability→Liabilities / equity→Equity / income→Income / expense→Expenses；代码清洗为 `[A-Za-z0-9-]`）+ 每条已过账凭证一条 `YYYY-MM-DD * "描述"` 交易（每条分录 `科目 金额 CNY`，借正贷负 2 位小数）。
+  - `parse_beancount`：只解析 `open` 与 `transaction`（含逗号千分位、行内注释）；其它指令（option/include/plugin/commodity/price/balance/pad/close/note/event/query/custom）跳过并计数 `ignored`；省略金额 elision / 成本 `{}` / 价格 `@` 等不支持语法按行号报错；币种只收 CNY；每笔必须借 = 贷（按分校验）。
+- **`app/db/gl_beancount.py`**：`gl_export_beancount`（科目 + 已过账凭证 + 分录 → `.beancount`）、`gl_import_beancount`（解析 → 科目按 code 末段匹配 / 停用校验 / 期间预检 → dry_run 预览或批量生成**草稿凭证**，绝不直接过账）。
+- **路由**：`GET /api/gl/beancount/export`（`gl:read`）；`POST /api/gl/beancount/import`（`gl:write`，默认 `dry_run=true`，格式错 400 + errors 明细）。
+- 路由快照 477 → 479 条。
+
+### 测试
+
+- `tests/test_gl_beancount.py` +3：导出文本断言（open/交易/借正贷负/草稿不导出）+ 跨租户 dry_run 预览 + 落库草稿逐行核对 + 导出→解析自洽；6 类拒绝（借贷不平衡 / 科目不存在 / 非 CNY / 省略金额 / 期间未打开 / 空内容或只有 open）且一笔不写；其它指令忽略 + 千分位/行内注释/描述含分号。
+
 ## [未发布] - 2026-12-30（轨 C1 · C1-04 持仓成本法 FIFO / LIFO / HIFO / 移动加权平均）
 
 ### 新增

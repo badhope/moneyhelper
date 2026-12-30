@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 
 from .. import auth, authz, authz_guard, db
 from ..db.tenant import current_tenant_id, current_user_id
@@ -269,6 +270,37 @@ async def trial_balance(
         return await db.gl_trial_balance(scope, period_id)
     except ValueError as exc:
         return _bad(str(exc))
+
+
+@router.get("/api/gl/beancount/export")
+async def export_beancount(scope: int = Depends(gl_read_scope)) -> Any:
+    """导出总账为 `.beancount` 文本（open + 已过账 transaction；借正贷负，CNY）。"""
+    return await db.gl_export_beancount(scope)
+
+
+@router.post("/api/gl/beancount/import")
+async def import_beancount(
+    payload: dict[str, Any],
+    scope: int = Depends(gl_write_scope),
+) -> Any:
+    """解析 `.beancount`（严格子集）→ 校验借贷平衡/科目/期间 → 生成凭证草稿（不直接过账）。
+
+    body: {content: "...", dry_run?: true(默认)}；格式错误返回 400 + errors 明细。
+    """
+    p = payload or {}
+    content = str(p.get("content") or "")
+    if not content.strip():
+        return _bad("content 必填：粘贴 .beancount 文本")
+    dry_run = p.get("dry_run", True)
+    if not isinstance(dry_run, bool):
+        dry_run = str(dry_run).strip().lower() not in ("0", "false", "no", "off")
+    out = await db.gl_import_beancount(
+        scope, content, dry_run=dry_run, created_by=current_user_id()
+    )
+    if not out.get("ok"):
+        payload_out = {**out, "error": out.get("error") or "；".join(out.get("errors") or [])[:300]}
+        return JSONResponse(payload_out, status_code=400)
+    return out
 
 
 @router.post("/api/gl/assertions")
