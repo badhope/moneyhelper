@@ -2,6 +2,17 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-20：计算内核口径审计）
+
+### 修复
+
+- **计算内核 9 处默认日期改北京时间**（`app.tz`）：`analysis_views._month_prefix`、`analysis_health.goal_progress`、`calculations/goals`、`calculations/net_worth`、`calculations/debt_payoff`（起始年月）、`calculations/valuation.next_run_date`、`calculations/cashflow_detect`（订阅识别 / 异常检测窗口）、`calculations/cashflow_forecast` 原本用服务器本机 `datetime.now()` / `date.today()`；服务器跑 UTC 时月初/月末边界与调度器差一天 → 月份取错、距截止月差一月、现金流窗口错位。
+
+### 文档 / 测试
+
+- 新增 `docs/calc-kernel-audit.md`：9 处改动对照 + 空数据/除零/单月跨年/四舍五入抽查结论。
+- 新增 `tests/test_calc_tz_defaults.py` 9 条（把北京时间钉在 2026-01-01 验证默认口径；修复前 9 条全挂）。计算内核既有测试 200 条无回归。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-19：系统提示词与工具面口径一致）
 
 ### 修复

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
+from ..tz import today_cn
 from .cashflow_rules import (
     MIN_SAMPLES_FOR_ANOMALY,
     MIN_SAMPLES_FOR_SUBSCRIPTION,
@@ -28,7 +29,7 @@ def detect_subscriptions(
     按金额分桶会把同一订阅拆成两组、每组样本不足而漏检。改为按摘要聚合后，
     再用金额变异系数（CV = stdev / mean）判断是否属于「固定金额」类扣款。
     """
-    today = as_of or datetime.now().astimezone().date()
+    today = as_of or today_cn()
     buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for t in transactions:
         amount = float(t.get("amount") or 0)
@@ -117,7 +118,7 @@ def detect_anomalies(
     判定：|x - median| > mad_threshold × 1.4826 × MAD（1.4826 使 MAD 与标准差可比）。
     MAD=0（金额完全一致）时，只要超出中位数 30% 也算异常。
     """
-    today = as_of or datetime.now().astimezone().date()
+    today = as_of or today_cn()
     start = today - timedelta(days=lookback_days)
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for t in transactions:

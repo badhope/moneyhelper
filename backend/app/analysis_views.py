@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from .calculations.baseline import (
@@ -20,6 +19,7 @@ from .calculations.baseline import (
     income_baseline as _income_baseline,
 )
 from .numeric import to_float
+from .tz import now_cn
 
 CONCENTRATION_MAX_PCT = 40.0
 DTI_WARN_PCT = 40.0
@@ -27,7 +27,7 @@ SAVINGS_RATE_WARN_PCT = 20.0
 HIGH_RATE_DEBT = 0.08
 
 def _month_prefix() -> str:
-    return datetime.now().strftime("%Y-%m")
+    return now_cn().strftime("%Y-%m")
 
 
 def market_view(

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..tz import today_cn
+
 
 def plan_payoff(
     debts: list[dict[str, Any]] | list[DebtItem],
@@ -35,9 +37,7 @@ def plan_payoff(
 
     items = _coerce_items(debts)
 
-    from datetime import date as _date
-
-    today = _date.today()
+    today = today_cn()
     y0 = start_year or today.year
     m0 = start_month or today.month
 

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
+from ..tz import today_cn
 from .cashflow_rules import MIN_MONTHS_FOR_FORECAST
 from .cashflow_util import _month_key, _month_range, _parse_date, _quantile
 
@@ -29,7 +30,7 @@ def cashflow_forecast(
       scenarios：pessimistic / base / optimistic，各含逐月余额与期末余额
       excluded_large：被剔除的一次性大额
     """
-    today = as_of or datetime.now().astimezone().date()
+    today = as_of or today_cn()
     start = today - timedelta(days=lookback_months * 31)
     monthly: dict[str, dict[str, float]] = defaultdict(lambda: {"income": 0.0, "expense": 0.0})
     large: list[dict[str, Any]] = []

@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from ..tz import today_cn
+
 
 @dataclass
 class Valuation:
@@ -104,7 +106,7 @@ def next_run_date(day: int, freq: str = "monthly", today: date | None = None) ->
     monthly：day=每月几号（超过当月天数时取当月最后一天）；
     weekly：day=星期几（1=周一 … 7=周日）。
     """
-    today = today or date.today()
+    today = today or today_cn()
     if freq == "weekly":
         wd = max(1, min(7, int(day or 1)))
         delta = (wd - today.isoweekday()) % 7
