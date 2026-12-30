@@ -22,6 +22,10 @@ export interface Transaction {
   item: string;
   category: string;
   amount: number;
+  /** 多币种（B-01）：amount 恒为基准币金额；外币流水另带原始币种/原币金额/汇率 */
+  currency?: string;
+  orig_amount?: number | null;
+  fx_rate?: number;
 }
 
 export interface DebtItem {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2, Sparkles, FileUp, Landmark, Repeat, Search, Target, Pencil, Combine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -144,22 +144,52 @@ function EditTransactionForm({
   onCancel,
   onDone,
 }: {
-  tx: { id: number; date: string; item: string; category: string; amount: number; note?: string; tags?: string; reconciled?: number };
+  tx: {
+    id: number;
+    date: string;
+    item: string;
+    category: string;
+    amount: number;
+    note?: string;
+    tags?: string;
+    reconciled?: number;
+    currency?: string;
+    orig_amount?: number | null;
+    fx_rate?: number;
+  };
   onCancel: () => void;
   onDone: () => void;
 }) {
   const { t: tt } = useI18n();
+  // 外币流水：编辑的是原币金额（currency 随提交，后端按当日汇率折算基准币）
+  const origSigned = tx.orig_amount ?? tx.amount;
   const [f, setF] = useState({
     date: tx.date,
     item: tx.item,
     category: tx.category,
-    amount: String(Math.abs(tx.amount)),
-    sign: tx.amount > 0 ? "+" : "-",
+    amount: String(Math.abs(origSigned)),
+    sign: origSigned > 0 ? "+" : "-",
+    currency: tx.currency ?? "",
     note: tx.note ?? "",
     tags: tx.tags ?? "",
     reconciled: !!tx.reconciled,
   });
   const [err, setErr] = useState("");
+  const [codes, setCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    api<{ currencies: { code: string }[] }>("/api/currency")
+      .then((d) => {
+        if (alive) setCodes((d.currencies ?? []).map((c) => c.code));
+      })
+      .catch(() => {
+        /* 取不到币种字典时仍可编辑原币种 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const edit = useMutate<undefined, undefined>({
     fn: () => {
@@ -172,6 +202,7 @@ function EditTransactionForm({
           item: f.item.trim(),
           category: f.category,
           amount: signed,
+          ...(f.currency ? { currency: f.currency } : {}),
           note: f.note.trim(),
           tags: f.tags.trim(),
           reconciled: f.reconciled,
@@ -236,7 +267,28 @@ function EditTransactionForm({
             />
           </div>
         </div>
+        <div>
+          <label className={labelCls}>{tt("entry.currency")}</label>
+          <select
+            className={inputCls}
+            value={f.currency}
+            onChange={(e) => setF({ ...f, currency: e.target.value })}
+            aria-label={tt("entry.currency")}
+          >
+            <option value="">{tt("entry.currencyDefault")}</option>
+            {Array.from(new Set([...codes, ...(f.currency ? [f.currency] : [])])).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+      {tx.fx_rate && tx.fx_rate !== 1 && tx.orig_amount != null ? (
+        <div className="text-[11px] text-muted-foreground">
+          {tt("entry.fxHint", { cur: tx.currency ?? "", amt: String(Math.abs(tx.orig_amount)), rate: String(tx.fx_rate) })}
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-2.5">
         <div>
           <label className={labelCls}>{tt("entry.tags")}</label>
@@ -605,7 +657,19 @@ function SubscriptionForm({ onDone }: { onDone: () => void }) {
 type ListTab = "transactions" | "debts" | "subscriptions" | "goals";
 type Panel = "import" | "position" | "debt" | "subscription" | "goal" | null;
 
-type TxRow = { id: number; date: string; item: string; category: string; amount: number; note?: string; tags?: string; reconciled?: number };
+type TxRow = {
+  id: number;
+  date: string;
+  item: string;
+  category: string;
+  amount: number;
+  note?: string;
+  tags?: string;
+  reconciled?: number;
+  currency?: string;
+  orig_amount?: number | null;
+  fx_rate?: number;
+};
 
 export function EntryView() {
   const { t: tt } = useI18n();
@@ -831,11 +895,27 @@ export function EntryView() {
                         <span className="hidden truncate text-[11px] text-muted-foreground sm:block">{t.category}</span>
                         <span className={`shrink-0 text-right tabular-nums ${t.amount > 0 ? "text-up" : "text-down"}`}>
                           {fmtMoney(t.amount, true)}
+                          {t.fx_rate && t.fx_rate !== 1 && t.orig_amount != null ? (
+                            <span className="block text-[10px] font-normal text-muted-foreground">
+                              {t.currency} {Math.abs(t.orig_amount)} @ {t.fx_rate}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="flex shrink-0 items-center justify-end gap-0.5 opacity-60 transition-opacity group-hover/tx:opacity-100">
                           <button
                             className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-primary"
-                            onClick={() => setEditingTx({ id: t.id, date: t.date, item: t.item, category: t.category, amount: t.amount })}
+                            onClick={() =>
+                              setEditingTx({
+                                id: t.id,
+                                date: t.date,
+                                item: t.item,
+                                category: t.category,
+                                amount: t.amount,
+                                currency: t.currency,
+                                orig_amount: t.orig_amount,
+                                fx_rate: t.fx_rate,
+                              })
+                            }
                             aria-label={tt("entry.editTx", { item: t.item })}
                             title={tt("entry.editTx", { item: t.item })}
                           >

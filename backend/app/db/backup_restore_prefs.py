@@ -44,6 +44,8 @@ _RESTORABLE_SETTING_KEYS = frozenset({
     "knowledge_enabled",
     "ai_enabled",
     "data_note",
+    # 多币种（B-01d）：基准币种随备份恢复（恢复时会校验币种存在）
+    "currency_base",
 })
 
 
@@ -131,6 +133,18 @@ async def _restore_settings(
             for k, v in settings.items()
             if k in _RESTORABLE_SETTING_KEYS
         }
+        if "currency_base" in restorable:
+            ccode = str(restorable["currency_base"] or "").strip().upper()
+            hit = None
+            if ccode:
+                cur_c = await conn.execute(
+                    "SELECT code FROM currencies WHERE code=?", (ccode,)
+                )
+                hit = await cur_c.fetchone()
+            if hit is None:
+                restorable.pop("currency_base")
+            else:
+                restorable["currency_base"] = ccode
         if restorable:
             placeholders = ",".join("?" for _ in restorable)
             await conn.execute(

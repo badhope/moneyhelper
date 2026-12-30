@@ -574,4 +574,7 @@ export const en_entry: Record<string, string> = {
   "remote.disconnect": "Disconnect",
   "demo.banner": "Demo mode · showing sample ledger only, your real data is untouched",
   "demo.exit": "Back to real data",
+  "entry.currency": "Currency",
+  "entry.currencyDefault": "Base currency (default)",
+  "entry.fxHint": "Original {cur} {amt}, converted at rate {rate}",
 };
