@@ -1,5 +1,5 @@
 {
- "count": 507,
+ "count": 509,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -359,7 +359,9 @@
   "POST /api/finance/attribution/rules",
   "POST /api/finance/attribution/rules/test",
   "POST /api/finance/debts/payoff",
+  "POST /api/finance/document-tables",
   "POST /api/finance/invoice-extract",
+  "POST /api/finance/receipt-parse",
   "POST /api/finance/tax/cit",
   "POST /api/finance/tax/iit",
   "POST /api/finance/tax/payroll",
