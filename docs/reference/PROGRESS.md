@@ -97,6 +97,7 @@
 | D-01 | 信封预算结转：`calculations/budget_rollover.py`（positive/all/none 三模式、base_budgets 基础额度、totals/overspent/carried）；`GET/POST /api/budgets/rollover` | ✅ | `tests/test_budget_rollover.py` 3 条 |
 | D-02 | 多源行情聚合降级：`quotes_fallback.py`（逐源只补缺口 + 超时/异常降级 + 快照兜底 + 逐源 attempts 诊断）；接入 `live_quotes`；`GET /api/market/quotes/fallback` | ✅ | `tests/test_quotes_fallback.py` 5 条 + `test_quotes.py` 全过 |
 | D-03 | 组合优化：`calculations/optimizer.py`（最小方差、风险平价 ERC + 风险预算、最大夏普 + long_only、有效前沿 KKT、奇异/零方差降级）；`POST /api/calculations/optimize`、`POST /api/calculations/efficient-frontier` | ✅ | `tests/test_optimizer.py` 4 条 |
+| D-04 | 回测费用/滑点模型：`calculations/backtest_costs.py`（percent/fixed/zero 佣金 + constant/volume_share/spread/none 滑点 + execution_fill + cost_summary）；`POST /api/calculations/execution-cost` | ✅ | `tests/test_backtest_costs.py` 4 条 |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 

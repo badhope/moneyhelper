@@ -182,6 +182,60 @@ async def portfolio_frontier(payload: dict[str, Any] | None = None) -> Any:
     return {"ok": True, **out}
 
 
+@router.post("/api/calculations/execution-cost")
+async def execution_cost(payload: dict[str, Any] | None = None) -> Any:
+    """回测/实盘前执行成本估算（D-04，对标 Lean FeeModel/SlippageModel）。
+
+    body: {orders: [{price, side, quantity, volume?}], commission?: {model, ...}, slippage?: {model, ...}}
+    """
+    from fastapi.responses import JSONResponse
+
+    from ..calculations.backtest_costs import (
+        COMMISSION_MODELS,
+        SLIPPAGE_MODELS,
+        cost_summary,
+        execution_fill,
+    )
+
+    data = payload or {}
+    orders = data.get("orders")
+    if not isinstance(orders, list) or not orders:
+        return JSONResponse({"error": "orders 必须是非空数组"}, status_code=400)
+    cm = data.get("commission") or {"model": "percent", "rate": 0.0003, "min_fee": 5.0}
+    sm = data.get("slippage") or {"model": "constant", "rate": 0.001}
+    if not isinstance(cm, dict) or not isinstance(sm, dict):
+        return JSONResponse({"error": "commission / slippage 必须是对象"}, status_code=400)
+    c_params = {k: v for k, v in cm.items() if k != "model"}
+    s_params = {k: v for k, v in sm.items() if k != "model"}
+    fills: list[dict[str, Any]] = []
+    try:
+        for i, o in enumerate(orders):
+            if not isinstance(o, dict):
+                raise ValueError(f"第 {i + 1} 笔委托必须是对象")
+            fills.append(
+                execution_fill(
+                    price=o.get("price"),
+                    side=str(o.get("side") or "").lower(),
+                    quantity=o.get("quantity"),
+                    commission_model=str(cm.get("model") or "percent"),
+                    commission_params=c_params,
+                    slippage_model=str(sm.get("model") or "constant"),
+                    slippage_params=s_params,
+                    volume=o.get("volume"),
+                )
+            )
+        summary = cost_summary(fills)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {
+        "ok": True,
+        "fills": fills,
+        "summary": summary,
+        "commission_models": list(COMMISSION_MODELS),
+        "slippage_models": list(SLIPPAGE_MODELS),
+    }
+
+
 @router.post("/api/calculations/portfolio-events")
 async def portfolio_events(payload: dict[str, Any] | None = None) -> Any:
     """交易事件重放（C3-04，对标 Ghostfolio 活动模型）：BUY/SELL/DIVIDEND/INTEREST/FEE。
