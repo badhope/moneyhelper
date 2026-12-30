@@ -15,6 +15,11 @@ from ._core import (
 )
 from .tenant import current_user_id
 
+# 单字虚词（不进 BM25 token）：它们几乎与任何中文句子重合，是召回噪声的主要来源
+_STOP_SINGLE = frozenset(
+    ["的", "了", "是", "我", "你", "他", "她", "它", "们", "在", "有", "和", "与", "就", "不", "也", "都", "很", "到", "说", "要", "去", "会", "着", "这", "那", "个", "上", "下", "吗", "呢", "吧", "啊", "呀", "哦", "嗯", "一", "么", "哪", "谁", "什", "怎", "样", "为", "以", "及", "或", "而", "但", "并", "被", "把", "让", "给", "从", "向", "对", "于", "之", "其", "可", "能", "需", "想", "请"]
+)
+
 # --------------------------------------------------------------------------
 # 长期记忆（user_memory：agent 记住用户长期信息）
 # --------------------------------------------------------------------------
@@ -47,6 +52,8 @@ def memory_retrieve(
         return []
 
     # 中文按双字 + 单字切分（双字利于语义，单字兜底避免"买"与"买房子"错配），英文按词
+    # 单字只保留实词：虚词（我/的/是/了/吗…）几乎和任何记忆都有重合，会把 top_k 灌满
+    # 噪声——「我是谁」也会召回 5 条毫不相关的记忆（实测）。虚词单字不进 token。
     def _tokens(text: str) -> list[str]:
         text = str(text).lower()
         toks: list[str] = []
@@ -55,7 +62,8 @@ def memory_retrieve(
                 for i in range(len(seg) - 1):
                     toks.append(seg[i : i + 2])
                 for ch in seg:
-                    toks.append(ch)
+                    if ch not in _STOP_SINGLE:
+                        toks.append(ch)
             else:
                 toks.append(seg)
         return toks
@@ -68,8 +76,14 @@ def memory_retrieve(
     # 恒为正，与真实语料规模下的检索预期一致。
     bm25 = BM25L([_tokens(c) for c in corpus])
     scores = bm25.get_scores(_tokens(q))
-    scored = sorted(zip(scores, rows, strict=True), key=lambda x: x[0], reverse=True)
-    return [r for s, r in scored[:top_k] if s > 0]
+    out = [
+        {**r, "score": round(float(s), 4)}
+        for s, r in zip(scores, rows, strict=True)
+        if s > 0
+    ]
+    # 分数随结果带上：mem.recall 承诺返回 [{memory, score}]，旧实现 score 恒为 0
+    out.sort(key=lambda x: x["score"], reverse=True)
+    return out[:top_k]
 
 
 async def add_memory(content: str, kind: str = "fact") -> dict[str, Any]:
