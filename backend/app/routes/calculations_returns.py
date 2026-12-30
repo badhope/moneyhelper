@@ -118,6 +118,48 @@ async def returns_endpoint(months: int = Query(default=6, ge=1, le=120)) -> dict
     return result
 
 
+@router.post("/api/calculations/performance")
+async def performance_series(payload: dict[str, Any] | None = None) -> Any:
+    """组合绩效（C3-02，对标 Ghostfolio TWR/MWR）：任意估值快照 + 外部现金流 → 时间线 + 指标。
+
+    body: {snapshots: [{date, value}], flows?: [{date, amount}]}（存入为正、取出为负）。
+    """
+    from fastapi.responses import JSONResponse
+
+    from ..calculations.performance import daily_performance
+
+    data = payload or {}
+    try:
+        out = daily_performance(data.get("snapshots"), data.get("flows"))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True, **out}
+
+
+@router.get("/api/portfolio/performance")
+async def portfolio_performance(days: int = Query(default=365, ge=2, le=3650)) -> dict[str, Any]:
+    """当前用户的净资产/组合绩效：读 net_worth_snapshots → TWR / MWR(XIRR) / 最大回撤 / 年化。
+
+    快照不足 2 条时 available=False 并说明原因（绝不外推期初值）。
+    """
+    from ..calculations.performance import daily_performance
+    from ..networth_series import list_snapshots
+
+    snaps = await list_snapshots(days)
+    if len(snaps) < 2:
+        return {
+            "available": False,
+            "reason": f"净资产快照只有 {len(snaps)} 条，至少需要 2 条才能计算 TWR / XIRR",
+        }
+    try:
+        out = daily_performance(
+            [{"date": s["date"], "value": s.get("net_worth")} for s in snaps]
+        )
+    except ValueError as exc:
+        return {"available": False, "reason": str(exc)}
+    return {"available": True, **out}
+
+
 async def _load_valuation_curve(months: int) -> list[dict[str, Any]]:
     """读取真实历史估值序列（净值快照优先，回落到持仓成本推移）。
 

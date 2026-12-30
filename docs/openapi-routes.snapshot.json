@@ -1,5 +1,5 @@
 {
- "count": 489,
+ "count": 491,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -192,6 +192,7 @@
   "GET /api/plan/cash",
   "GET /api/plan/cash/report",
   "GET /api/plan/periods",
+  "GET /api/portfolio/performance",
   "GET /api/procurement/orders",
   "GET /api/procurement/payables",
   "GET /api/procurement/payables/{payable_id}",
@@ -278,6 +279,7 @@
   "POST /api/bank/transactions/{txn_id}/unmatch",
   "POST /api/budgets/suggest",
   "POST /api/calculations/net-worth/snapshot",
+  "POST /api/calculations/performance",
   "POST /api/canvas/export",
   "POST /api/chat-projects",
   "POST /api/confirm",

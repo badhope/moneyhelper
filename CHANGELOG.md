@@ -2,6 +2,20 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C3 · C3-02 组合绩效：TWR / MWR(XIRR) / 最大回撤 / 年化 + 净资产时间线）
+
+### 新增
+
+- **`app/calculations/performance.py`**（纯函数，对标 Ghostfolio TWR / MWR）：
+  - `daily_performance(snapshots, flows)`：估值快照（重复日期取最后一条，要求 ≥2 个不同日期、估值 >0）+ 外部现金流（存入正/取出负，落在 (前一估值日, 当前估值日] 计入区间末）；
+  - 子区间收益 `r_t = (V_t − F_t)/V_{t−1} − 1`，累计 TWR 几何连乘；MWR = `calculate_xirr`（首日 −V0、各笔外部现金流 −amount、末日 +V_end）；最大回撤基于 TWR 指数曲线（1.0 起步）；年化 = `index^(365/days) − 1`；
+  - 返回逐日 `points`（date/value/flow/period_return/twr/index）+ `twr/mwr/max_drawdown/annualized_return` 及百分比。
+- **路由**：`POST /api/calculations/performance`（任意序列，非法 400）；`GET /api/portfolio/performance?days=`（读 `net_worth_snapshots`，不足 2 条时 `available=false` 并说明，不外推期初值）。路由快照 489 → 491 条。
+
+### 测试
+
+- `tests/test_performance.py` 3 条：三段快照 + 两笔现金流手算对照（TWR、MWR=XIRR、最大回撤、年化、时间线各字段）；无现金流/重复日期去重/单笔 XIRR 对照/6 类非法输入/区间外与首日现金流忽略；两个路由（POST 正常+非法 400；GET 无快照 available=False → 灌 3 条快照后 TWR 20%、count 3；未登录 401）。
+
 ## [未发布] - 2026-12-31（轨 C3 · C3-01 克隆 Ghostfolio 并摸底）
 
 ### 文档

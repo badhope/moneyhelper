@@ -68,6 +68,7 @@
 | C2-03 | 销售发票（应收）流：`sales_invoices`/`sales_invoice_payments` 表 + 创建/提交/确认收入过账/分次收款/作废红冲 + 应收应付汇总 + 4 权限点 + 8 路由 | ✅ | `db/sales_invoice.py`、`routes/sales_invoice.py`、`authz.py`；`test_sales_invoice.py` 3 条；路由快照 489 条 |
 | C2-04 | 报表入口层级：GlPage「报表」页签 ReportHub 三类分组（总账/财务报表/分析）+ 跨页签事件 `mh:workspace-tab` + `getGlIntegrity` | ✅ | `frontend/src/components/ReportHub.tsx`、`lib/workspace-nav.ts`、`workspaces.tsx`、`GlPage.tsx`；`ReportHub.test.tsx` 2 条 |
 | C3-01 | 克隆 `ghostfolio/ghostfolio`（`87ebdc5`，AGPL-3.0，NestJS+Prisma / Angular，Nx）并写对标笔记 | ✅ | `reference/ghostfolio`、`docs/reference/ghostfolio.md` |
+| C3-02 | 组合绩效：`calculations/performance.py` TWR/MWR(XIRR)/最大回撤/年化 + 时间线；`POST /api/calculations/performance`、`GET /api/portfolio/performance` | ✅ | `test_performance.py` 3 条；路由快照 491 条 |
 
 ## 第一梯队
 
