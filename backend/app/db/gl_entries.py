@@ -6,8 +6,14 @@
 from __future__ import annotations
 
 from ..timeutil import now_str as _now  # noqa: F401 — 时间戳口径兼容
-from .gl_entries_post import gl_post_entry, gl_reverse_entry  # noqa: F401 — 对外同名导出
-from .gl_entries_report import gl_trial_balance  # noqa: F401 — 对外同名导出
+from .gl_entries_post import (  # noqa: F401 — 对外同名导出
+    gl_post_entry,
+    gl_reverse_entry,
+)
+from .gl_entries_report import (  # noqa: F401 — 对外同名导出
+    gl_integrity_check,
+    gl_trial_balance,
+)
 from .gl_entries_validate import _validate_lines  # noqa: F401 — 对外同名导出
 from .gl_entries_view import (  # noqa: F401 — 对外同名导出
     _entry_payload,

@@ -1,5 +1,5 @@
 {
- "count": 472,
+ "count": 473,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -147,6 +147,7 @@
   "GET /api/gl/accounts",
   "GET /api/gl/entries",
   "GET /api/gl/entries/{entry_id}",
+  "GET /api/gl/integrity",
   "GET /api/gl/periods",
   "GET /api/gl/trial-balance",
   "GET /api/goals",
