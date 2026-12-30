@@ -58,6 +58,7 @@
 | # | 事项 | 状态 | 证据 |
 |---|---|---|---|
 | C1-01 | 克隆 `beancount/beancount`（`73451b1`，GPL-2.0，Python）与 `beancount/fava`（`66b218e`，MIT，Python）并写对标笔记 | ✅ | `reference/beancount`、`reference/fava`、`docs/reference/beancount-fava.md` |
+| C1-02 | 借贷平衡校验 / 试算平衡：期初+本期+期末（无发生额期初科目保留）、`GET /api/gl/integrity` 全量凭证平衡校验 | ✅ | `db/gl_entries_report.py`、`routes/gl.py`；`test_gl_beancount.py` 2 条；路由快照 473 条 |
 
 ## 第一梯队
 

@@ -2,6 +2,21 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 C1 · C1-02 借贷平衡校验 / 试算平衡补齐期初·期末 + 全量凭证平衡校验）
+
+### 新增 / 修改
+
+- **试算平衡表补期初/期末**（`db/gl_entries_report.py::gl_trial_balance`，对标 Fava trial balance 的「期初 + 本期发生 = 期末」）：
+  - 每科目新增 `opening_balance`（期间开始日前全部已过账凭证累计，借正贷负）、`closing_balance = opening + balance`，并带 `*_cents`；
+  - 期内无发生额但有期初余额的科目也会列出（否则期末余额凭空消失）；
+  - 汇总新增 `opening_total` / `closing_total` / `opening_balanced` / `closing_balanced`；旧字段（`debit/credit/balance/balanced/total_*`）完全保留。
+- **`GET /api/gl/integrity` 全量凭证平衡校验**（对标 Beancount `bean-check` 的 `validate_check_transaction_balances`）：逐张检查已过账凭证「借方合计 == 贷方合计」，列出不平凭证（含差额）；核对总借 == 总贷；草稿仅计数不参与。`gl_entries_report.gl_integrity_check` + `db.gl_integrity_check`。
+- 路由快照 472 → 473 条。
+
+### 测试
+
+- `tests/test_gl_beancount.py` 新增 2 条：跨期试算平衡（11 月发生 → 12 月期初/本期/期末、无发生额科目的期初保留、草稿不计入、未知期间 400）、完整性校验（正常 ok；直接改库造脏凭证 → 检出不平衡与差额；无 token 401）。既有 GL 测试 7 条无回归。
+
 ## [未发布] - 2026-12-30（轨 C1 · C1-01 克隆 Beancount + Fava 并摸底）
 
 ### 文档

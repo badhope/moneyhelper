@@ -269,3 +269,9 @@ async def trial_balance(
         return await db.gl_trial_balance(scope, period_id)
     except ValueError as exc:
         return _bad(str(exc))
+
+
+@router.get("/api/gl/integrity")
+async def gl_integrity(scope: int = Depends(gl_read_scope)) -> Any:
+    """全量凭证平衡校验：列出借贷不平的已过账凭证（对标 Beancount bean-check）。"""
+    return await db.gl_integrity_check(scope)

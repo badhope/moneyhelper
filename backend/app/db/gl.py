@@ -43,6 +43,7 @@ from .gl_entries import (  # noqa: F401,E402
     gl_create_entry,
     gl_delete_draft_entry,
     gl_get_entry,
+    gl_integrity_check,
     gl_list_entries,
     gl_post_entry,
     gl_reverse_entry,
