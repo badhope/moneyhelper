@@ -51,6 +51,13 @@ def route_question(question: str, lang: str = "zh") -> tuple[str, str]:
     """
     en = lang != "zh"
     q = question.lower()
+    # 子串误伤：「执行情况 / 运行情况」里藏着「行情」→「我的预算执行情况」被误判成 both；
+    # 「账户 / 账号」里藏着账本的「账」→「股票账户怎么样」被误判成 both。
+    for _noise in ("执行情况", "运行情况", "进行情况", "履行情况"):
+        q = q.replace(_noise, "")
+    q = q.replace("账户", "").replace("账号", "")
+    # 「K 线」「加 自选」这类中间带空格的写法：匹配中文词前先把空格去掉
+    q = q.replace(" ", "").replace("\u3000", "")
     hit_a = [w for w in ACTION_WORDS if w in q]
     if hit_a:
         if en:
