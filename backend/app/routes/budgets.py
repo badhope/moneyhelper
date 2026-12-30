@@ -105,6 +105,10 @@ async def put_budgets(payload: dict) -> dict:
         source="api",
     )
     analysis.invalidate_dashboard_cache()
+    try:
+        await db.enqueue_event("update_budget", {"month": month, "count": len(clean)})
+    except Exception:  # noqa: BLE001 — webhook 入队失败不能影响保存预算
+        pass
     return {"ok": True, "month": month, "count": len(clean)}
 
 

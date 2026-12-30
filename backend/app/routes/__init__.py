@@ -47,6 +47,7 @@ from .statements import router as statements_router
 from .strategy import router as strategy_router
 from .studio import router as studio_router
 from .system import router as system_router
+from .webhooks import router as webhooks_router
 
 __all__ = [
     "authz_router",
@@ -90,4 +91,5 @@ __all__ = [
     "strategy_router",
     "studio_router",
     "system_router",
+    "webhooks_router",
 ]

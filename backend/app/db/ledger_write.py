@@ -123,6 +123,24 @@ async def add_transaction(
     await _record_snapshot("transaction", str(cur.lastrowid), "{}")
     await _mark_user_data(conn)
     await conn.commit()
+    try:
+        from .webhooks import enqueue_event
+
+        await enqueue_event(
+            "store_transaction",
+            {
+                "id": cur.lastrowid,
+                "date": d,
+                "item": item_text,
+                "category": category_text,
+                "amount": amt,
+                "note": note_text,
+                "tags": tags_text,
+                "reconciled": rec,
+            },
+        )
+    except Exception:  # noqa: BLE001 — webhook 入队失败不能影响入账
+        pass
     return {"ok": True, "id": cur.lastrowid}
 
 
@@ -143,6 +161,13 @@ async def delete_transaction(tx_id: int) -> dict[str, Any]:
     )
     await _mark_user_data(conn)
     await conn.commit()
+    if cur.rowcount:
+        try:
+            from .webhooks import enqueue_event
+
+            await enqueue_event("destroy_transaction", {"id": int(tx_id)})
+        except Exception:  # noqa: BLE001 — webhook 入队失败不能影响删除
+            pass
     return {"ok": True, "deleted": cur.rowcount}
 
 
@@ -233,4 +258,22 @@ async def update_transaction(
     )
     await _mark_user_data(conn)
     await conn.commit()
+    try:
+        from .webhooks import enqueue_event
+
+        await enqueue_event(
+            "update_transaction",
+            {
+                "id": int(tx_id),
+                "date": d,
+                "item": it,
+                "category": cat,
+                "amount": amt,
+                "note": nt,
+                "tags": tg,
+                "reconciled": rc,
+            },
+        )
+    except Exception:  # noqa: BLE001 — webhook 入队失败不能影响编辑
+        pass
     return {"ok": True, "id": int(tx_id)}

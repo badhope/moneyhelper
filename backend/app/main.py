@@ -68,6 +68,7 @@ from .routes import (
     studio_router,
     system_router,
     thread_context_router,
+    webhooks_router,
 )
 from .version import __version__
 
@@ -150,6 +151,7 @@ app.include_router(projects_router)
 app.include_router(share_router)
 app.include_router(review_router)
 app.include_router(statements_router)
+app.include_router(webhooks_router)
 
 
 # ---------------------------------------------------------------------------

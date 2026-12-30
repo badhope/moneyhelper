@@ -104,6 +104,7 @@ async def add_transactions_batch(
         else:
             await conn.execute("BEGIN IMMEDIATE")
         try:
+            events: list[dict[str, Any]] = []
             for c in cleaned:
                 cur = await conn.execute(
                     "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared,"
@@ -124,11 +125,27 @@ async def add_transactions_batch(
                 )
                 await _record_snapshot("transaction", str(cur.lastrowid), "{}")
                 results.append({"ok": True, "id": cur.lastrowid})
+                events.append(
+                    {
+                        "id": cur.lastrowid,
+                        "date": c["date"],
+                        "item": c["item"],
+                        "category": c["category"],
+                        "amount": c["amount"],
+                    }
+                )
             await _mark_user_data(conn)
             if nested:
                 await conn.execute(f"RELEASE {sp}")
             else:
                 await conn.execute("COMMIT")
+            try:
+                from .webhooks import enqueue_event
+
+                for ev in events:
+                    await enqueue_event("store_transaction", ev)
+            except Exception:  # noqa: BLE001 — webhook 入队失败不能影响入账
+                pass
             return results
         except Exception:
             if nested:

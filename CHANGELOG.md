@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · Firefly III Webhook 事件回调）
+
+### 新增
+
+- **Webhook 事件回调**（对标 Firefly III `Webhook` / `WebhookDelivery`）：
+  - 表 `webhooks`（url / events / secret / active）+ `webhook_deliveries`（payload / status / attempts / http_status / last_error）；
+  - `app/webhooks.py` 纯函数：事件名与 Firefly 对齐（`store_transaction` / `update_transaction` / `destroy_transaction` / `store_budget` / `update_budget` / `destroy_budget`，`any` 表示全部）、消息体 `{uuid, trigger, version, content}`、`X-MoneyHelper-Signature: sha256=<hmac(secret, body)>` 签名（配了 secret 才带）；
+  - 入队不阻塞记账：入账 / 批量入账 → `store_transaction`；编辑 → `update_transaction`；删除 → `destroy_transaction`；保存预算 → `update_budget`；
+  - 投递：`db.process_pending_webhooks` 逐条 POST（5s 超时），非 2xx / 网络错误最多重试 3 次后标记 failed；调度任务 `webhook_deliver` 每分钟跑一次；`POST /api/webhooks/process` 手动触发；
+  - API：`GET/POST /api/webhooks`、`PUT/DELETE /api/webhooks/{id}`、`GET /api/webhooks/deliveries`、`POST /api/webhooks/{id}/test`；
+  - 单测 `tests/test_webhooks.py` 6 条（事件匹配/签名、端到端投递 + 验签、重试到 failed、事件过滤与预算事件、校验/测试端点/删除）。
+
 ## [未发布] - 2026-12-30（开源对标改造 · Firefly III 交易备注 / 标签 / 对账标记）
 
 ### 新增

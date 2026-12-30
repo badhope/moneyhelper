@@ -16,6 +16,7 @@ from .schema_enterprise_proc import SQL as _proc
 from .schema_external import SQL as _external
 from .schema_ledger_rules import SQL as _ledger_rules
 from .schema_plan import SQL as _plan
+from .schema_webhook import SQL as _webhook
 
 SCHEMA_ENTERPRISE = (
     _org
@@ -30,4 +31,5 @@ SCHEMA_ENTERPRISE = (
     + _autopilot
     + _ecommerce
     + _ledger_rules
+    + _webhook
 )
