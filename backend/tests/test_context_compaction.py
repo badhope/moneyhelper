@@ -5,6 +5,8 @@
 这组测试守住「接线」这件事——缩略语不测字符串，测行为。
 """
 
+import json
+
 import pytest
 from app.context import (
     compact_messages,
@@ -95,3 +97,60 @@ class TestDeterministicSummary:
         old = [{"role": "user", "content": "what is my savings rate"}]
         s = deterministic_summary(old, "en")
         assert "User asked" in s or "asked about" in s
+
+
+def test_count_messages_tokens_counts_tool_calls_and_multimodal() -> None:
+    plain = [{"role": "assistant", "content": ""}]
+    with_tc = [{
+        "role": "assistant", "content": "",
+        "tool_calls": [{
+            "id": "c1", "type": "function",
+            "function": {"name": "get_quote", "arguments": '{"symbol":"600519"}'},
+        }],
+    }]
+    assert count_messages_tokens(with_tc) > count_messages_tokens(plain)
+
+    big_b64 = "A" * 5000
+    mm = [{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "看看这张图"},
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{big_b64}"}},
+        ],
+    }]
+    # 旧实现 str(content) 把 5KB base64 当文本 → 上千 token；图片只该算占位
+    assert count_messages_tokens(mm) < 100
+
+
+def _assert_tool_pairs(messages: list[dict]) -> None:
+    pending: set[str] = set()
+    for m in messages:
+        role = m.get("role")
+        if role == "assistant" and m.get("tool_calls"):
+            assert not pending, f"上一轮 tool_calls 未闭合：{pending}"
+            pending = {tc["id"] for tc in m["tool_calls"]}
+        elif role == "tool":
+            pending.discard(str(m.get("tool_call_id")))
+        elif role in ("user",):
+            assert not pending, f"user 之前还有未回应的 tool_call：{pending}"
+    assert not pending, f"未回应的 tool_call_id：{pending}"
+
+
+@pytest.mark.asyncio
+async def test_compaction_preserves_tool_call_pairing() -> None:
+    """压缩后消息序列必须仍然合法：assistant(tool_calls) 的每个 id 都有 tool 回应。"""
+    msgs: list[dict] = [{"role": "system", "content": "你是财务助手。"}]
+    for i in range(10):
+        msgs.append({"role": "user", "content": f"第{i}问：" + "背景" * 120})
+        msgs.append({
+            "role": "assistant", "content": "",
+            "tool_calls": [{
+                "id": f"c{i}", "type": "function",
+                "function": {"name": "get_trend", "arguments": json.dumps({"months": 3})},
+            }],
+        })
+        msgs.append({"role": "tool", "tool_call_id": f"c{i}", "content": "数据" * 80})
+        msgs.append({"role": "assistant", "content": f"第{i}答：" + "结论" * 120})
+    res = await compact_messages(msgs, max_tokens=800, reserve_recent=6, use_llm=False)
+    assert res["compacted"] is True
+    _assert_tool_pairs(res["messages"])

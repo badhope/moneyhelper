@@ -28,6 +28,8 @@
 | A-06 | 大额审批回执对无时区 created_at 相减抛 TypeError | ✅ | `agent_pending.py` 补时区 + catch TypeError；测试 |
 | A-07 | 工具循环剩余分支：工具无超时预算、非 str 返回、子代理跳过入参校验、delegate_read 畸形参数 | ✅ | `tool_exec.py`（`TOOL_TIMEOUT`/`_await_bounded`/`_as_text`/`exec_many timeout`）、`agent_subagent.py`、`agent.py`；测试 +6 |
 | A-08 | 42 个只读工具逐个审计（种子库+空库双探针） | ✅ | `docs/agent-tools-audit.md`；修 `get_health_check` 空库满分 + 4 处时区口径；`test_agent_tools_audit.py` 5 条 |
+| A-09 | 意图路由回归集（200+ 条问法） | ⬜ | 待做 |
+| A-10 | 上下文 token 计量：多模态 list 不按 base64 算、计入 tool_calls；压缩后配对不变量测试 | ✅ | `context.py`；`test_context_compaction.py` +2 |
 
 ## 第一梯队
 

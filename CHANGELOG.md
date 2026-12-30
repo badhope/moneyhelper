@@ -2,6 +2,14 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-10：上下文 token 计量真实化）
+
+### 修复
+
+- **token 计量把图片 base64 当文本算**：`context.count_messages_tokens` 对多模态 `content`（list）做 `str(content)`，几 KB 的 data URL 直接算成上万 token → 上下文预算误判「超窗」触发无谓压缩。改为只计 `text` 片段，图片按 `[image]` 占位。
+- **assistant 的 `tool_calls`（name + arguments）没计入 token**：预算被低估、压缩触发偏晚。现在计入。
+- 测试：`tests/test_context_compaction.py` +2（计量补齐；压缩后 `assistant(tool_calls)` 每个 id 都有 `tool` 回应的配对不变量）。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-08：42 个只读工具逐个审计）
 
 ### 修复
