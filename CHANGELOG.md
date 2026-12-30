@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-08：42 个只读工具逐个审计）
+
+### 修复
+
+- **`get_health_check` 空库假满分**：既没持仓也没流水时旧实现返回 `score=100 / grade=A`「配置较为分散」，Agent 会照念「走势很好」。改为返回 `{"empty": true, "hint": …}`，与 finalize 确定性体检的「空库走记账引导」同口径。
+- **时间口径统一北京时间**（`app.tz`）：`get_budget` / `get_monthly_review` 的默认月份、`get_fire_plan` 的当月统计不再用服务器本地的 `datetime.now()` / `date.today()`；`get_now` 从「服务器本地时间」改为北京时间（UTC+8）。
+
+### 文档 / 测试
+
+- 新增 `docs/agent-tools-audit.md`：42 个只读工具逐个用种子库 + 空库真实调用一遍的全表与结论。
+- 新增 `tests/test_agent_tools_audit.py` 5 条（均验证过修复前失败）。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-07：工具执行超时与健壮性）
 
 ### 修复

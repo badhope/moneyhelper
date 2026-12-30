@@ -35,6 +35,16 @@ SETTING_KEYS_ALLOWED = frozenset({
 async def tool_get_health_check(_args: dict[str, Any]) -> str:
     """跑一次结构化财务体检：资产配置 / 现金流 / 负债 / 应急金 / 目标进度 五维评分与建议。无参数。"""
     positions = await db.list_positions()
+    # 空库保护：既没持仓也没流水时不能给「100 分 A 级」假象（与 finalize 确定性体检的空库
+    # 引导同口径）。此前空库评分 100，Agent 会照念「走势很好」。
+    has_data = bool(positions) or bool(
+        await db.fetch_all("SELECT 1 FROM transactions LIMIT 1")
+    )
+    if not has_data:
+        return json.dumps(
+            {"empty": True, "hint": "账本还是空的（没有持仓也没有流水），无法体检；先提示用户记一笔账或添加持仓再问"},
+            ensure_ascii=False,
+        )
     from .quotes import live_quotes
 
     live = await live_quotes(positions)
@@ -132,11 +142,11 @@ async def tool_set_setting(args: dict[str, Any], lang: str = "zh") -> str:
 
 
 async def tool_get_now(_args: dict[str, Any]) -> str:
-    """返回当前日期与时间（服务器本地时区）。领域无关的通用工具。"""
-    import datetime as _dt
+    """返回当前日期与时间（北京时间 Asia/Shanghai）。领域无关的通用工具。"""
+    from .tz import now_cn
 
-    now = _dt.datetime.now()
-    return f"现在是 {now.strftime('%Y-%m-%d %H:%M:%S')}（服务器本地时间）。"
+    now = now_cn()
+    return f"现在是 {now.strftime('%Y-%m-%d %H:%M:%S')}（北京时间，UTC+8）。"
 
 
 def _load_ddgs() -> Any:
