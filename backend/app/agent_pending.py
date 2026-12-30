@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import threading
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -30,6 +31,9 @@ def _pending_db_path():
     return _PENDING_DB
 
 _pending_conn: sqlite3.Connection | None = None
+# 共享连接（check_same_thread=False）会被 asyncio.to_thread 派到不同线程并发使用：
+# sqlite3 连接本身不串行化事务，两个线程同时 execute/commit 可能交错。用一把线程锁串行化每次读写。
+_pending_lock = threading.Lock()
 
 def _pending_sql() -> sqlite3.Connection:
     global _pending_conn
@@ -47,18 +51,19 @@ def _pending_sql() -> sqlite3.Connection:
 
 async def _save_pending(token: str, thread_id: str) -> None:
     def _w() -> None:
-        c = _pending_sql()
-        # 顺手清理过期条目：pending 表此前只增不删，用户反复触发写操作但不确认时
-        # 会无限增长（重启后还能被 resume 的也只是最近 30 分钟内的）。
-        c.execute(
-            "DELETE FROM pending WHERE created_at < ?",
-            (_pending_cutoff(),),
-        )
-        c.execute(
-            "INSERT OR REPLACE INTO pending(token, thread_id, created_at) VALUES(?,?,?)",
-            (token, thread_id, time.strftime("%Y-%m-%dT%H:%M:%S")),
-        )
-        c.commit()
+        with _pending_lock:
+            c = _pending_sql()
+            # 顺手清理过期条目：pending 表此前只增不删，用户反复触发写操作但不确认时
+            # 会无限增长（重启后还能被 resume 的也只是最近 30 分钟内的）。
+            c.execute(
+                "DELETE FROM pending WHERE created_at < ?",
+                (_pending_cutoff(),),
+            )
+            c.execute(
+                "INSERT OR REPLACE INTO pending(token, thread_id, created_at) VALUES(?,?,?)",
+                (token, thread_id, time.strftime("%Y-%m-%dT%H:%M:%S")),
+            )
+            c.commit()
 
     await asyncio.to_thread(_w)
 
@@ -72,34 +77,37 @@ def _pending_cutoff() -> str:
 
 async def _load_pending(token: str) -> str | None:
     def _r() -> str | None:
-        row = (
-            _pending_sql()
-            .execute(
-                "SELECT thread_id FROM pending WHERE token=? AND created_at >= ?",
-                (token, _pending_cutoff()),
+        with _pending_lock:
+            row = (
+                _pending_sql()
+                .execute(
+                    "SELECT thread_id FROM pending WHERE token=? AND created_at >= ?",
+                    (token, _pending_cutoff()),
+                )
+                .fetchone()
             )
-            .fetchone()
-        )
-        return row[0] if row else None
+            return row[0] if row else None
 
     return await asyncio.to_thread(_r)
 
 async def _delete_pending(token: str) -> None:
     def _d() -> None:
-        c = _pending_sql()
-        c.execute("DELETE FROM pending WHERE token=?", (token,))
-        c.commit()
+        with _pending_lock:
+            c = _pending_sql()
+            c.execute("DELETE FROM pending WHERE token=?", (token,))
+            c.commit()
 
     await asyncio.to_thread(_d)
 
 def _close_pending_conn() -> None:
     global _pending_conn
-    if _pending_conn is not None:
-        try:
-            _pending_conn.close()
-        except Exception:
-            pass
-        _pending_conn = None
+    with _pending_lock:
+        if _pending_conn is not None:
+            try:
+                _pending_conn.close()
+            except Exception:
+                pass
+            _pending_conn = None
 
 async def _pending_confirm_context(
     question: str, thread_id: str | None

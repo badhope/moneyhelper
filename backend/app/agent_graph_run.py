@@ -29,6 +29,19 @@ log = get_logger(__name__)
 _graph: Any | None = None
 
 
+def _register_hitl(token: str, config: dict[str, Any]) -> None:
+    """登记挂起写操作的 token → 图 config；超容量（_CONCURRENT_HITS_MAX）淘汰最老的条目。
+
+    dict 保留插入序：最早登记且未 resume 的 token 在首位。重复登记同一 token 不占新位、
+    也不触发淘汰（刷新值而已）。
+    """
+    hitl = _facade._HITL_THREADS
+    if token not in hitl and len(hitl) >= _CONCURRENT_HITS_MAX:
+        oldest = next(iter(hitl))
+        hitl.pop(oldest, None)
+    hitl[token] = config
+
+
 def get_graph() -> Any:
     """同步结构图（进程内 MemorySaver 编译）：仅用于图结构检查 / 测试，不参与运行。"""
     global _graph
@@ -88,11 +101,7 @@ async def run_graph(
             if token:
                 # 记录挂起线程 config，供 /api/confirm 用 Command(resume) 恢复图；
                 # token→thread_id 一并落盘，进程重启后仍可按 token 恢复（磁盘持久化 HITL）。
-                if len(_facade._HITL_THREADS) >= _CONCURRENT_HITS_MAX:
-                    # 淘汰最老条目（用户反复触发 buy/sell 永不 confirm 时防无限膨胀）
-                    oldest = next(iter(_facade._HITL_THREADS))
-                    _facade._HITL_THREADS.pop(oldest, None)
-                _facade._HITL_THREADS[token] = config
+                _register_hitl(token, config)
                 await _save_pending(token, config["configurable"]["thread_id"])
                 log.info(
                     "run_graph: interrupt registered token=%s threads=%d",

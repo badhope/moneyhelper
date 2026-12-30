@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-13：并发安全）
+
+### 修复 / 加固
+
+- **`agent_pending` 共享 sqlite 连接无线程锁**：`check_same_thread=False` 的连接被 `asyncio.to_thread` 派到不同线程并发 `execute/commit` 可能交错。新增 `_pending_lock`（`threading.Lock`）把 save / load / delete / close / 建连串行化。
+- **`_HITL_THREADS` 超容量淘汰抽成 `_register_hitl`**：明确口径——按 dict 插入序淘汰最老；重复登记同一 token 只刷新值、不误淘汰别人。
+
+### 测试
+
+- 新增 `tests/test_concurrency_audit.py` 3 条：HITL 淘汰序（含重复登记）、pending 库 40 路并发写/删、并发两条问答事件不串（`_emit_ctx` ContextVar 按任务隔离）。
+- 审查通过项：`run_graph` 每次独立 `run-{uuid}` checkpoint 线程；runs 落库走 `get_write_lock`。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-12：错误降级链审查）
 
 ### 修复
