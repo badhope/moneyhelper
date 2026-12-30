@@ -2,6 +2,17 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-18：流式输出健壮性）
+
+### 修复
+
+- **流中断导致答案重复**：`_stream_final_answer` 流式吐了一部分后断流（网络抖动/端点断开）时，旧实现直接退回非流式兜底，非流式又 emit 一次「token=完整回答」→ 前端变成「半截 + 全文」。现在已吐过字就保留已输出部分作为答文；一个字都没吐才退回非流式。
+- 空 `choices` 块（usage 尾块）与 `delta.content=None` 已安全忽略（补测试钉住）。
+
+### 测试
+
+- 新增 `tests/test_stream_robustness.py` 3 条：空 choices/None delta 容忍、中途断流保留半截不重复、未吐字断流仍走非流式兜底。修复前中途断流用例失败。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-16：HITL 端到端测试）
 
 ### 测试
