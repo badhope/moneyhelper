@@ -152,3 +152,32 @@ async def eval_candidate_decide(cid: int, payload: dict | None = None) -> dict[s
     if not ok:
         raise HTTPException(status_code=404, detail="候选不存在")
     return {"ok": True, "status": status}
+
+
+@router.get("/api/eval/promptfoo-export")
+async def eval_promptfoo_export(
+    category: str = Query(default=""),
+    format: str = Query(default="yaml"),
+    providers: str = Query(default=""),
+) -> Any:
+    """把内置题库导出为 promptfoo 配置（D-09）：format=yaml（默认）或 json。"""
+    from fastapi.responses import Response
+
+    from ..eval_export import export_promptfoo, to_promptfoo_yaml
+
+    fmt = (format or "yaml").lower()
+    if fmt not in ("yaml", "json"):
+        raise HTTPException(400, "format 仅支持 yaml 或 json")
+    prov = [p.strip() for p in providers.split(",") if p.strip()] or None
+    if fmt == "yaml":
+        return Response(content=to_promptfoo_yaml(category, providers=prov), media_type="application/x-yaml")
+    cfg = export_promptfoo(category, providers=prov)
+    return {"ok": True, "count": len(cfg["tests"]), "format": "json", "config": cfg}
+
+
+@router.get("/api/eval/observability-summary")
+async def eval_observability_summary(limit: int = Query(default=30, ge=1, le=200)) -> dict[str, Any]:
+    """观测摘要（D-09，对标 Langfuse）：内存 span 统计 + 最近评测记录按 kind 聚合。"""
+    from ..eval_export import observability_summary
+
+    return await observability_summary(limit=limit)
