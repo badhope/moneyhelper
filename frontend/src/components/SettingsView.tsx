@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Award, BookOpen, Brain, BrainCog, Building2, ChevronDown, FileText, GitCompareArrows, KeyRound, Lock, Package, Plug, Shield, Users, Newspaper, PiggyBank, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, UserCog, Wallet, Wand2,
+  Award, BookOpen, Brain, BrainCog, Building2, ChevronDown, Coins, FileText, GitCompareArrows, KeyRound, Lock, Package, Plug, Shield, Users, Newspaper, PiggyBank, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, UserCog, Wallet, Wand2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "@/lib/store";
@@ -12,6 +12,7 @@ import { SECTION_GROUPS, type SectionId } from "@/components/settings/sections";
 import { PrefsSection } from "@/components/settings/PrefsSection";
 import { RulesSection } from "@/components/settings/RulesSection";
 import { BudgetSection } from "@/components/settings/BudgetSection";
+import { CurrencySection } from "@/components/settings/CurrencySection";
 import { LedgerRulesSection } from "@/components/settings/LedgerRulesSection";
 import { AiSection } from "@/components/settings/AiSection";
 import { ReportSection } from "@/components/settings/ReportSection";
@@ -38,6 +39,7 @@ const SECTIONS: { id: SectionId; labelKey: string; icon: typeof Wallet }[] = [
   { id: "prefs", labelKey: "settings.navPrefs", icon: SlidersHorizontal },
   { id: "rules", labelKey: "settings.navRules", icon: Wallet },
   { id: "budget", labelKey: "settings.navBudget", icon: PiggyBank },
+  { id: "currency", labelKey: "settings.navCurrency", icon: Coins },
   { id: "ledgerRules", labelKey: "settings.navLedgerRules", icon: Wand2 },
   { id: "ai", labelKey: "settings.navAi", icon: Brain },
   { id: "roles", labelKey: "settings.navRoles", icon: UserCog },
@@ -236,6 +238,8 @@ export function SettingsView({ onDirtyChange }: { onDirtyChange?: (dirty: boolea
         {active === "rules" && <RulesSection form={form} onField={set} />}
 
         {active === "budget" && <BudgetSection />}
+
+        {active === "currency" && <CurrencySection />}
 
         {active === "ledgerRules" && <LedgerRulesSection />}
 
