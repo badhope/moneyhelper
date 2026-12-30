@@ -103,6 +103,7 @@
 | D-07 | 版式文本解析：固定宽表格/Markdown 表格/中文票据解析 | ✅ | `tests/test_text_tables.py` 4 条 |
 | D-08 | ERP 差异清单 26 项 + 补齐 AR/AP 账龄表（5 桶 + 往来汇总） | ✅ | 文档 + `calculations/aging.py` + `tests/test_ar_ap_aging.py` 2 条 |
 | D-09 | promptfoo/Langfuse：题库 YAML 导出 + 观测摘要 | ✅ | `tests/test_eval_export.py` 4 条 |
+| D-10 | Temporal/Prefect：死信队列 + 批量重放 + 告警联动 | ✅ | `tests/test_dead_letters.py` 2 条 |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 

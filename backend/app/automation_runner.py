@@ -266,3 +266,77 @@ async def recover_missed_month_end(
 async def run_scheduled_month_end() -> dict[str, Any]:
     """APScheduler 入口：月结走同一条可审计工作流，不另写一套逻辑。"""
     return await run_workflow("enterprise_month_end", trigger="schedule")
+
+
+async def replay_dead_letters(
+    run_ids: list[str] | None = None,
+    *,
+    limit: int = 10,
+    acknowledge: bool = True,
+) -> dict[str, Any]:
+    """批量重放死信（D-10，对标 Temporal DLQ 批量重放 / Prefect retry）：
+
+    - run_ids 为空：取未确认（acknowledged_at 为空）的死信，按时间倒序最多 limit 条；
+    - run_ids 指定：只重放指定原运行（去重、保持传入顺序，忽略不存在/不可重放项并逐条报错）；
+    - 每次重放仍调用 replay_run（新 run、trigger=replay、幂等键带原 run_id，不覆盖原证据）；
+    - 重放成功且 acknowledge=True 时确认对应告警，避免重复人工处理。
+    """
+    wanted = [str(x) for x in (run_ids or []) if str(x)]
+    limit = max(1, min(int(limit or 10), 50))
+    letters = await automation_db.list_dead_letters(200, include_acked=True)
+    if wanted:
+        by_run = {str(letter["run_id"]): letter for letter in letters}
+        targets = [by_run.get(rid) for rid in wanted]
+        chosen: list[dict[str, Any]] = []
+        for rid, letter in zip(wanted, targets, strict=True):
+            if letter is None:
+                chosen.append({"run_id": rid, "alert_id": "", "missing": True})
+            else:
+                chosen.append(letter)
+        chosen = chosen[:limit]
+    else:
+        chosen = [letter for letter in letters if not letter["acknowledged"]][:limit]
+
+    results: list[dict[str, Any]] = []
+    for letter in chosen:
+        rid = str(letter["run_id"])
+        if letter.get("missing"):
+            results.append(
+                {"run_id": rid, "alert_id": "", "ok": False, "error": "死信不存在", "acknowledged": False}
+            )
+            continue
+        try:
+            replayed = await replay_run(rid)
+        except ValueError as exc:
+            results.append(
+                {
+                    "run_id": rid,
+                    "alert_id": letter.get("alert_id") or "",
+                    "ok": False,
+                    "error": str(exc),
+                    "acknowledged": False,
+                }
+            )
+            continue
+        acked = False
+        if acknowledge and letter.get("alert_id"):
+            acked = (await automation_db.acknowledge_alert(str(letter["alert_id"]))) is not None
+        results.append(
+            {
+                "run_id": rid,
+                "alert_id": letter.get("alert_id") or "",
+                "ok": True,
+                "replay_run_id": replayed.get("id", ""),
+                "status": replayed.get("status", ""),
+                "acknowledged": acked,
+                "error": "",
+            }
+        )
+    return {
+        "ok": True,
+        "count": len(results),
+        "succeeded": sum(1 for r in results if r["ok"]),
+        "failed": sum(1 for r in results if not r["ok"]),
+        "acknowledged": sum(1 for r in results if r.get("acknowledged")),
+        "results": results,
+    }

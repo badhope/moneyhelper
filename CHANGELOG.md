@@ -2,6 +2,22 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（D-10 持久化工作流死信队列与批量重放）
+
+### 新增
+
+- **持久化工作流死信队列**（D-10，对标 Temporal Dead Letter Queue / Prefect 重试与人工重放）：
+  - `backend/app/db/automation.py::list_dead_letters(limit, include_acked)`：把 `automation_alerts` 关联 `automation_runs` 输出死信条目——告警 ID/级别/消息/确认状态、原运行状态/错误/耗时/时间、`failed_steps`（失败步骤名/尝试次数/错误）、`replayable`（原运行仍在且 failed/partial）、`replay_count` / `last_replay_id` / `last_replay_at`（按 `trigger='replay'` 且幂等键前缀 `replay:<原run_id>:` 统计，不覆盖原证据）。
+  - `backend/app/db/automation.py::dead_letter_summary()`：总数、未确认数、曾重放数、按工作流与严重级别分组。
+  - `backend/app/automation_runner.py::replay_dead_letters(run_ids, limit, acknowledge)`：不传 `run_ids` 时取未确认死信（时间倒序、最多 limit ≤ 50）批量重放；传 `run_ids` 时按传入顺序逐条重放、不存在/不可重放逐条报错不中断；每次重放仍走 `replay_run`（新 run、trigger=replay、幂等键防撞）；重放成功且 `acknowledge=True` 自动确认对应告警。
+- **路由**（`routes/finance_tax.py`）：
+  - `GET /api/automation/dead-letters?limit=&include_acked=` → `{dead_letters, count, summary}`；
+  - `POST /api/automation/dead-letters/replay`：body `{run_ids?: [], limit?, acknowledge?}` → `{ok, count, succeeded, failed, acknowledged, results:[{run_id, alert_id, ok, replay_run_id, status, acknowledged, error}]}`；`run_ids` 非数组或 `limit` 非整数返回 400。
+
+### 测试
+
+- 新增 `tests/test_dead_letters.py` 2 条：空队列（GET 0 条 + summary 全零 + 空重放 0 条）；两次失败探针 → 两条未确认死信（字段、failed_steps、replayable、summary 分组）；指定 run_id 重放成功并自动确认（replay_count/最近重放回显）；未确认列表只剩另一条；不传 run_ids 批量重放剩余死信并确认（unacked=0、replayed=2）；重放后仍失败 + acknowledge=false 保留未确认且新失败运行各自进队列；`run_ids` 非数组 400、limit 非整数 400、不存在 run_id 逐条报错；直接调用 `replay_dead_letters` 空结果。
+
 ## [未发布] - 2026-12-31（D-09 promptfoo 评测集导出与观测摘要）
 
 ### 新增

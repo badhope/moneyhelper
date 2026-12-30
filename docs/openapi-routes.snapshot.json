@@ -1,5 +1,5 @@
 {
- "count": 512,
+ "count": 514,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -62,6 +62,7 @@
   "GET /api/authz/shadow/summary",
   "GET /api/authz/status",
   "GET /api/automation/alerts",
+  "GET /api/automation/dead-letters",
   "GET /api/automation/runs",
   "GET /api/automation/workflows",
   "GET /api/autopilot/decisions",
@@ -279,6 +280,7 @@
   "POST /api/auth/login",
   "POST /api/auth/register",
   "POST /api/automation/alerts/{alert_id}/ack",
+  "POST /api/automation/dead-letters/replay",
   "POST /api/automation/runs/{run_id}/replay",
   "POST /api/automation/workflows/{key}/run",
   "POST /api/autopilot/actions/{action_key}/run",
