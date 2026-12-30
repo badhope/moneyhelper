@@ -53,6 +53,12 @@
 | B-01d | 多币种报表口径/备份/前端展示：交易写后清仪表盘缓存（真 bug）、导出恢复含币种与汇率、旧备份兼容、流水行显示原币@汇率、编辑表单选币种 | ✅ | `routes/ledger_transactions.py`、`backup_export.py`、`backup_restore_core.py`、`backup_restore_prefs.py`、`EntryView.tsx`、`types.ts`；`test_currency_backup.py` 6 条；截图 `out/shots/ledger-fx.png` / `ledger-fx-edit.png` |
 | B-02 | 对标 firefly-iii/data-importer：分隔符嗅探、借贷分列/币种列/英文表头、文件内重复行、疑似重复标记 + commit skip/409、`import_presets` 预设 CRUD + 前端导入面板预设/重复提示 | ✅ | `csvimport.py`、`routes/ledger_imports.py`、`db/import_presets.py`、`schema_import_presets.py`、`EntryView.tsx`、`docs/reference/firefly-iii-data-importer.md`、路由快照 472 条；`test_import_presets.py` 7 条；截图 `out/shots/import-preview.png` |
 
+## 轨 C — 第一梯队（Beancount + Fava / Frappe Books / Ghostfolio / OpenFisca）
+
+| # | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| C1-01 | 克隆 `beancount/beancount`（`73451b1`，GPL-2.0，Python）与 `beancount/fava`（`66b218e`，MIT，Python）并写对标笔记 | ✅ | `reference/beancount`、`reference/fava`、`docs/reference/beancount-fava.md` |
+
 ## 第一梯队
 
 ### 1. Firefly III
