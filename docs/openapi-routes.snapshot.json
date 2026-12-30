@@ -1,5 +1,5 @@
 {
- "count": 497,
+ "count": 499,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -70,6 +70,7 @@
   "GET /api/bootstrap",
   "GET /api/budgets",
   "GET /api/budgets/auto",
+  "GET /api/budgets/rollover",
   "GET /api/calculations/goals/progress",
   "GET /api/calculations/health",
   "GET /api/calculations/net-worth",
@@ -281,6 +282,7 @@
   "POST /api/bank/transactions",
   "POST /api/bank/transactions/{txn_id}/match",
   "POST /api/bank/transactions/{txn_id}/unmatch",
+  "POST /api/budgets/rollover",
   "POST /api/budgets/suggest",
   "POST /api/calculations/net-worth/snapshot",
   "POST /api/calculations/performance",
