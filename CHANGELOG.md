@@ -2,6 +2,16 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-19：系统提示词与工具面口径一致）
+
+### 修复
+
+- `agents/supervisor/instructions.md`（AGENT_SYSTEM）还写着 4 个**模型调不到的写工具**：`save_user_memory` / `record_position` / `record_transaction` / `add_to_watchlist`——它们已被 agent 工具面排除（`WRITE_EXCLUDED`），模型照做只会得到「工具不可用：xxx」。改写 5/8/9 条：记忆改为提示用户说「记住…」、自选改为提示用户说「把 XXX 加入自选」、记账改为说明由系统记账通道入账（模型只读）。
+
+### 测试
+
+- 新增 `tests/test_prompt_consistency.py` 3 条：AGENT_SYSTEM 只提模型能调到的只读工具（+todo_write/delegate_read/web_search）、GENERAL_SYSTEM 只提通用工具、禁用写工具全名出现。修复前 2 条失败。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-17：计划 / 子代理 / Hook 边界）
 
 ### 修复
