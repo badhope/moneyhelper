@@ -95,7 +95,9 @@ async def build_toolset(
             tool_schemas = [
                 t for t in tool_schemas if t["function"]["name"] not in disabled_tools
             ]
-            tool_map = {k: v for k, v in ALLOWED_IMPL.items() if k not in disabled_tools}
+            # 在当前（可能已按路由收窄的）tool_map 上过滤，不能重置回全量 ALLOWED_IMPL，
+            # 否则路由收窄失效：模型喊一个没暴露的账本工具名也能被执行。
+            tool_map = {k: v for k, v in tool_map.items() if k not in disabled_tools}
     # P2 MCP：把已配置 MCP 服务器提供的工具动态合并进工具列表（仅财务分支，通用分支不接外部工具）
     mcp_schemas: list[dict[str, Any]] = []
     if tools_list is None:

@@ -171,8 +171,15 @@ async def compact_messages(
             after_tokens=before, dropped=0, strategy="none",
         )
 
-    system_msgs = [m for m in messages if m.get("role") == "system"]
-    other = [m for m in messages if m.get("role") != "system"]
+    # 只有**开头连续的** system 提示是永久系统提示（角色/语言/知识库/记忆/计划）。
+    # 工具循环中途追加的 system 提醒（「上一次工具调用失败了…」「同轮已中止…」）属于当轮
+    # 对话流：旧实现把它们一并抽出来置顶，压缩后又永远留在系统区，模型会误以为
+    # 「刚才又失败了」。现在它们跟其他消息一样按预算被折叠。
+    prefix = 0
+    while prefix < len(messages) and messages[prefix].get("role") == "system":
+        prefix += 1
+    system_msgs = messages[:prefix]
+    other = messages[prefix:]
     if len(other) <= reserve_recent:
         # 条数不多但单条很长：不切历史，只截超长工具结果，保住当前任务链
         shrunk = _shrink_kept_tool_outputs(other)

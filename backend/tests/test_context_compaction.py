@@ -58,6 +58,17 @@ class TestCompactionTriggers:
         assert any(m["role"] == "system" and "财务助手" in m["content"] for m in res["messages"])
 
     @pytest.mark.asyncio
+    async def test_mid_conversation_system_reminder_not_hoisted_forever(self):
+        """工具循环里临时追加的 system 提示（如「上一次工具调用失败了」）不能
+        在压缩后被当成永久系统提示搬到最前面——那会让模型以为刚才又失败了。"""
+        msgs = _long_history()
+        msgs.insert(2, {"role": "system", "content": "上一次工具调用失败了。请反思原因。"})
+        res = await compact_messages(msgs, max_tokens=2000, use_llm=False)
+        contents = [m.get("content", "") for m in res["messages"] if m["role"] == "system"]
+        assert any("财务助手" in c for c in contents)  # 开头的系统提示还在
+        assert not any("上一次工具调用失败了" in c for c in contents)  # 临时提醒不长期置顶
+
+    @pytest.mark.asyncio
     async def test_falls_back_when_llm_unavailable(self):
         """模型不可用时必须降级到确定性摘要，而不是抛错或返回空。"""
         res = await compact_messages(_long_history(), max_tokens=2000, use_llm=True)

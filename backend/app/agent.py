@@ -35,8 +35,15 @@ from . import agent_stop, db, llm, mcp_client
 # 同步这个集合，未知工具默认 ASK（fail-closed），不会被意外暴露给模型。
 from .agent_errors import AgentUnavailable  # noqa: F401 — 对外同名导出
 from .agent_prompts import AGENT_SYSTEM, GENERAL_SYSTEM  # noqa: F401 — 对外同名导出
-from .agent_stream import Emit, _now_ms, _stream_final_answer  # noqa: F401 — run_agent 使用
-from .agent_studio import studio_post_answer, studio_pre_tool  # noqa: F401 — 对外同名导出
+from .agent_stream import (  # noqa: F401 — run_agent 使用
+    Emit,
+    _now_ms,
+    _stream_final_answer,
+)
+from .agent_studio import (  # noqa: F401 — 对外同名导出
+    studio_post_answer,
+    studio_pre_tool,
+)
 from .agent_tool_rank import rank_tools
 from .agent_turn import RepeatGuard, final_answer_result, wrap_up_answer
 from .llm_client import llm_tool_limit
@@ -416,6 +423,15 @@ async def run_agent(    question: str,
                 except json.JSONDecodeError:
                     cand = []
                     break
+                # 并行预跑同样要过入参校验（extra="forbid"）：旧实现只在串行分支校验，
+                # 同轮 2 个以上只读调用走并发预跑时，多传/错类型的参数被原样送进 impl，
+                # 校验形同虚设。任一条非法就放弃预跑，交给串行分支回填「参数校验失败」。
+                if nm not in internal_impl:
+                    _clean, _verr = validate_tool_args(nm, a)
+                    if _clean is None:
+                        cand = []
+                        break
+                    a = _clean
                 try:
                     if (await studio_pre_tool(nm, a)).get("blocked"):
                         cand = []
@@ -431,7 +447,7 @@ async def run_agent(    question: str,
                 batch = await exec_many([(tc.id, nm, a) for tc, nm, a in cand], impls)
                 _log.info("agent.parallel_tools names=%s", [nm for _, nm, _ in cand])
 
-        for tc in tool_calls:
+        for _tc_idx, tc in enumerate(tool_calls):
             name = tc.function.name
             if name == "todo_write":
                 # 计划不进工具执行链：改完状态就回一句"已记录"，前端卡同步刷新
@@ -573,8 +589,6 @@ async def run_agent(    question: str,
                 )
                 continue
             args = clean_args
-            tool_counts[name] = tool_counts.get(name, 0) + 1
-            used_tools.append(name)
             # 同工具 + 同参数连续重复检测（在真正执行前判定，避免第三次无效调用）
             _repeat_count = _guard.hit(name, args)
             if _guard.exhausted(_repeat_count):
@@ -583,14 +597,26 @@ async def run_agent(    question: str,
                     "data": {"content": f"检测到重复调用 {name}，已停止以避免空转。"},
                     "node": "finalize",
                 })
+                # 必须回 role=tool：assistant(tool_calls) 后面若跟 system 而不是 tool 回应，
+                # 下一轮请求会被 OpenAI 兼容端点判 400（每个 tool_call_id 都必须有回应），
+                # 整轮问答直接降级。同轮剩余的 tool_call 也补上回应，保证消息序列合法。
                 messages.append({
-                    "role": "system",
+                    "role": "tool",
+                    "tool_call_id": tc.id,
                     "content": (
-                        f"你已连续 {_repeat_count} 次用相同参数调用 {name}，结果不会变化。"
+                        f"已连续 {_repeat_count} 次用相同参数调用 {name}，结果不会变化，此次已跳过。"
                         "请直接基于已有信息作答，或换一种方式。"
                     ),
                 })
+                for rest in tool_calls[_tc_idx + 1:]:
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": rest.id,
+                        "content": "同轮已中止：检测到重复调用，未执行。请基于已有信息作答。",
+                    })
                 break
+            tool_counts[name] = tool_counts.get(name, 0) + 1
+            used_tools.append(name)
             # 工具生命周期：running → 结果
             await emit({
                 "type": "tool",
@@ -663,7 +689,7 @@ async def run_agent(    question: str,
 
     # 轮次用尽：不要让整次问答作废，交给收尾请求兜底成文（失败抛降级）。
     out = await wrap_up_answer(
-        client, cfg, messages, emit, steps=steps, max_turns=MAX_TURNS
+        client, cfg, messages, emit, steps=steps, max_turns=turn_cap
     )
     out["plan"] = plan_state.steps
     return out

@@ -2,6 +2,21 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计第一批：6 个真 bug）
+
+### 修复
+
+- **重复调用守卫触发后消息序列非法（整轮问答降级成模板）**：`run_agent` 检测到同工具同参数连续 3 次时，旧实现往 messages 追加一条 `system` 后 `break` —— assistant(`tool_calls`) 缺 `tool` 回应（同轮剩余 `tool_call` 也没回应），下一轮请求被 OpenAI 兼容端点判 400 → `AgentUnavailable` → 模板兜底。现在改用 `role=tool` 回填「已跳过」，并补齐同轮剩余调用；被跳过的调用不再计入 `tools_used` / `tool_counts`。
+- **轮次用尽兜底成文写死 `MAX_TURNS`**：改用按设置算出的 `turn_cap`（设置页调大工具轮次后，报错文案与上限一致）。
+- **技能关闭后路由收窄失效**：`build_toolset` 在有技能被关闭时把 `tool_map` 重置回全量 `ALLOWED_IMPL`，`route=market/ledger` 只收窄了 schema、没收窄执行层（模型喊一个没暴露的工具名也能被执行）。改为在当前（可能已收窄）`tool_map` 上过滤。
+- **同轮并发预跑跳过入参校验**：`run_agent` 的并行只读分支只做 JSON 解析，没走 `validate_tool_args`（`extra="forbid"`）→ 非法参数会原样送进 impl。预跑前逐条校验，任一条非法即放弃预跑、走串行分支回填「参数校验失败」。
+- **上下文压缩把中途 system 提醒长期置顶**：`context.compact_messages` 把全部 `role=system`（含工具循环中途追加的「上一次工具调用失败了…」等）抽出来置顶并永久保留，模型会误以为「刚才又失败了」。改为只认开头连续的 system 前缀，中途提醒随旧轮次一起折叠。
+- **大额审批回执对旧数据无时区时间抛 TypeError**：`_pending_confirm_context` 对不带时区的 `created_at` 做 aware-naive 相减（旧实现只 catch `ValueError`）。补本地时区后再比较，并 catch `TypeError`。
+
+### 测试
+
+- 新增 `tests/test_agent_core_fixes.py` 5 条（重复守卫消息配对×2、并发预跑入参校验、路由收窄×技能关闭、无时区审批回执）；`tests/test_context_compaction.py` +1 条（中途 system 提醒不置顶）。每条都在修复前代码上确认失败、修复后通过。
+
 ## [未发布] - 2026-12-30（开源对标改造 · Firefly III Webhook 事件回调）
 
 ### 新增
