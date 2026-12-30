@@ -2,6 +2,20 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C2 · C2-02 凭证列表筛选/搜索 + 编辑器实时借贷合计）
+
+### 变更
+
+- **`GET /api/gl/entries`** 新增查询参数：`status=draft|posted`（其它值视作不过滤）、`q`（凭证号或摘要关键词，最长 64 字，`%`/`_`/`\` 转义后按字面匹配）。
+- **GlPage 凭证列表**：状态筛选（全部/草稿/已过账）+ 关键词搜索框（200ms 防抖），空结果区分「这个月没有」与「没有符合条件的」。
+- **GlPage 凭证编辑器**：实时显示借方合计 / 贷方合计 / 借贷平衡或差额徽标（仅展示，提交仍以后端 `assert_balanced` 为准）。
+- i18n：中英文各 +9 键。
+
+### 测试
+
+- `tests/test_gl_beancount.py` +2：状态筛选 / 关键词搜索 / 通配符字面匹配 / 组合筛选 / 无 token 401；凭证号搜索 + 前后空格忽略。
+- 前端：tsc 0 错误；vitest 40 文件 262 passed。
+
 ## [未发布] - 2026-12-30（轨 C2 · C2-01 克隆 Frappe Books 并摸底）
 
 ### 文档

@@ -45,7 +45,11 @@ async def gl_get_entry(tenant_id: int, entry_id: int) -> dict[str, Any] | None:
 
 
 async def gl_list_entries(
-    tenant_id: int, period_id: int | None = None, limit: int = 200
+    tenant_id: int,
+    period_id: int | None = None,
+    limit: int = 200,
+    status: str | None = None,
+    q: str | None = None,
 ) -> list[dict[str, Any]]:
     clamped = max(1, min(int(limit or 200), 500))
     sql = (
@@ -61,6 +65,13 @@ async def gl_list_entries(
     if period_id is not None:
         sql += " AND e.period_id=?"
         params.append(int(period_id))
+    if status in ("draft", "posted"):
+        sql += " AND e.status=?"
+        params.append(status)
+    if q and str(q).strip():
+        kw = str(q).strip()[:64].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        sql += " AND (e.entry_no LIKE ? ESCAPE '\\' OR e.description LIKE ? ESCAPE '\\')"
+        params.extend([f"%{kw}%", f"%{kw}%"])
     sql += " ORDER BY e.id DESC LIMIT ?"
     params.append(clamped)
     rows = await fetch_all(sql, tuple(params))

@@ -603,3 +603,55 @@ async def test_gl_sql_query_is_readonly(client) -> None:
     # 无 token → 401
     r = await client.post("/api/gl/query", json={"sql": "SELECT 1"})
     assert r.status_code == 401
+
+
+# ---------------- C2-02：凭证列表筛选（status / 关键词） ----------------
+
+
+async def test_gl_entries_filter_status_and_search(client) -> None:
+    _, token = await _user("c2-list")
+    cash = await _account(client, token, "1001", "库存现金", "asset")
+    revenue = await _account(client, token, "4001", "营业收入", "income")
+    await _period(client, token, 2026, 11)
+    posted_id = (
+        await _entry(client, token, "2026-11-15", [_line(cash, debit=1000), _line(revenue, credit=1000)], "销售收款")
+    )["id"]
+    draft_id = (
+        await _entry(
+            client, token, "2026-11-16", [_line(cash, debit=50), _line(revenue, credit=50)], "差旅报销 50%_off", post=False
+        )
+    )["id"]
+
+    async def qs(query: str) -> list[int]:
+        r = await client.get(f"/api/gl/entries?{query}", headers=_headers(token))
+        assert r.status_code == 200, r.text
+        return [e["id"] for e in r.json()["entries"]]
+
+    assert await qs("status=posted") == [posted_id]
+    assert await qs("status=draft") == [draft_id]
+    assert set(await qs("status=all")) == {posted_id, draft_id}  # 非 draft/posted 视作不过滤
+    assert await qs("q=差旅") == [draft_id]
+    assert await qs("q=%E9%94%80%E5%94%AE") == [posted_id]  # URL 编码「销售」
+    # 通配符按字面：% 和 _ 不会匹配任意字符
+    assert await qs("q=50%25_off") == [draft_id]
+    assert await qs("q=%25") == [draft_id]
+    assert await qs("q=不存在的词") == []
+    # 组合：期间 + 状态 + 关键词
+    r = await client.get("/api/gl/entries?status=posted&q=差旅", headers=_headers(token))
+    assert r.json()["entries"] == []
+    # 无 token 401
+    assert (await client.get("/api/gl/entries?status=draft")).status_code == 401
+
+
+async def test_gl_entries_filter_entry_no_match(client) -> None:
+    _, token = await _user("c2-list-no")
+    cash = await _account(client, token, "1001", "库存现金", "asset")
+    revenue = await _account(client, token, "4001", "营业收入", "income")
+    await _period(client, token, 2026, 11)
+    e = await _entry(client, token, "2026-11-15", [_line(cash, debit=10), _line(revenue, credit=10)], "买菜")
+    entry_no = e["entry_no"]
+    r = await client.get(f"/api/gl/entries?q={entry_no}", headers=_headers(token))
+    assert [x["entry_no"] for x in r.json()["entries"]] == [entry_no]
+    # 关键词首尾空格被忽略
+    r = await client.get("/api/gl/entries?q=%20%20%E4%B9%B0%E8%8F%9C%20%20", headers=_headers(token))
+    assert len(r.json()["entries"]) == 1

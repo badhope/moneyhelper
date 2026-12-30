@@ -191,9 +191,12 @@ async def close_period(
 async def list_entries(
     period_id: int | None = None,
     limit: int = 200,
+    status: str | None = None,
+    q: str | None = None,
     scope: int = Depends(gl_read_scope),
 ) -> Any:
-    return {"entries": await db.gl_list_entries(scope, period_id, limit)}
+    """凭证列表：可按期间 / 状态（draft|posted）/ 关键词（凭证号或摘要，% 和 _ 按字面匹配）筛选。"""
+    return {"entries": await db.gl_list_entries(scope, period_id, limit, status, q)}
 
 
 @router.post("/api/gl/entries")
