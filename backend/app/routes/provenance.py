@@ -97,3 +97,42 @@ async def get_provenance(
     if row is None:
         return JSONResponse({"error": "审计记录不存在", "id": entry_id}, status_code=404)
     return {"provenance": row}
+
+
+@router.get("/api/lineage/events")
+async def lineage_events(
+    entity_type: str = Query(default="", description="按实体类型过滤"),
+    entity_id: str = Query(default="", description="按实体 ID 过滤"),
+    limit: int = Query(default=50, ge=1, le=200),
+    date_from: str = Query(default=""),
+    date_to: str = Query(default=""),
+) -> dict:
+    """OpenLineage 风格数据血缘事件包（D-11）：事件 + job/dataset 血缘图 + 摘要。"""
+    from ..lineage import collect_lineage_events
+
+    return await collect_lineage_events(
+        entity_type=entity_type or None,
+        entity_id=entity_id or None,
+        limit=limit,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+@router.get("/api/lineage/graph")
+async def lineage_graph(
+    entity_type: str = Query(default=""),
+    entity_id: str = Query(default=""),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict:
+    """只要血缘图（D-11）：nodes / edges + summary。"""
+    from ..lineage import collect_lineage_events
+
+    pack = await collect_lineage_events(
+        entity_type=entity_type or None, entity_id=entity_id or None, limit=limit
+    )
+    return {
+        "count": pack["count"],
+        "graph": pack["graph"],
+        "summary": pack["summary"],
+    }

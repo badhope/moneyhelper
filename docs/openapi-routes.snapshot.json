@@ -1,5 +1,5 @@
 {
- "count": 514,
+ "count": 516,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -172,6 +172,8 @@
   "GET /api/import/templates",
   "GET /api/kline",
   "GET /api/ledger-rules",
+  "GET /api/lineage/events",
+  "GET /api/lineage/graph",
   "GET /api/llm/plan-stats",
   "GET /api/llm/traces",
   "GET /api/logs",
