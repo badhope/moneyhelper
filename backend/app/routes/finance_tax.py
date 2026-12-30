@@ -72,6 +72,29 @@ async def tax_params_view() -> dict[str, Any]:
     }
 
 
+@router.get("/api/tax/variables")
+async def tax_variables_view(group: str | None = None) -> Any:
+    """税算变量依赖图（C4-03，对标 OpenFisca 变量/公式体系）：节点、边、拓扑序。"""
+    from ..calculations.tax_variables import tax_variable_graph
+
+    try:
+        return tax_variable_graph(group or None)
+    except ValueError as exc:
+        return _bad(str(exc))
+
+
+@router.post("/api/tax/evaluate")
+async def tax_evaluate(payload: dict[str, Any] | None = None) -> Any:
+    """按变量依赖图求值：body {group: vat|cit|iit|payroll, inputs: {变量名: 值}}。"""
+    from ..calculations.tax_variables import evaluate_tax
+
+    data = payload or {}
+    try:
+        return {"ok": True, **evaluate_tax(str(data.get("group") or ""), data.get("inputs"))}
+    except ValueError as exc:
+        return _bad(str(exc))
+
+
 # ---------------------------------------------------------------------------
 # 税负
 # ---------------------------------------------------------------------------

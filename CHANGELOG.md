@@ -2,6 +2,22 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C4 · C4-03 税算变量依赖图（DAG）+ 按拓扑序求值）
+
+### 新增
+
+- **`backend/app/calculations/tax_variables.py`**（对标 OpenFisca 变量/公式体系）：
+  - `TaxVariable` 不可变描述（name/group/label/unit/kind=input|derived/dtype/depends_on）；`VARIABLES` 覆盖增值税（15 个）、企业所得税（16 个）、个人所得税（17 个）、工资核算（19 个），共 67 个，输入变量声明在前，模块加载即校验重复名与依赖存在性。
+  - `topo_order()`：Kahn 拓扑排序（同层按声明顺序，输入总在派生之前），环 → `变量依赖存在环：…`、自依赖 → `不能依赖自身`、缺依赖 → `依赖了不存在的变量`。
+  - `tax_variable_graph(group?)` → `{version(参数版本), group, groups, order, nodes, edges}`；`dependencies_of` / `dependents_of`。
+  - `evaluate_tax(group, inputs)`：校验 group/输入变量归属/类型（bool、int 月份、float 有限数、str 枚举），按拓扑序调用既有纯函数（`vat` / `corporate_income_tax` / `individual_income_tax` / `payroll`）填充各派生变量，返回 `{group, version, order, values, result}`；兼容带前缀与不带前缀输入名。
+- **路由**（`routes/finance_tax.py`）：`GET /api/tax/variables?group=`、`POST /api/tax/evaluate`（非法 group/输入 → 400 `{"error"}`）。
+- 路由快照 495 → 497 条。
+
+### 测试
+
+- 新增 `tests/test_tax_variables.py` 5 条：DAG 结构/拓扑序（依赖均在前面、输入全在派生之前、边数=依赖总数、关键链顺序、前后继查询、非法 group）、环/缺依赖/自依赖/重复名检测、四税种求值与底层函数逐字段一致（增值税一般/简易/免征/零销售/留抵；企税 25%/小微 5% 临界 300 万/超额转 25%/亏损结转与调增；个税累计预扣/起征点以下/已预扣不倒贴；工资单月与 3 个月累计）、9 类非法输入与布尔/0-1 兼容、两个路由（401、全图、分组、非法 group 400、求值成功、未知输入 400）。
+
 ## [未发布] - 2026-12-31（轨 C4 · C4-02 税算参数 YAML 化 + 版本号 + `/api/tax/params`）
 
 ### 新增
