@@ -212,3 +212,54 @@ async def test_turns_skip_legacy_rows_without_trace(temp_db):  # noqa: ARG001 �
     await db.save_run(thread_id="old", question="旧问题", answer="a", level="ok")
     await db.record_llm_call(kind="chat", model="m", cost=0.1, thread_id="old")
     assert await db.recent_turns(5) == []
+
+
+async def test_stream_completion_is_traced(temp_db, monkeypatch) -> None:  # noqa: ARG001
+    """流式成文（_CompatCompletions.create(stream=True)）必须补记 llm_calls，含 usage。"""
+    from app import db
+    from app.llm_client import _CompatCompletions
+
+    async def fake_acompletion(**_kw):
+        async def gen():
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="你"))], usage=None)
+            yield SimpleNamespace(
+                choices=[SimpleNamespace(delta=SimpleNamespace(content="好"))],
+                usage=SimpleNamespace(prompt_tokens=11, completion_tokens=7),
+            )
+
+        return gen()
+
+    monkeypatch.setattr("app.llm_client.litellm.acompletion", fake_acompletion)
+    cfg = {"key": "k", "model": "m", "provider": "openai", "base": "", "litellm_model": "openai/m"}
+    comp = _CompatCompletions(cfg, 30.0)
+    stream = await comp.create(model="m", messages=[{"role": "user", "content": "hi"}], stream=True)
+    chunks = [c async for c in stream]
+    assert len(chunks) == 2
+    rows = await db.fetch_all("SELECT kind, prompt_tokens, completion_tokens, status FROM llm_calls")
+    assert rows, "流式调用没有记入 llm_calls"
+    assert rows[-1]["prompt_tokens"] == 11 and rows[-1]["completion_tokens"] == 7
+    assert rows[-1]["status"] == "ok"
+
+
+async def test_stream_completion_traced_on_early_close(temp_db, monkeypatch) -> None:  # noqa: ARG001
+    """用户点停止 → agent_stream 调 stream.close()：也要落一条追踪。"""
+    from app import db
+    from app.llm_client import _CompatCompletions
+
+    async def fake_acompletion(**_kw):
+        async def gen():
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="半"))], usage=None)
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="句"))], usage=None)
+
+        return gen()
+
+    monkeypatch.setattr("app.llm_client.litellm.acompletion", fake_acompletion)
+    cfg = {"key": "k", "model": "m", "provider": "openai", "base": "", "litellm_model": "openai/m"}
+    stream = await _CompatCompletions(cfg, 30.0).create(
+        model="m", messages=[{"role": "user", "content": "hi"}], stream=True
+    )
+    first = await stream.__anext__()
+    assert first is not None
+    await stream.close()
+    rows = await db.fetch_all("SELECT status FROM llm_calls")
+    assert len(rows) == 1 and rows[0]["status"] == "ok"

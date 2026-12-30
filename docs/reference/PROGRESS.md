@@ -30,6 +30,7 @@
 | A-08 | 42 个只读工具逐个审计（种子库+空库双探针） | ✅ | `docs/agent-tools-audit.md`；修 `get_health_check` 空库满分 + 4 处时区口径；`test_agent_tools_audit.py` 5 条 |
 | A-09 | 意图路由回归集 | ✅ | `tests/test_route_regression.py` 228 条 / 7 类 100% 基线；修子串误伤（执行情况→行情、账户→账）、K 线与词表缺口 |
 | A-10 | 上下文 token 计量：多模态 list 不按 base64 算、计入 tool_calls；压缩后配对不变量测试 | ✅ | `context.py`；`test_context_compaction.py` +2 |
+| A-11 | LLM 用量与预算口径：流式成文未进 llm_calls → 补 `_TracedStream` 追踪 | ✅ | `llm_client.py`；`test_llm_trace.py` +2 |
 
 ## 第一梯队
 
