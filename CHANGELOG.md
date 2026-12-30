@@ -2,6 +2,13 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C3 · C3-01 克隆 Ghostfolio 并摸底）
+
+### 文档
+
+- 浅克隆 `ghostfolio/ghostfolio`（commit `87ebdc5`，AGPL-3.0，Nx monorepo：NestJS+Prisma+PostgreSQL / Angular）到 `reference/ghostfolio`（只读参考）。
+- 新增 `docs/reference/ghostfolio.md`：绩效计算器族（ROI/TWR/MWR/ROAI）、活动模型（BUY/SELL/DIVIDEND/INTEREST/FEE/LIABILITY）、portfolio 端点（performance/holdings/details/dividends/investments）、benchmarks、导出导入；对照现状给出 C3-02（TWR/XIRR/净资产时间线）、C3-03（配置构成/基准对照）、C3-04（分红/交易事件模型）、C3-05（仪表盘指标卡）落地清单。
+
 ## [未发布] - 2026-12-31（轨 C2 · C2-04 报表入口层级与信息架构）
 
 ### 新增
