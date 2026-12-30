@@ -1,5 +1,5 @@
 {
- "count": 495,
+ "count": 497,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -244,6 +244,7 @@
   "GET /api/studio/{kind}",
   "GET /api/subscriptions",
   "GET /api/tax/params",
+  "GET /api/tax/variables",
   "GET /api/threads/{thread_id}/context",
   "GET /api/transactions",
   "GET /api/trend",
@@ -463,6 +464,7 @@
   "POST /api/studio/{kind}/{asset_id}/toggle",
   "POST /api/subscriptions",
   "POST /api/subscriptions/post-due",
+  "POST /api/tax/evaluate",
   "POST /api/transactions",
   "POST /api/transactions/merge",
   "POST /api/transactions/{tx_id}/undo",
