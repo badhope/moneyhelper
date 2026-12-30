@@ -48,12 +48,43 @@ def count_tokens(text: str) -> int:
     return len(_get_enc().encode(text))
 
 
+def _content_text(content: object) -> str:
+    """把 message.content 归一成可计数的文本。
+
+    多模态 content 是 list（[{type:text}, {type:image_url, url: data:...base64}]）：
+    旧实现 str(content) 会把整段 base64 当文本算 token，几 KB 的图片直接算成上万
+    token，上下文预算瞬间「超窗」；这里只取 text 片段，图片按固定占位不计字符。
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, dict):
+                if part.get("type") == "text":
+                    parts.append(str(part.get("text") or ""))
+                elif part.get("type") == "image_url":
+                    parts.append("[image]")
+            elif isinstance(part, str):
+                parts.append(part)
+        return "\n".join(parts)
+    return "" if content is None else str(content)
+
+
 def count_messages_tokens(messages: list[dict]) -> int:
-    """计算一组 messages 的总 token 数（含每条 role 的固定开销）。"""
+    """计算一组 messages 的总 token 数（含 role 固定开销 + assistant 的 tool_calls）。"""
     total = 0
     for m in messages:
         total += 4
-        total += count_tokens(str(m.get("content", "")))
+        total += count_tokens(_content_text(m.get("content", "")))
+        # assistant(tool_calls) 的 name + arguments 也进模型输入，旧实现没算 → 预算低估
+        for tc in (m.get("tool_calls") or []):
+            fn = tc.get("function") if isinstance(tc, dict) else getattr(tc, "function", None)
+            if isinstance(fn, dict):
+                total += count_tokens(str(fn.get("name") or ""))
+                total += count_tokens(str(fn.get("arguments") or ""))
+            else:
+                total += count_tokens(str(fn or ""))
     return total
 
 
