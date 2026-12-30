@@ -119,10 +119,14 @@ async def _pending_confirm_context(
         return None
     try:
         created = datetime.fromisoformat(str(runs[0].get("created_at") or ""))
+        if created.tzinfo is None:
+            # 旧数据的 created_at 可能是不带时区的本地时间：补上本地时区，
+            # 否则 aware - naive 相减抛 TypeError，会把「确认」回执判断整条打断。
+            created = created.replace(tzinfo=datetime.now().astimezone().tzinfo)
         if datetime.now().astimezone() - created > timedelta(
             minutes=_PENDING_APPROVAL_TTL_MINUTES
         ):
             return None
-    except ValueError:
+    except (ValueError, TypeError):
         pass  # 时间戳异常不阻断（按未过期处理）
     return {"decision": decision, "question": str(runs[0].get("question") or "")}

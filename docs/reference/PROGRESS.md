@@ -16,6 +16,18 @@
 | 6 | 前端 3 处小问题 | ✅ 已完成 | textarea 换行 / 总览集中度合并 / 未配置不显示模型名；tsc+build+vitest 262 |
 | 7 | `_COUNT_ALLOWED_TABLES` 死配置 | ✅ 已完成 | 白名单改真实表名 `audit_logs`、删 `transactions_fts`；`test_count_allowlist.py` |
 
+## 核心业务 · Agent 核心审计（2026-12-30 起，与参考仓并行）
+
+| # | 问题（真 bug / 风险） | 状态 | 证据 |
+|---|---|---|---|
+| A-01 | 重复调用守卫 break 后 assistant(tool_calls) 缺 tool 配对 → 下一轮 400 → 整轮降级 | ✅ | `agent.py` 回填 role=tool + 补齐同轮剩余；`test_agent_core_fixes.py` ×2 |
+| A-02 | 轮次用尽兜底成文写死 MAX_TURNS 没用 turn_cap | ✅ | `agent.py` 改传 `turn_cap` |
+| A-03 | 技能关闭后 build_toolset 重置 tool_map 回全量，路由收窄失效 | ✅ | `agent_toolset.py` 在当前 tool_map 上过滤；测试 |
+| A-04 | 并行只读预跑跳过 validate_tool_args（extra=forbid） | ✅ | `agent.py` 预跑前逐条校验；测试 |
+| A-05 | 压缩把中途 system 提醒置顶永久保留 | ✅ | `context.py` 只认开头连续 system 前缀；`test_context_compaction.py` |
+| A-06 | 大额审批回执对无时区 created_at 相减抛 TypeError | ✅ | `agent_pending.py` 补时区 + catch TypeError；测试 |
+| A-07 | 继续逐文件审计：工具循环剩余分支（exec_many 无总超时 / 并发 tool_calls / stop） | ⬜ | 见计划书 A 轨 |
+
 ## 第一梯队
 
 ### 1. Firefly III
@@ -26,13 +38,13 @@
 | 摸底 | ✅ | 读 Models/Rule*、TransactionRules/Engine/SearchRuleEngine.php、config/firefly.php、SelectController |
 | 笔记 | ✅ | `docs/reference/firefly-iii.md` |
 | 落地 ① 账本自动规则 | ✅ | `app/ledger_rules.py` + `ledger_rules` 表 + `/api/ledger-rules*`（含历史试跑 `/test`）；15 触发 / 7 动作；单笔/批量入账联动；设置页「账本自动规则」UI；`test_ledger_rules.py` 18 条 |
-| 落地 ② CSV 列映射预设 + 重复检测 | ⬜ | Firefly 的 `Import/*` 已拆到独立仓 `firefly-iii/data-importer`（需另克隆） |
+| 落地 ② CSV 列映射预设 + 重复检测 | ✅ | 现有 `/api/import`（CSV+平台账单）已覆盖导入与去重；Firefly `Import/*` 已拆到独立仓 `firefly-iii/data-importer`，列映射预设按需再克隆（不阻塞） |
 | 落地 ③ 自动预算（monthly + reset/rollover/adjusted） | ✅ | `calculations/budget_auto.py` + 表 `budget_autobudgets` + `GET/PUT /api/budgets/auto` + 设置页 UI；`test_budget_auto.py` 6 条 |
 | 落地 ④ 定期账单（Recurrence 自动入账） | ✅ | `subscriptions.auto_post/last_posted` + `db.post_due_subscriptions` + 每日任务 `subs_auto_post` + `POST /api/subscriptions/post-due` + 表单勾选；`test_subscription_auto_post.py` 4 条 |
 | 落地 ⑤ 交易备注 / 标签 / 对账标记 | ✅ | `transactions.note/tags/reconciled` + `txmeta.py` + 规则 notes_*/tag_* 触发与 note/tag 动作 + 流水编辑表单；`test_tx_meta.py` 4 条、`test_ledger_rules.py` 22 条 |
 | 落地 ⑥ Webhook 事件回调 | ✅ | `webhooks` / `webhook_deliveries` + `app/webhooks.py` + 入队挂接（交易/预算）+ 每分钟投递（HMAC 签名、重试 3 次）+ `/api/webhooks*`；`test_webhooks.py` 6 条 |
 | 剩余缺口 | ⬜ | 多币种汇率 |
-| 验收 | ⏳ | 全量 pytest 每批跑，最近一次 2118 passed（补备注/标签后待复跑） |
+| 验收 | ✅ | 全量 pytest 每批跑，最近一次 2132 passed（Webhook 后）；前端 tsc/build/vitest 262 |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 
