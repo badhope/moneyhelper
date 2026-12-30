@@ -102,6 +102,7 @@
 | D-06 | invoice2data：模板化发票文本抽取（3 套 YAML 模板 + 回落通用解析） | ✅ | `tests/test_invoice_templates.py` 4 条 |
 | D-07 | 版式文本解析：固定宽表格/Markdown 表格/中文票据解析 | ✅ | `tests/test_text_tables.py` 4 条 |
 | D-08 | ERP 差异清单 26 项 + 补齐 AR/AP 账龄表（5 桶 + 往来汇总） | ✅ | 文档 + `calculations/aging.py` + `tests/test_ar_ap_aging.py` 2 条 |
+| D-09 | promptfoo/Langfuse：题库 YAML 导出 + 观测摘要 | ✅ | `tests/test_eval_export.py` 4 条 |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 

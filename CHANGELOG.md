@@ -2,6 +2,22 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（D-09 promptfoo 评测集导出与观测摘要）
+
+### 新增
+
+- **`backend/app/eval_export.py`**（D-09，对标 promptfoo 评测集与 Langfuse 观测摘要）：
+  - `expect_to_asserts(expect)`：把本地 `Expect` 判据翻译为 promptfoo assert——`contains→icontains`、`one_of→icontains-any`、`all_of`（纯文本 → `icontains-all`；含数字项 → `javascript` 相对容差比数）、`number→javascript`（负数题兼容「亏损/回撤」等无负号表述，与 `model_eval.judge` 同口径）、`none_of→javascript`（剔除「不是/不算/并非…」否定结构后查禁忌词）。
+  - `export_promptfoo(category, providers)`：整库或按分类导出 promptfoo 配置（`prompts: ["{{prompt}}"]`、默认 provider `openai:gpt-4o-mini`，可覆盖；每题一条 test：vars 含 id/category/prompt/weight/tags/expect_kind/expect_value/tolerance，metadata 含 id/category/weight/tags）；`to_promptfoo_yaml()` 输出 UTF-8 YAML。
+  - `summarize_observability(spans, runs)` / `observability_summary(limit)`：汇总进程内耗时 span（数量、错误总数、按 max_ms 降序、Top5 最慢）+ 最近 `eval_runs` 按 kind 聚合（count、平均/最佳/最新分数、最新模型）+ 题库总数，不编造未采样数据。
+- **路由**（`routes/evaluation.py`）：
+  - `GET /api/eval/promptfoo-export?category=&format=yaml|json&providers=a,b`：默认返回 `application/x-yaml` 配置；`format=json` 返回 `{ok,count,format,config}`；其他 format 400；
+  - `GET /api/eval/observability-summary?limit=1..200`：观测摘要。
+
+### 测试
+
+- 新增 `tests/test_eval_export.py` 4 条：五类 Expect → promptfoo assert（含 number 容差/负数方向词 JS、none_of 否定结构 JS、未知类型兜底）；整库导出字段齐备、分类过滤（risk 6 题）、自定义 providers、未知分类空 tests、YAML 往返与 dict 一致；`summarize_observability` 聚合（span 错误统计、Top5 最慢、按 kind 平均/最佳/最新、空输入）；两个路由（YAML 200 可解析、JSON 过滤 + providers、非法 format 400；写 span/失败 span + `record_eval` 后摘要含标签/错误数/最新评测/by_kind、limit=0 422）。
+
 ## [未发布] - 2026-12-31（D-08 ERP 差异清单 + 账龄表补缺）
 
 ### 新增

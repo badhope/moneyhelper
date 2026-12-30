@@ -1,5 +1,5 @@
 {
- "count": 510,
+ "count": 512,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -118,6 +118,8 @@
   "GET /api/eval/history",
   "GET /api/eval/leaderboard",
   "GET /api/eval/ledger",
+  "GET /api/eval/observability-summary",
+  "GET /api/eval/promptfoo-export",
   "GET /api/eval/questions",
   "GET /api/evaluate",
   "GET /api/execute/brokers",
