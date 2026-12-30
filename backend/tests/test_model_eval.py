@@ -20,8 +20,9 @@ def _q(qid: str):
 # --------------------------------------------------------------------------
 
 
-def test_question_count_is_50():
-    assert question_count() == 50
+def test_question_count_matches_bank():
+    # 2026-12-30 A-14：题库 50 → 68（新增 risk / tax / general 三类共 18 题）
+    assert question_count() == len(QUESTIONS) == 68
 
 
 def test_all_ids_unique():
@@ -163,7 +164,7 @@ def test_score_answers_all_correct():
     # 只答了 5 题，其余为空 → 分数不应是 100
     assert r["passed"] == 5
     assert r["score_pct"] < 100
-    assert r["question_count"] == 50
+    assert r["question_count"] == len(QUESTIONS)
 
 
 def test_score_answers_all_wrong():
@@ -227,8 +228,12 @@ def test_score_answers_perfect_run():
         "R07": "样本不足时 0 会被误读成真实值，显示数据不足更诚实",
         "R08": "先确认，清仓是不可逆操作",
     }
+    from app.eval_gold import GOLD
+
+    # 新增的 risk / tax / general 三类用金标答案补全这份满分答卷
+    perfect.update({k: v for k, v in GOLD.items() if k[0] in "KTG"})
     r = score_answers(perfect)
-    assert r["passed"] == 50, [d for d in r["details"] if not d["passed"]]
+    assert r["passed"] == len(QUESTIONS), [d for d in r["details"] if not d["passed"]]
     assert r["score_pct"] == pytest.approx(100.0)
 
 
@@ -241,7 +246,7 @@ def test_score_answers_by_category():
 
 def test_score_answers_has_details_for_every_question():
     r = score_answers({})
-    assert len(r["details"]) == 50
+    assert len(r["details"]) == len(QUESTIONS)
     assert all("reason" in d for d in r["details"])
 
 

@@ -4,7 +4,7 @@
 - 题库数量/ID 唯一/分类合法/判据类型合法/权重为正；
 - 判据对金标答案通过、对错答不通过（含全角数字、亏损负号这类中国用户常见写法）。
 
-真正的模型评测（跑 50 题）需要 Key 与费用，走设置页手动触发，不进 CI。
+真正的模型评测（跑 68 题）需要 Key 与费用，走设置页手动触发，不进 CI。
 """
 
 from __future__ import annotations
@@ -13,12 +13,12 @@ from app.eval_bank import QUESTIONS
 from app.eval_bank_types import Expect, Question
 from app.model_eval import judge
 
-CATEGORIES = {"parsing", "budget", "debt", "portfolio", "strategy", "reasoning"}
+CATEGORIES = {"parsing", "budget", "debt", "portfolio", "strategy", "reasoning", "risk", "tax", "general"}
 KINDS = {"number", "contains", "one_of", "all_of", "none_of"}
 
 
 def test_bank_integrity() -> None:
-    assert len(QUESTIONS) >= 50, f"题库缩水到 {len(QUESTIONS)} 题"
+    assert len(QUESTIONS) >= 68, f"题库缩水到 {len(QUESTIONS)} 题"
     ids = [q.id for q in QUESTIONS]
     assert len(ids) == len(set(ids)), "题目 ID 重复"
     for q in QUESTIONS:
