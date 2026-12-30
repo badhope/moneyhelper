@@ -272,6 +272,30 @@ async def trial_balance(
         return _bad(str(exc))
 
 
+@router.get("/api/gl/query/presets")
+async def gl_query_presets(scope: int = Depends(gl_read_scope)) -> Any:
+    """预设对照报表 SQL（试算平衡 / 月度发生额 / 凭证借贷不平清单）。"""
+    return {"presets": db.GL_QUERY_PRESETS}
+
+
+@router.post("/api/gl/query")
+async def gl_sql_query(
+    payload: dict[str, Any],
+    scope: int = Depends(gl_read_scope),
+) -> Any:
+    """只读 SQL 查询总账（内存 SQLite：accounts/periods/entries/entry_lines）。
+
+    body: {sql, limit?}；只允许单条 SELECT / WITH；写操作/系统表/危险函数被 authorizer 拒绝；
+    返回 {ok, columns, rows, row_count, truncated, elapsed_ms}。
+    """
+    p = payload or {}
+    try:
+        out = await db.gl_query(scope, p.get("sql"), p.get("limit", 200))
+    except ValueError as exc:
+        return _bad(str(exc))
+    return {"ok": True, **out}
+
+
 @router.get("/api/gl/beancount/export")
 async def export_beancount(scope: int = Depends(gl_read_scope)) -> Any:
     """导出总账为 `.beancount` 文本（open + 已过账 transaction；借正贷负，CNY）。"""

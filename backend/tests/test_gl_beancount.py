@@ -484,3 +484,122 @@ include "other.beancount"
     t = p["transactions"][0]
     assert t["description"] == "销售;收款"
     assert t["debit_cents"] == 100050 and t["credit_cents"] == 100050
+
+
+# ---------------- C1-06：Fava 类 SQL 查询（只读内存 SQLite） ----------------
+
+
+async def test_gl_sql_query_presets_and_selects(client) -> None:
+    _, token = await _user("c1-sql")
+    cash = await _account(client, token, "1001", "库存现金", "asset")
+    revenue = await _account(client, token, "4001", "营业收入", "income")
+    expense = await _account(client, token, "6601", "管理费用", "expense")
+    await _period(client, token, 2026, 11)
+    await _entry(client, token, "2026-11-15", [_line(cash, debit=1000), _line(revenue, credit=1000)], "收款")
+    await _entry(client, token, "2026-11-20", [_line(expense, debit=300), _line(cash, credit=300)], "付费用")
+    await _entry(client, token, "2026-11-21", [_line(cash, debit=1), _line(revenue, credit=1)], "草稿", post=False)
+
+    r = await client.get("/api/gl/query/presets", headers=_headers(token))
+    assert r.status_code == 200, r.text
+    presets = r.json()["presets"]
+    assert [p["id"] for p in presets] == ["trial_balance", "monthly", "unbalanced"]
+
+    # 三个预设都能跑通
+    for p in presets:
+        r = await client.post("/api/gl/query", json={"sql": p["sql"]}, headers=_headers(token))
+        assert r.status_code == 200, (p["id"], r.text)
+        assert r.json()["ok"] is True
+
+    # 试算平衡预设：现金 借 1000 贷 300 余 700；草稿不计入
+    tb_sql = next(p["sql"] for p in presets if p["id"] == "trial_balance")
+    d = (await client.post("/api/gl/query", json={"sql": tb_sql}, headers=_headers(token))).json()
+    assert d["columns"] == ["code", "name", "type", "debit", "credit", "balance"]
+    by_code = {row[0]: row for row in d["rows"]}
+    assert by_code["1001"][3] == 1000.0 and by_code["1001"][4] == 300.0 and by_code["1001"][5] == 700.0
+    assert by_code["4001"][5] == -1000.0 and by_code["6601"][5] == 300.0
+
+    # 月度预设
+    m_sql = next(p["sql"] for p in presets if p["id"] == "monthly")
+    d = (await client.post("/api/gl/query", json={"sql": m_sql}, headers=_headers(token))).json()
+    assert d["rows"] == [["2026-11", 1300.0, 1300.0]]  # 草稿不算
+
+    # 不平清单：正常为空
+    u_sql = next(p["sql"] for p in presets if p["id"] == "unbalanced")
+    d = (await client.post("/api/gl/query", json={"sql": u_sql}, headers=_headers(token))).json()
+    assert d["rows"] == []
+
+    # 普通 SELECT / WITH / JOIN 聚合
+    r = await client.post(
+        "/api/gl/query",
+        json={"sql": "SELECT code, name FROM accounts ORDER BY code"},
+        headers=_headers(token),
+    )
+    d = r.json()
+    assert d["columns"] == ["code", "name"]
+    assert d["rows"] == [["1001", "库存现金"], ["4001", "营业收入"], ["6601", "管理费用"]]
+
+    r = await client.post(
+        "/api/gl/query",
+        json={
+            "sql": "SELECT e.status, COUNT(*) AS n FROM entries e GROUP BY e.status ORDER BY e.status"
+        },
+        headers=_headers(token),
+    )
+    assert r.json()["rows"] == [["draft", 1], ["posted", 2]]
+
+    r = await client.post(
+        "/api/gl/query",
+        json={"sql": "WITH t AS (SELECT 1 AS x, 2 AS y) SELECT x + y AS s FROM t"},
+        headers=_headers(token),
+    )
+    assert r.status_code == 200 and r.json()["rows"] == [[3]]
+
+    # 行数上限 + truncated
+    r = await client.post(
+        "/api/gl/query",
+        json={"sql": "SELECT id FROM entry_lines ORDER BY id", "limit": 2},
+        headers=_headers(token),
+    )
+    d = r.json()
+    assert d["row_count"] == 2 and d["truncated"] is True
+
+    # 租户隔离：另一个用户查不到本租户科目
+    _, token2 = await _user("c1-sql-other")
+    r = await client.post(
+        "/api/gl/query", json={"sql": "SELECT code FROM accounts"}, headers=_headers(token2)
+    )
+    assert r.status_code == 200 and r.json()["rows"] == []
+
+
+async def test_gl_sql_query_is_readonly(client) -> None:
+    _, token = await _user("c1-sql-ro")
+    await _account(client, token, "1001", "库存现金", "asset")
+    await _period(client, token, 2026, 11)
+
+    bad = [
+        "DELETE FROM accounts",
+        "UPDATE accounts SET name='x'",
+        "INSERT INTO accounts(id,code,name,type) VALUES(9,'x','x','asset')",
+        "DROP TABLE accounts",
+        "CREATE TABLE x(y)",
+        "PRAGMA table_info(accounts)",
+        "ATTACH DATABASE ':memory:' AS other",
+        "VACUUM",
+        "SELECT 1; DROP TABLE accounts",
+        "SELECT * FROM sqlite_master",
+        "SELECT * FROM sqlite_schema",
+        "SELECT load_extension('evil')",
+        "SELECT 1 -- comment ok\n; DELETE FROM accounts",
+        "",
+        "   ",
+    ]
+    for sql in bad:
+        r = await client.post("/api/gl/query", json={"sql": sql}, headers=_headers(token))
+        assert r.status_code == 400, f"{sql!r} → {r.status_code} {r.text[:120]}"
+
+    # 表还在（没被任何注入删掉）
+    accounts = (await client.get("/api/gl/accounts", headers=_headers(token))).json()["accounts"]
+    assert [a["code"] for a in accounts] == ["1001"]
+    # 无 token → 401
+    r = await client.post("/api/gl/query", json={"sql": "SELECT 1"})
+    assert r.status_code == 401
