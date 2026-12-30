@@ -2,6 +2,23 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（D-06 invoice2data 模板化发票抽取）
+
+### 新增
+
+- **`backend/app/calculations/invoice_templates.py`**（D-06，对标 invoice2data 的 YAML 模板 + 字段正则抽取）：
+  - 内置 3 套 YAML 模板：`vat_electronic`（增值税电子/普通发票 9 字段：发票代码/号码/日期/购销方/价税合计/税额/税率/项目）、`vat_special`（增值税专用发票）、`receipt`（收据/小票：单号/日期/商户/合计）。
+  - `list_templates()` 列出 `{name, description, keywords, fields}`；`extract_invoice(text, template=None)` 指定模板或按关键词命中数自动选模板，取匹配字段最多者；统一归一化（日期 `YYYY-MM-DD`、金额两位小数、代码/号码去非数字、空白折叠、长文本截断），输出 `{template, fields, matched, missing, confidence}`（high/medium/low 由号码+日期+金额是否齐全判定）。
+  - 全部模板不命中时回落到既有 `import_parsers.invoice.parse_invoice_text`，返回 `template=None, fallback="parse_invoice_text", warnings`，不编造字段。
+  - 非法输入：空/非字符串 `text` 报 `ValueError`；未知模板名报 `ValueError` 并列出可选模板。
+- **路由**（`routes/finance_tax.py`）：
+  - `GET /api/finance/invoice-templates`：模板列表与数量；
+  - `POST /api/finance/invoice-extract`：body `{text, template?}` → 抽取结果（`ok: true` + 上述字段）；模板不存在或文本为空返回 400。
+
+### 测试
+
+- 新增 `tests/test_invoice_templates.py` 4 条：模板清单与电子普票 9 字段全量抽取（日期/金额/税率归一化）；收据（单号去连字符）、专票自动识别与显式模板、部分字段缺失的 medium/low 置信度；无关键词回落通用解析（`template=None`、缺金额进入 warnings）、未知模板/空文本/自定义模板 `ValueError`；两个路由（未登录 401、模板列表 3 套、抽取成功、未知模板/空白文本 400、指定模板抽取收据）。
+
 ## [未发布] - 2026-12-31（轨 D · D-05 OCR 队列 + 文档自动标签（对标 paperless-ngx））
 
 ### 新增
