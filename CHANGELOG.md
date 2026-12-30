@@ -2,6 +2,19 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-07：工具执行超时与健壮性）
+
+### 修复
+
+- **工具调用没有超时预算（整轮问答可能无限挂死）**：`tool_exec.exec_tool` 用 `asyncio.wait_for` 加单次超时（`TOOL_TIMEOUT` 环境变量，默认 60s，夹 5–300s）；超时主动中止、不重试，回填模型可读的「工具执行超时：…」；同批并发 `exec_many` 每个调用独立超时，一个卡死不影响其他结果。工具自身抛的 `TimeoutError` 仍按瞬时故障重试（原行为）。
+- **工具实现返回非 str（None / dict / list）直接 TypeError**：`_as_text` 统一归一（None →「（工具返回为空）」，dict/list → JSON）。
+- **子代理跳过入参校验**：`agent_subagent.run_task` 调工具前也过 `validate_tool_args`（extra=forbid），非法参数回填「参数校验失败」。
+- **`delegate_read` 收到合法 JSON 但非对象参数（如 `[1,2]`）**：`(task_args or {}).get` 抛 AttributeError 把整轮打崩 → 已改为 dict 判定。
+
+### 测试
+
+- `tests/test_tool_exec.py` +4（超时不重试、并发隔离、非 str 归一、`TOOL_TIMEOUT` 环境变量）；`tests/test_agent_subagent.py` +1（子代理入参校验）；`tests/test_agent_core_fixes.py` +1（delegate_read 畸形参数）。每条均验证过修复前失败、修复后通过。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计第一批：6 个真 bug）
 
 ### 修复

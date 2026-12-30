@@ -67,3 +67,22 @@ async def test_run_task_tool_then_summary(temp_db, monkeypatch) -> None:  # noqa
 
 async def test_run_task_without_tools_is_safe() -> None:
     assert "没有可用" in await agent_subagent.run_task(CFG, "查点东西", [], {})
+
+
+async def test_subagent_validates_tool_args(temp_db, monkeypatch) -> None:  # noqa: ARG001
+    """子代理调工具前也要过 validate_tool_args：多余字段被拦下并回填「参数校验失败」。"""
+    seen: list[dict] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append(body)
+        tool_msgs = [m for m in body["messages"] if m["role"] == "tool"]
+        if not tool_msgs:
+            return _chat_resp(tool_calls=[_tc("get_trend", {"months": 3, "evil": "x"}, call_id="c1")])
+        return _chat_resp(content="无结论")
+
+    _inject(monkeypatch, handler)
+    brief = await agent_subagent.run_task(CFG, "看看趋势", READ_TOOLS, ALLOWED_IMPL)
+    assert brief == "无结论"
+    tool_msg = [m for m in seen[-1]["messages"] if m["role"] == "tool"][-1]
+    assert "参数校验失败" in tool_msg["content"]

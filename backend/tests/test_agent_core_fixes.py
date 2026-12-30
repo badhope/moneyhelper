@@ -210,3 +210,19 @@ async def test_pending_confirm_context_accepts_naive_timestamp(temp_db) -> None:
     ctx = await _pending_confirm_context("确认", tid)
     assert ctx is not None
     assert ctx["decision"] == "confirm"
+
+async def test_delegate_read_malformed_args_does_not_crash(patch_model, monkeypatch) -> None:
+    """delegate_read 的 arguments 是合法 JSON 但不是对象（"[1,2]"）时不能把整轮打崩。"""
+    async def fake_run_task(*_a, **_k):
+        return "子代理结果"
+
+    monkeypatch.setattr(agent.agent_subagent, "run_task", fake_run_task)
+    tc = SimpleNamespace(
+        id="d1", type="function",
+        function=SimpleNamespace(name="delegate_read", arguments="[1,2]"),
+    )
+    fake = patch_model([_assistant(tool_calls=[tc]), _assistant("答")])
+    out = await agent.run_agent("深研一下", _noop_emit, [], "zh")
+    assert out["answer"].strip() == "答"
+    msgs = fake.calls[1]["messages"]
+    assert any(m.get("role") == "tool" and m.get("tool_call_id") == "d1" for m in msgs)

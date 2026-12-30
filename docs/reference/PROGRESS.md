@@ -26,7 +26,7 @@
 | A-04 | 并行只读预跑跳过 validate_tool_args（extra=forbid） | ✅ | `agent.py` 预跑前逐条校验；测试 |
 | A-05 | 压缩把中途 system 提醒置顶永久保留 | ✅ | `context.py` 只认开头连续 system 前缀；`test_context_compaction.py` |
 | A-06 | 大额审批回执对无时区 created_at 相减抛 TypeError | ✅ | `agent_pending.py` 补时区 + catch TypeError；测试 |
-| A-07 | 继续逐文件审计：工具循环剩余分支（exec_many 无总超时 / 并发 tool_calls / stop） | ⬜ | 见计划书 A 轨 |
+| A-07 | 工具循环剩余分支：工具无超时预算、非 str 返回、子代理跳过入参校验、delegate_read 畸形参数 | ✅ | `tool_exec.py`（`TOOL_TIMEOUT`/`_await_bounded`/`_as_text`/`exec_many timeout`）、`agent_subagent.py`、`agent.py`；测试 +6 |
 
 ## 第一梯队
 

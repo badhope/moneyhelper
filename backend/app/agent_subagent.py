@@ -16,6 +16,7 @@ import litellm
 from .agent_tooling import READ_TOOLS
 from .llm_stream import _kwargs, _trace
 from .tool_exec import exec_tool
+from .tool_schemas import validate_tool_args
 
 DELEGATE_TOOL: dict[str, Any] = {
     "type": "function",
@@ -105,9 +106,14 @@ async def run_task(
                         args = {}
                 except json.JSONDecodeError:
                     args = {}
-                # 与主循环共用同一个执行器（瞬时重试/截断/耗时一致，不维护第二套）
-                _status, out, _ms, _exc = await exec_tool(name, args, fn, retry=True)
-                out = str(out)[:_MAX_RESULT]
+                # 与主循环共用同一个执行器（瞬时重试/截断/耗时一致，不维护第二套）；
+                # 入参校验也不能少：子代理旧实现直接跳过 validate_tool_args（extra=forbid）
+                clean, verr = validate_tool_args(name, args)
+                if clean is None:
+                    out = verr or "参数校验失败"
+                else:
+                    _status, out, _ms, _exc = await exec_tool(name, clean, fn, retry=True)
+                    out = str(out)[:_MAX_RESULT]
             messages.append({"role": "tool", "tool_call_id": c.id, "content": out})
     # 轮次用尽：让子代理就已有结果收口一次（不带工具，避免再发散）
     try:

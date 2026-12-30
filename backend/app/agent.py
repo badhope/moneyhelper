@@ -465,7 +465,11 @@ async def run_agent(    question: str,
             if name == "delegate_read":
                 try:
                     task_args = json.loads(tc.function.arguments or "{}")
-                    task = str((task_args or {}).get("task") or "")[:500]
+                    # 模型可能传合法 JSON 但不是对象（如 "[1,2]"）：不校验会 AttributeError
+                    # 抛出 run_agent → 整轮问答降级成模板。
+                    if not isinstance(task_args, dict):
+                        task_args = {}
+                    task = str(task_args.get("task") or "")[:500]
                 except json.JSONDecodeError:
                     task = ""
                 await emit({
