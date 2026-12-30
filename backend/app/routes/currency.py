@@ -15,14 +15,15 @@ router = APIRouter()
 
 # 公开汇率源：ECB 参考汇率（免密钥，支持以 CNY 为 base）。
 # 仅用于「联网刷新」快捷录入；拉不到就 502 并提示手动录入，记账主链路不依赖网络。
-_FX_PROVIDER_URL = "https://api.frankfurter.app/latest"
+# 2026-12 起老域名 api.frankfurter.app 会 301 到 api.frankfurter.dev/v1，直接用新域名 + 跟随重定向。
+_FX_PROVIDER_URL = "https://api.frankfurter.dev/v1/latest"
 
 
 async def _fetch_remote_rates(base: str) -> tuple[str, dict[str, float]]:
     """拉取「1 base = ? 各币种」；返回 (数据日期, {币种: 汇率})。测试可 monkeypatch。"""
     import httpx
 
-    async with httpx.AsyncClient(timeout=8.0) as client:
+    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
         resp = await client.get(_FX_PROVIDER_URL, params={"from": base})
         resp.raise_for_status()
         data = resp.json()

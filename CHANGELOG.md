@@ -2,6 +2,11 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（修复 · 汇率联网刷新源域名 301）
+
+- `_FX_PROVIDER_URL` 改为 `https://api.frankfurter.dev/v1/latest`（老域名 `api.frankfurter.app` 已 301 重定向，`httpx` 默认不跟随 → 联网刷新必失败）+ `follow_redirects=True` 兜底。
+- `tests/test_endpoint_health.py`：端点健康探测把 `/api/currency/rates/refresh` 加入「会真实外呼」跳过名单（空 body 与有效 body 两个用例都跳过；成功/失败路径由 `test_currency_api.py` monkeypatch 覆盖）。
+
 ## [未发布] - 2026-12-30（轨 B · B-02 对标 firefly-iii/data-importer：CSV 列映射预设与重复检测）
 
 ### 新增
