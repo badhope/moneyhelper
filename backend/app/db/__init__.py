@@ -271,6 +271,7 @@ from .gl_assertions import (
     gl_list_assertions,
 )
 from .gl_beancount import gl_export_beancount, gl_import_beancount
+from .gl_query import QUERY_PRESETS as GL_QUERY_PRESETS, gl_query
 from .thread_context import (
     delete_chat_project,
     get_chat_project,
@@ -626,6 +627,8 @@ __all__ = [
     "gl_delete_assertion",
     "gl_export_beancount",
     "gl_import_beancount",
+    "gl_query",
+    "GL_QUERY_PRESETS",
     "gl_list_assertions",
     "gl_close_period",
     "gl_create_account",

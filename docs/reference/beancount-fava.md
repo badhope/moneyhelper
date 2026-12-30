@@ -54,8 +54,13 @@
 - 不做 `pad` 自动补账（自动生成调整凭证会改账，越合规边界；只做断言 + 差异报告，由人决定是否补凭证）；
 - 不引入 beanquery/Fava 依赖（只读其表结构思路，自己用标准库 sqlite3 实现只读查询）。
 
-## 6. C1 证据（待 C1-02~06 完成后补齐）
+## 6. C1 完成证据
 
-- 测试：`backend/tests/test_gl_beancount.py`（待写）
-- 文档：`docs/reference/PROGRESS.md`、`CHANGELOG.md`
-- 路由快照：`docs/openapi-routes.snapshot.json`（待更新）
+- **C1-02**：`db/gl_entries_report.py`（试算平衡期初+本期+期末、`gl_integrity_check`）、`GET /api/gl/integrity`；测试 `test_gl_beancount.py::test_trial_balance_opening_and_closing` / `test_gl_integrity_ok_then_detects_dirty_entry`
+- **C1-03**：`db/gl_assertions.py`、`calculations/gl.py::to_signed_cents / balance_tolerance_cents`、`/api/gl/assertions*`；测试 `test_signed_cents_and_tolerance_rules` / `test_balance_assertion_report_and_crud`
+- **C1-04**：`calculations/cost_basis.py`、`POST /api/positions/cost-basis`；测试 `test_cost_basis_four_methods` / `test_cost_basis_hifo_tie_and_full_close` / `test_cost_basis_api`
+- **C1-05**：`calculations/beancount_text.py`、`db/gl_beancount.py`、`GET /api/gl/beancount/export`、`POST /api/gl/beancount/import`；测试 `test_beancount_export_and_roundtrip_import` / `test_beancount_import_rejections` / `test_parse_beancount_ignores_other_directives`
+- **C1-06**：`db/gl_query.py`、`GET /api/gl/query/presets`、`POST /api/gl/query`；测试 `test_gl_sql_query_presets_and_selects` / `test_gl_sql_query_is_readonly`
+- 路由快照：`docs/openapi-routes.snapshot.json` 477 → 481 条（C1-02..06 合计 +8 条，C1-01 时 473）
+- 文档：`CHANGELOG.md`、`docs/reference/PROGRESS.md`、计划书 C1 表全部 ✅
+- 未引入任何 Beancount/Fava 依赖、未复制 GPL 代码（只学做法）。

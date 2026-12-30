@@ -2,6 +2,22 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 C1 · C1-06 Fava 类 SQL 查询：只读内存 SQLite 查总账 + 预设对照报表）
+
+### 新增
+
+- **`app/db/gl_query.py`**（对标 Fava 的 BQL 查询壳思路：把账本摆平成表用 SQL 查，纯标准库 sqlite3，不引入 beanquery）：
+  - 每次查询把当前租户的 `accounts / periods / entries / entry_lines` 装进内存 SQLite（`asyncio.to_thread` 执行）；
+  - **只读四道闸**：① 语法层只允许单条 `SELECT`/`WITH`、无分号多语句；② SQLite authorizer 只放行 `SELECT/READ/FUNCTION/RECURSIVE`（写、DDL、PRAGMA、ATTACH、事务控制全拒）；③ 拒绝读 `sqlite_*` 系统表、拒绝 `load_extension/readfile/writefile/edit`；④ `PRAGMA trusted_schema=OFF` + 操作数上限（20 万）与 5 秒超时打断；
+  - 行数上限默认 200（最多 1000），返回 `truncated` 标记 + `elapsed_ms`；
+  - `QUERY_PRESETS` 三条对照报表：试算平衡（按科目）、月度发生额、凭证借贷不平清单。
+- **路由**：`GET /api/gl/query/presets`（`gl:read`）；`POST /api/gl/query`（`gl:read`，body `{sql, limit?}` → `{ok, columns, rows, row_count, truncated, elapsed_ms}`；非法 400）。
+- 路由快照 479 → 481 条。
+
+### 测试
+
+- `tests/test_gl_beancount.py` +2：三条预设全跑通且数值正确（现金 1000/300/700、收入 -1000、费用 300；月度 1300/1300 不含草稿；不平清单为空）、普通 SELECT/WITH/JOIN 聚合、行数上限与 truncated、租户隔离；只读攻击面 15 条（DELETE/UPDATE/INSERT/DROP/CREATE/PRAGMA/ATTACH/VACUUM/多语句/sqlite_master/load_extension/注释后注入/空 SQL）全部 400 且表未被破坏；无 token 401。
+
 ## [未发布] - 2026-12-30（轨 C1 · C1-05 `.beancount` 导出 / 导入（与 Fava 互通））
 
 ### 新增

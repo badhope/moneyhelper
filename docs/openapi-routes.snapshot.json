@@ -1,5 +1,5 @@
 {
- "count": 479,
+ "count": 481,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -152,6 +152,7 @@
   "GET /api/gl/entries/{entry_id}",
   "GET /api/gl/integrity",
   "GET /api/gl/periods",
+  "GET /api/gl/query/presets",
   "GET /api/gl/trial-balance",
   "GET /api/goals",
   "GET /api/health",
@@ -353,6 +354,7 @@
   "POST /api/gl/entries/{entry_id}/reverse",
   "POST /api/gl/periods",
   "POST /api/gl/periods/{period_id}/close",
+  "POST /api/gl/query",
   "POST /api/goals",
   "POST /api/history/clear",
   "POST /api/history/truncate",
