@@ -76,6 +76,9 @@ class PlanState:
             )
             if len(steps) >= MAX_STEPS:
                 break
+        if not steps:
+            # 全是畸形项（缺 title / 不是对象）：不能把已有计划清空，返回提示让模型重试
+            return "未收到有效计划项（每项需要非空 title）。计划保持不变，请重试。"
         self.steps = steps
         done = sum(1 for s in steps if s["status"] == "done")
         return f"计划已更新：{len(steps)} 步，完成 {done} 步。继续执行未完成项，每完成一步回来标记 done。"

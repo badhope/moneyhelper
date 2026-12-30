@@ -2,6 +2,17 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-17：计划 / 子代理 / Hook 边界）
+
+### 修复
+
+- **畸形 `todo_write` items 清空已有计划**：全是不合法项（缺 title / 不是对象）时旧实现会把 `steps` 置空并回「计划已更新：0 步」；现在返回「未收到有效计划项…计划保持不变」并保留旧计划。
+- **`delegate_read` 空 task**：子代理直接回「缺少任务描述」指引，不再拿空问题去调模型。
+
+### 测试
+
+- 新增 `tests/test_agent_boundaries.py` 3 条：畸形 items 保留旧计划、空 task 指引、Studio pre_tool Hook 抛异常不阻断工具循环（Hook 故障按放行）。前两条修复前失败。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-18：流式输出健壮性）
 
 ### 修复
