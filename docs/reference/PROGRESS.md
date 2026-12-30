@@ -75,6 +75,7 @@
 | C4-01 | OpenFisca 参考仓浅克隆 + `docs/reference/openfisca.md` 对照笔记（机制/差异矩阵/C4-02~04 映射） | ✅ | 参考仓 `openfisca-core@294e986` |
 | C4-02 | 税算参数 YAML 化：`calculations/tax_params.yaml` + `tax_params.py`（校验/缓存/版本/重载），iit/cit/vat/payroll 常量从 YAML 派生；`GET /api/tax/params` | ✅ | `test_tax_params.py` 4 条；路由快照 495 条 |
 | C4-03 | 税算变量依赖图：`calculations/tax_variables.py`（67 变量注册表 + Kahn 拓扑排序 + 环检测 + `evaluate_tax` 四税种求值）；`GET /api/tax/variables`、`POST /api/tax/evaluate` | ✅ | `test_tax_variables.py` 5 条；路由快照 497 条 |
+| C4-04 | 税算单测集：`tests/test_tax_params.py`（参数校验 + YAML 驱动 + 个税 7 档临界 + 增值税/企税/工资边界 + 版本一致性） | ✅ | `test_tax_params.py` 5 条 + `test_tax_variables.py` 5 条 |
 
 ## 第一梯队
 
