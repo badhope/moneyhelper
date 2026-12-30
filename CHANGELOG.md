@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 D · D-02 多源行情聚合降级（对标 OpenBB provider 链））
+
+### 新增
+
+- **`backend/app/quotes_fallback.py`**（D-02，对标 OpenBB provider 链）：`fetch_quotes_with_fallback(symbols, providers, snapshot=None, timeout_s=8.0)` —— 去重去空后按优先级逐源请求，**只向下一源要上一源没补上的标的**（部分覆盖可聚合）；无效价（≤0/非数字/NaN）丢弃；单源异常/超时（`asyncio.wait_for`）/返回非对象全部降级不中断，逐源记录 `attempts`（provider、请求数、命中数、命中标的、错误、耗时 ms）；剩余标的回落快照价并标 `source="snapshot"`；返回 `{quotes, sources, attempts, missing, providers_used, degraded}`。
+- **接入 `quotes.live_quotes`**：东财 → 新浪 走聚合链，仍缺用快照补齐；`last_source()` 支持 `eastmoney+sina` 混合来源；新增 `quotes.last_attempts()` 诊断；离线/snapshot 模式行为不变。
+- **路由** `GET /api/market/quotes/fallback`：返回 provider 优先级、最近一次来源与逐源尝试记录。
+
+### 测试
+
+- 新增 `tests/test_quotes_fallback.py` 5 条：部分覆盖聚合（p1 给 A、B 为负价被弃，p2 只被请求 B/C/D 并给 B/C，p3 只被请求 D 未补上 → 快照 D；来源映射、attempts、degraded）；首源全命中不再调用第二源；异常/超时/返回非对象/全无效价与 missing；`live_quotes` 走通混合来源 `eastmoney+sina`、快照补齐与诊断路由；既有 `tests/test_quotes.py` 全过。
+
 ## [未发布] - 2026-12-31（轨 D · D-01 信封预算结转（对标 Actual Budget））
 
 ### 新增

@@ -95,6 +95,7 @@
 | 剩余缺口 | ⬜ | 多币种汇率 |
 | 验收 | ✅ | 全量 pytest 每批跑，最近一次 2132 passed（Webhook 后）；前端 tsc/build/vitest 262 |
 | D-01 | 信封预算结转：`calculations/budget_rollover.py`（positive/all/none 三模式、base_budgets 基础额度、totals/overspent/carried）；`GET/POST /api/budgets/rollover` | ✅ | `tests/test_budget_rollover.py` 3 条 |
+| D-02 | 多源行情聚合降级：`quotes_fallback.py`（逐源只补缺口 + 超时/异常降级 + 快照兜底 + 逐源 attempts 诊断）；接入 `live_quotes`；`GET /api/market/quotes/fallback` | ✅ | `tests/test_quotes_fallback.py` 5 条 + `test_quotes.py` 全过 |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 
