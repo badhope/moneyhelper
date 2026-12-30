@@ -30,6 +30,7 @@ import { IdentityCard } from "@/components/dashboard/IdentityCard";
 import { NetWorthTrendCard } from "@/components/dashboard/NetWorthTrendCard";
 import { HealthScoreCard } from "@/components/dashboard/HealthScoreCard";
 import { ReturnsCard } from "@/components/dashboard/ReturnsCard";
+import { PerformanceCards } from "@/components/PerformanceCards";
 import { CashflowWaterfallCard } from "@/components/dashboard/CashflowWaterfallCard";
 import { ExpenseTreemapCard } from "@/components/dashboard/ExpenseTreemapCard";
 import { SubscriptionTimelineCard } from "@/components/dashboard/SubscriptionTimelineCard";
@@ -752,6 +753,9 @@ export function Dashboard({
         <HealthScoreCard />
         <ReturnsCard months={6} />
       </div>
+
+      {/* 组合绩效：TWR / XIRR(MWR) / 最大回撤 / 年化（基于净资产快照，C3-05 对标 Ghostfolio） */}
+      <PerformanceCards days={365} />
 
       {/* 现金流与支出结构：瀑布看"钱从哪来到哪去"，树图看"哪类支出最大" */}
       <div className="grid gap-3 lg:grid-cols-2">

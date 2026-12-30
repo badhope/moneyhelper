@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C3 · C3-05 总览页组合绩效指标卡）
+
+### 新增
+
+- **`frontend/src/lib/api/performance.ts`**：`getPortfolioPerformance(days)`（GET `/api/portfolio/performance`）、`calcPerformance(snapshots, flows)`（POST `/api/calculations/performance`）与 `PerformanceResult` 类型。
+- **`frontend/src/components/PerformanceCards.tsx`**：TWR / 资金加权 XIRR(MWR) / 最大回撤 / 年化 四格指标卡；加载骨架、不可用说明（透传后端 reason，不渲染假数字）、失败提示；`fetcher` 可注入便于测试。
+- 接入总览页 `Dashboard.tsx`（收益卡之后）；中英文各 +8 个 `perf.*` 文案键。
+
+### 测试
+
+- `frontend/src/components/PerformanceCards.test.tsx` 3 条：可用数值渲染（含符号百分比）、不可用展示原因且不出指标格、加载失败提示。tsc 0 错。
+
 ## [未发布] - 2026-12-31（轨 C3 · C3-04 交易事件重放：BUY / SELL / DIVIDEND / INTEREST / FEE）
 
 ### 新增
