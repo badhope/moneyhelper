@@ -44,7 +44,12 @@ def _is_real_date(d: str) -> bool:
 
 
 def parse_csv(content: str) -> dict:
-    """解析 CSV 文本 → {columns: [...], rows: [[...], ...]}（跳过空行）。"""
+    """解析 CSV 文本 → {columns: [...], rows: [[...], ...]}（跳过空行）。
+
+    开头 BOM（\ufeff，Excel/支付宝导出常见）先剥掉，否则首列表头会带不可见字符
+    （前端列名下拉显示成「\ufeff交易时间」）。
+    """
+    content = str(content or "").lstrip("\ufeff")
     try:
         reader = csv.reader(io.StringIO(content))
         lines = [row for row in reader if any(str(c).strip() for c in row)]

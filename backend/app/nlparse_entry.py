@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date
 
 from .nlparse_date import _parse_date
 from .nlparse_item import (
@@ -14,6 +14,7 @@ from .nlparse_item import (
     _clean_item,
 )
 from .nlparse_lexicon import CATEGORY_KEYWORDS, INCOME_KEYWORDS, _parse_amount
+from .tz import today_cn
 
 
 def parse_many(text: str) -> list[dict] | None:
@@ -54,7 +55,7 @@ def parse(text: str) -> dict | None:
     if not t:
         return None
 
-    today = datetime.now().astimezone().date()
+    today = today_cn()
     d, rest = _parse_date(t, today)
     amount = _parse_amount(rest)
     if amount is None:
@@ -94,7 +95,7 @@ async def parse_with_ai(text: str) -> dict | None:
     """AI 兜底：交给配置的模型解析，严格校验后返回；失败返回 None。"""
     from . import llm
 
-    today = datetime.now().astimezone().date().isoformat()
+    today = today_cn().isoformat()
     system = (
         "你是记账解析器。从用户的一句话里提取 JSON，字段："
         '{"type":"expense|income","category":"餐饮|居住|交通|购物|订阅|投资|还款|收入|其他",'
@@ -122,8 +123,8 @@ async def parse_with_ai(text: str) -> dict | None:
         try:
             date.fromisoformat(d)
         except ValueError:
-            parsed_d, _ = _parse_date(text, datetime.now().astimezone().date())
-            d = parsed_d or datetime.now().astimezone().date().isoformat()
+            parsed_d, _ = _parse_date(text, today_cn())
+            d = parsed_d or today_cn().isoformat()
         amount = abs(amount) if data.get("type") == "income" else -abs(amount)
         return {"date": d, "item": item, "category": cat, "amount": amount}
     except Exception:  # noqa: BLE001 — 模型输出不规整时回退规则结果
