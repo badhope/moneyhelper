@@ -2,6 +2,17 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-15：记忆召回质量）
+
+### 修复
+
+- **BM25 召回的单字虚词噪声**：中文单字 token 里的虚词（我/的/是/了/吗…）几乎和任何记忆都有重合 →「我是谁」召回全部 5 条无关记忆、「我周末喜欢干嘛」召回 5 条里只有 1 条相关。单字 token 过滤虚词集合 `_STOP_SINGLE`（双字 token 与实词单字保留）。
+- **`memory_retrieve` 结果带 `score`**：旧实现返回原始行，`mem.recall` 承诺的 `score` 恒为 0。
+
+### 测试
+
+- 新增 `tests/test_memory_quality.py` 4 条：代词问句空召回、虚词问句只命中相关 1 条、相关问句排名与 score、中英混合（etf 定投）。修复前 3 条失败。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-14：评测集 50→68 题 + 金标基线 100%）
 
 ### 新增

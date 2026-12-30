@@ -34,6 +34,7 @@
 | A-12 | 错误降级链审查：终答流超时改跟 LLM_TIMEOUT；run_graph docstring 纠正；AgentUnavailable/stop/三层超时核对 | ✅ | `agent_stream.py`、`agent_graph_run.py`；`test_agent_wrapup_budget.py` +1 |
 | A-13 | 并发安全：pending 连接线程锁、`_register_hitl` 淘汰序、并发两问事件隔离 | ✅ | `agent_pending.py`、`agent_graph_run.py`；`test_concurrency_audit.py` 3 条 |
 | A-14 | Agent 评测集：50→68 题（+risk/tax/general 各 6）、金标答案基线与判分器 100% 校验 | ✅ | `eval_bank_q_core.py`、`eval_gold.py`；`test_eval_gold.py` 5 条 |
+| A-15 | 记忆召回质量：BM25 单字虚词噪声过滤、score 随结果返回 | ✅ | `db/memory.py`；`test_memory_quality.py` 4 条 |
 
 ## 第一梯队
 
