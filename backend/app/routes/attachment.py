@@ -70,6 +70,67 @@ async def search_attachments(q: str = "", limit: int = 30) -> dict:
     return {"results": await db.search_attachments(query, limit)}
 
 
+@router.get("/api/attachments/auto-tags")
+async def attachments_auto_tags(limit: int = 50) -> dict:
+    """附件自动标签（D-05，对标 paperless-ngx）：按文件名 + 正文关键词规则打标签。"""
+    from ..calculations.auto_tags import TAG_RULES, auto_tag
+
+    rows = await db.list_attachments(max(1, min(limit, 200)))
+    items: list[dict] = []
+    tag_counts: dict[str, int] = {}
+    for row in rows:
+        full = await db.get_attachment(row["id"]) or {}
+        res = auto_tag(str(full.get("content") or ""), str(row.get("filename") or ""))
+        items.append(
+            {
+                "id": row["id"],
+                "filename": row.get("filename"),
+                "kind": row.get("kind"),
+                "tags": res["tags"],
+                "primary": res["primary"],
+                "hits": res["hits"],
+            }
+        )
+        for tg in res["tags"]:
+            tag_counts[tg] = tag_counts.get(tg, 0) + 1
+    return {
+        "items": items,
+        "count": len(items),
+        "tag_counts": dict(sorted(tag_counts.items(), key=lambda kv: -kv[1])),
+        "rules": [tag for tag, _ in TAG_RULES],
+    }
+
+
+@router.get("/api/attachments/ocr-queue")
+async def attachments_ocr_queue(limit: int = 200) -> dict:
+    """OCR 队列（D-05，对标 paperless-ngx 消费队列）：按优先级列出需要 OCR 的附件并说明原因。"""
+    from ..calculations.auto_tags import build_ocr_queue
+
+    rows = await db.list_attachments(200)
+    docs: list[dict] = []
+    for row in rows:
+        full = await db.get_attachment(row["id"]) or {}
+        docs.append(
+            {
+                "id": row["id"],
+                "filename": row.get("filename"),
+                "kind": row.get("kind"),
+                "mime": row.get("mime"),
+                "size": row.get("size"),
+                "has_data": bool(row.get("has_data")),
+                "content": full.get("content") or "",
+            }
+        )
+    out = build_ocr_queue(docs, limit=limit)
+    try:
+        from ..import_parsers.invoice_vision import ocr_available
+
+        ocr = bool(ocr_available())
+    except Exception:  # noqa: BLE001 — 探测失败按不可用处理，不影响队列本身
+        ocr = False
+    return {"ocr_available": ocr, **out}
+
+
 @router.post("/api/attachments")
 async def upload_attachment(request: Request) -> dict:
     """上传附件（multipart/form-data，字段 file）。

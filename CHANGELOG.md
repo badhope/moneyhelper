@@ -2,6 +2,23 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 D · D-05 OCR 队列 + 文档自动标签（对标 paperless-ngx））
+
+### 新增
+
+- **`backend/app/calculations/auto_tags.py`**（D-05，对标 paperless-ngx 自动标签规则与 OCR 消费队列）：
+  - `TAG_RULES` 12 类规则：发票 / 收据 / 合同 / 银行流水 / 报销 / 税务 / 工资 / 保险 / 身份证明 / 行程票据 / 投资 / 租赁（中英文关键词与正则，忽略大小写）。
+  - `auto_tag(text, filename)`：文件名 + 正文联合匹配，返回 `{tags（按规则表顺序）, hits{标签: 命中模式}, primary}`；无命中返回空。
+  - `needs_ocr(doc, min_text_chars=20)`：有无二进制内容判定；图片 → 需 OCR(80)；PDF 无文本层 → 需 OCR(100)、文本层过稀(<20 字) → 需 OCR(60)、文本层充足 → 跳过；文本/CSV 跳过并给出原因。
+  - `build_ocr_queue(documents, min_text_chars, limit)`：按优先级降序、体积升序、id 升序排队，返回 `{items:[{id, filename, priority, reason}], count, total, skipped, by_reason}`。
+- **路由**（`routes/attachment.py`，置于 `/{att_id}` 之前避免路径抢占）：
+  - `GET /api/attachments/auto-tags?limit=`：逐个附件生成标签、命中详情与全局 `tag_counts`、规则表；
+  - `GET /api/attachments/ocr-queue?limit=`：OCR 队列 + `ocr_available`（探测引擎可用性，失败按不可用处理）。
+
+### 测试
+
+- 新增 `tests/test_auto_tags.py` 3 条：12 类规则与中英混合命中/多标签顺序/空文本与非法类型；`needs_ocr` 各分支与队列排序（无文本 PDF → 小图 → 大图 → 稀薄 PDF，跳过文本/无数据/文本充足 PDF、limit 截断、阈值可调、非法参数）；两个路由（401、上传 5 个附件后标签与计数、OCR 队列 2 项顺序与 skipped=3、limit=1）。
+
 ## [未发布] - 2026-12-31（轨 D · D-04 回测费用/滑点模型（对标 QuantConnect Lean））
 
 ### 新增
