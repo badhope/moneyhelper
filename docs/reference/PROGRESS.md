@@ -65,6 +65,7 @@
 | C1-06 | Fava 类 SQL 查询：只读内存 SQLite（authorizer 四道闸）+ 3 条预设对照报表 + `/api/gl/query(/presets)` | ✅ | `db/gl_query.py`、`routes/gl.py`；`test_gl_beancount.py` +2；路由快照 481 条 |
 | C2-01 | 克隆 `frappe/books`（`8a4ae66`，AGPL-3.0，Electron+Vue+TS，v0.37.0）并写对标笔记 | ✅ | `reference/books`、`docs/reference/frappe-books.md` |
 | C2-02 | 凭证列表筛选/搜索（`status`/`q`）+ GlPage 状态筛选、搜索框、编辑器实时借贷合计与差额徽标 | ✅ | `db/gl_entries_view.py`、`routes/gl.py`、`frontend/src/components/GlPage.tsx`、`lib/api/gl.ts`；`test_gl_beancount.py` +2；vitest 262 |
+| C2-03 | 销售发票（应收）流：`sales_invoices`/`sales_invoice_payments` 表 + 创建/提交/确认收入过账/分次收款/作废红冲 + 应收应付汇总 + 4 权限点 + 8 路由 | ✅ | `db/sales_invoice.py`、`routes/sales_invoice.py`、`authz.py`；`test_sales_invoice.py` 3 条；路由快照 489 条 |
 
 ## 第一梯队
 

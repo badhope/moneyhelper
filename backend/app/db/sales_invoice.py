@@ -1,0 +1,546 @@
+"""销售发票（应收）流（C2-03，对标 Frappe Books SalesInvoice + PaymentFor）。
+
+状态机：draft →(submit)→ submitted →(confirm 确认收入)→ open →(收款)→ partial → paid
+        draft / submitted / open（未收款）→ void
+- confirm：生成总账凭证并立即过账：借 应收账款[价税合计]，贷 营业收入[不含税]，贷 应交税费[税额]
+- 收款：借 银行存款，贷 应收账款；支持分次部分收款
+- void：草稿/已提交直接作废；已确认未收款 → 生成红冲凭证（借 收入 / 借 税 / 贷 应收）并过账
+- 写操作在 get_write_lock 内串行；金额全部整数分存储。
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime
+from typing import Any
+
+from ..calculations.gl import to_cents
+from ..money import yuan_str as _yuan_str
+from ..timeutil import now_str as _now
+from ..tz import today_cn
+from ._core import _conn, fetch_all, fetch_one, get_write_lock
+from .gl import gl_create_entry, gl_delete_draft_entry, gl_get_account, gl_post_entry
+from .procurement_common import _parse_date
+
+_SELECT = (
+    "SELECT s.id,s.tenant_id,s.invoice_no,s.customer_name,s.invoice_date,s.due_date,"
+    "s.amount_cents,s.tax_cents,s.paid_cents,s.receivable_account_id,s.income_account_id,"
+    "s.tax_payable_account_id,s.status,s.gl_entry_id,s.void_gl_entry_id,s.confirmed_by,"
+    "s.confirmed_at,s.created_by,s.created_at,s.updated_at,"
+    "ge.entry_no AS gl_entry_no,ge.status AS gl_status"
+    " FROM sales_invoices s"
+    " LEFT JOIN gl_entries ge ON ge.id=s.gl_entry_id AND ge.tenant_id=s.tenant_id"
+)
+
+
+def _decorate(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    d = dict(row)
+    amount = int(d.get("amount_cents") or 0)
+    paid = int(d.get("paid_cents") or 0)
+    tax = int(d.get("tax_cents") or 0)
+    d["amount"] = round(amount / 100, 2)
+    d["tax"] = round(tax / 100, 2)
+    d["paid"] = round(paid / 100, 2)
+    d["outstanding_cents"] = max(0, amount - paid)
+    d["outstanding"] = round(max(0, amount - paid) / 100, 2)
+    due = str(d.get("due_date") or "")
+    d["overdue"] = bool(
+        due and due < today_cn().isoformat() and d.get("status") in ("open", "partial")
+    )
+    return d
+
+
+async def _assert_account(
+    tenant_id: int, account_id: int, types: tuple[str, ...], label: str
+) -> dict[str, Any]:
+    acct = await gl_get_account(tenant_id, int(account_id or 0))
+    if acct is None or not acct.get("is_active") or acct.get("type") not in types:
+        raise ValueError(f"{label}必须是启用的{'/'.join(types)}类科目")
+    return acct
+
+
+async def sales_invoice_get(tenant_id: int, invoice_id: int) -> dict[str, Any] | None:
+    row = await fetch_one(
+        _SELECT + " WHERE s.tenant_id=? AND s.id=?",
+        (int(tenant_id), int(invoice_id)),
+    )
+    inv = _decorate(row)
+    if inv is None:
+        return None
+    inv["payments"] = [
+        dict(r)
+        for r in await fetch_all(
+            "SELECT id, invoice_id, amount_cents, bank_account_id, paid_date, gl_entry_id,"
+            " note, created_by, created_at FROM sales_invoice_payments"
+            " WHERE tenant_id=? AND invoice_id=? ORDER BY id",
+            (int(tenant_id), int(invoice_id)),
+        )
+    ]
+    return inv
+
+
+async def sales_invoice_list(
+    tenant_id: int, status: str | None = None
+) -> list[dict[str, Any]]:
+    sql = _SELECT + " WHERE s.tenant_id=?"
+    params: list[Any] = [int(tenant_id)]
+    if status in ("draft", "submitted", "open", "partial", "paid", "void"):
+        sql += " AND s.status=?"
+        params.append(status)
+    sql += " ORDER BY s.id DESC LIMIT 300"
+    return [_decorate(r) for r in await fetch_all(sql, tuple(params))]
+
+
+async def sales_invoice_create(
+    tenant_id: int,
+    customer_name: str,
+    invoice_date: str,
+    due_date: str,
+    amount: Any,
+    tax: Any,
+    receivable_account_id: int,
+    income_account_id: int,
+    tax_payable_account_id: int | None = None,
+    invoice_no: str = "",
+    created_by: int | None = None,
+) -> dict[str, Any]:
+    customer = str(customer_name or "").strip()[:120]
+    if not customer:
+        raise ValueError("客户名称必填")
+    inv_day = _parse_date(invoice_date, "开票日期")
+    due = _parse_date(due_date, "到期日") if due_date else ""
+    if due and due < inv_day:
+        raise ValueError("到期日不能早于开票日期")
+    amount_cents = to_cents(amount)
+    tax_cents = to_cents(tax or 0)
+    if amount_cents <= 0:
+        raise ValueError("发票金额必须大于 0")
+    if tax_cents > amount_cents:
+        raise ValueError("税额不能大于价税合计")
+    await _assert_account(tenant_id, receivable_account_id, ("asset",), "应收科目")
+    await _assert_account(tenant_id, income_account_id, ("income",), "收入科目")
+    tax_acct = int(tax_payable_account_id or 0)
+    if tax_cents > 0:
+        if not tax_acct:
+            raise ValueError("有税额时必须指定应交税费科目")
+        await _assert_account(tenant_id, tax_acct, ("liability",), "应交税费科目")
+    else:
+        tax_acct = None  # 无税额不落税科目（NULL）
+    month = datetime.now().strftime("%Y%m")
+    conn = await _conn()
+    async with get_write_lock():
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            if str(invoice_no or "").strip():
+                no = str(invoice_no).strip()[:40]
+            else:
+                row = await (
+                    await conn.execute(
+                        "SELECT COUNT(*) AS n FROM sales_invoices WHERE tenant_id=? AND invoice_no LIKE ?",
+                        (int(tenant_id), f"SI-{month}-%"),
+                    )
+                ).fetchone()
+                seq = (int(row["n"]) if row else 0) + 1
+                no = f"SI-{month}-{seq:04d}"
+            cur = await conn.execute(
+                "INSERT INTO sales_invoices(tenant_id,invoice_no,customer_name,invoice_date,"
+                "due_date,amount_cents,tax_cents,receivable_account_id,income_account_id,"
+                "tax_payable_account_id,status,created_by,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,'draft',?,?,?)",
+                (
+                    int(tenant_id),
+                    no,
+                    customer,
+                    inv_day,
+                    due,
+                    amount_cents,
+                    tax_cents,
+                    int(receivable_account_id),
+                    int(income_account_id),
+                    tax_acct,
+                    created_by,
+                    _now(),
+                    _now(),
+                ),
+            )
+            inv_id = int(cur.lastrowid)
+            await conn.execute("COMMIT")
+        except sqlite3.IntegrityError as exc:
+            await conn.execute("ROLLBACK")
+            raise ValueError("发票号已存在") from exc
+        except BaseException:
+            await conn.execute("ROLLBACK")
+            raise
+    inv = await sales_invoice_get(tenant_id, inv_id)
+    assert inv is not None
+    return inv
+
+
+async def sales_invoice_submit(tenant_id: int, invoice_id: int) -> dict[str, Any]:
+    conn = await _conn()
+    cur = await conn.execute(
+        "UPDATE sales_invoices SET status='submitted',updated_at=?"
+        " WHERE tenant_id=? AND id=? AND status='draft'",
+        (_now(), int(tenant_id), int(invoice_id)),
+    )
+    await conn.commit()
+    if not cur.rowcount:
+        raise ValueError("只有草稿销售发票可以提交")
+    inv = await sales_invoice_get(tenant_id, invoice_id)
+    assert inv is not None
+    return inv
+
+
+async def _claim_status(
+    conn: Any, tenant_id: int, invoice_id: int, from_status: str, to_status: str
+) -> bool:
+    cur = await conn.execute(
+        "UPDATE sales_invoices SET status=?,updated_at=? WHERE tenant_id=? AND id=? AND status=?",
+        (to_status, _now(), int(tenant_id), int(invoice_id), from_status),
+    )
+    await conn.commit()
+    return bool(cur.rowcount)
+
+
+async def _release_status(
+    conn: Any, tenant_id: int, invoice_id: int, from_status: str, to_status: str
+) -> None:
+    await conn.execute(
+        "UPDATE sales_invoices SET status=?,updated_at=? WHERE tenant_id=? AND id=? AND status=?",
+        (to_status, _now(), int(tenant_id), int(invoice_id), from_status),
+    )
+    await conn.commit()
+
+
+async def sales_invoice_confirm(
+    tenant_id: int, invoice_id: int, confirmed_by: int | None = None
+) -> dict[str, Any]:
+    """确认收入：生成「借应收 / 贷收入 / 贷应交税费」凭证并立即过账。"""
+    inv = await sales_invoice_get(tenant_id, invoice_id)
+    if inv is None:
+        raise ValueError("销售发票不存在")
+    if inv["status"] != "submitted":
+        raise ValueError("只有已提交的销售发票可以确认收入")
+    await _assert_account(tenant_id, int(inv["receivable_account_id"]), ("asset",), "应收科目")
+    await _assert_account(tenant_id, int(inv["income_account_id"]), ("income",), "收入科目")
+    if int(inv["tax_cents"] or 0) > 0:
+        await _assert_account(
+            tenant_id, int(inv["tax_payable_account_id"] or 0), ("liability",), "应交税费科目"
+        )
+    conn = await _conn()
+    if not await _claim_status(conn, tenant_id, invoice_id, "submitted", "confirming"):
+        raise ValueError("销售发票已被处理")
+    amount = _yuan_str(int(inv["amount_cents"]))
+    tax = _yuan_str(int(inv["tax_cents"] or 0))
+    net = _yuan_str(int(inv["amount_cents"]) - int(inv["tax_cents"] or 0))
+    lines: list[dict[str, Any]] = [
+        {
+            "account_id": int(inv["receivable_account_id"]),
+            "debit": amount,
+            "credit": 0,
+            "memo": inv["customer_name"],
+        },
+        {
+            "account_id": int(inv["income_account_id"]),
+            "debit": 0,
+            "credit": net,
+            "memo": "销售收入",
+        },
+    ]
+    if int(inv["tax_cents"] or 0) > 0:
+        lines.append(
+            {
+                "account_id": int(inv["tax_payable_account_id"]),
+                "debit": 0,
+                "credit": tax,
+                "memo": "销项税额",
+            }
+        )
+    entry_id = 0
+    try:
+        entry = await gl_create_entry(
+            tenant_id,
+            str(inv["invoice_date"]),
+            f"销售发票 {inv['invoice_no']} {inv['customer_name']}".strip(),
+            lines,
+            confirmed_by,
+        )
+        entry_id = int(entry["id"])
+        await gl_post_entry(tenant_id, entry_id)
+        await conn.execute(
+            "UPDATE sales_invoices SET status='open',gl_entry_id=?,confirmed_by=?,confirmed_at=?,"
+            "updated_at=? WHERE tenant_id=? AND id=? AND status='confirming'",
+            (entry_id, confirmed_by, _now(), _now(), int(tenant_id), int(invoice_id)),
+        )
+        await conn.commit()
+    except BaseException:
+        await _release_status(conn, tenant_id, invoice_id, "confirming", "submitted")
+        if entry_id:
+            try:
+                await gl_delete_draft_entry(tenant_id, entry_id)
+            except Exception:  # noqa: BLE001
+                pass
+        raise
+    out = await sales_invoice_get(tenant_id, invoice_id)
+    assert out is not None
+    return out
+
+
+async def sales_invoice_record_payment(
+    tenant_id: int,
+    invoice_id: int,
+    amount: Any,
+    bank_account_id: int,
+    paid_date: str = "",
+    note: str = "",
+    created_by: int | None = None,
+) -> dict[str, Any]:
+    """登记收款：借 银行存款 / 贷 应收账款；支持分次部分收款。"""
+    inv = await sales_invoice_get(tenant_id, invoice_id)
+    if inv is None:
+        raise ValueError("销售发票不存在")
+    if inv["status"] not in ("open", "partial"):
+        raise ValueError("只有已确认且未收清的销售发票可以登记收款")
+    await _assert_account(tenant_id, bank_account_id, ("asset",), "收款账户")
+    pdate = _parse_date(paid_date, "收款日期") if paid_date else today_cn().isoformat()
+    amt_cents = to_cents(amount)
+    if amt_cents <= 0:
+        raise ValueError("收款金额必须大于 0")
+    outstanding = int(inv["amount_cents"]) - int(inv["paid_cents"])
+    if amt_cents > outstanding:
+        raise ValueError(f"收款金额超过未收余额 {_yuan_str(outstanding)}")
+    amt = _yuan_str(amt_cents)
+    entry_id = 0
+    try:
+        entry = await gl_create_entry(
+            tenant_id,
+            pdate,
+            f"销售收款 {inv['invoice_no']} {inv['customer_name']}".strip(),
+            [
+                {
+                    "account_id": int(bank_account_id),
+                    "debit": amt,
+                    "credit": 0,
+                    "memo": inv["invoice_no"],
+                },
+                {
+                    "account_id": int(inv["receivable_account_id"]),
+                    "debit": 0,
+                    "credit": amt,
+                    "memo": inv["customer_name"],
+                },
+            ],
+            created_by,
+        )
+        entry_id = int(entry["id"])
+        await gl_post_entry(tenant_id, entry_id)
+    except BaseException:
+        if entry_id:
+            try:
+                await gl_delete_draft_entry(tenant_id, entry_id)
+            except Exception:  # noqa: BLE001
+                pass
+        raise
+
+    conn = await _conn()
+    async with get_write_lock():
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = await (
+                await conn.execute(
+                    "SELECT amount_cents,paid_cents,status FROM sales_invoices"
+                    " WHERE tenant_id=? AND id=?",
+                    (int(tenant_id), int(invoice_id)),
+                )
+            ).fetchone()
+            if row is None or row["status"] not in ("open", "partial"):
+                raise ValueError("销售发票状态已变化，请刷新后重试")
+            new_paid = int(row["paid_cents"]) + amt_cents
+            if new_paid > int(row["amount_cents"]):
+                raise ValueError("收款金额超过未收余额")
+            new_status = "paid" if new_paid == int(row["amount_cents"]) else "partial"
+            await conn.execute(
+                "INSERT INTO sales_invoice_payments(tenant_id,invoice_id,amount_cents,"
+                "bank_account_id,paid_date,gl_entry_id,note,created_by,created_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    int(tenant_id),
+                    int(invoice_id),
+                    amt_cents,
+                    int(bank_account_id),
+                    pdate,
+                    entry_id,
+                    str(note or "")[:300],
+                    created_by,
+                    _now(),
+                ),
+            )
+            await conn.execute(
+                "UPDATE sales_invoices SET paid_cents=?,status=?,updated_at=?"
+                " WHERE tenant_id=? AND id=?",
+                (new_paid, new_status, _now(), int(tenant_id), int(invoice_id)),
+            )
+            await conn.execute("COMMIT")
+        except BaseException as exc:
+            await conn.execute("ROLLBACK")
+            # 收款单没落库：把刚过账的收款凭证冲掉，避免账实不符
+            try:
+                rev = await gl_create_entry(
+                    tenant_id,
+                    pdate,
+                    f"冲销收款 {inv['invoice_no']}",
+                    [
+                        {
+                            "account_id": int(bank_account_id),
+                            "debit": 0,
+                            "credit": amt,
+                            "memo": "冲销",
+                        },
+                        {
+                            "account_id": int(inv["receivable_account_id"]),
+                            "debit": amt,
+                            "credit": 0,
+                            "memo": "冲销",
+                        },
+                    ],
+                    created_by,
+                )
+                await gl_post_entry(tenant_id, int(rev["id"]))
+            except Exception:  # noqa: BLE001
+                pass
+            if isinstance(exc, sqlite3.Error):
+                raise ValueError("收款登记失败，请重试") from exc
+            raise
+    out = await sales_invoice_get(tenant_id, invoice_id)
+    assert out is not None
+    return out
+
+
+async def sales_invoice_void(
+    tenant_id: int, invoice_id: int, voided_by: int | None = None
+) -> dict[str, Any]:
+    """作废：未收款的草稿/已提交直接作废；已确认未收款 → 生成红冲凭证并过账。"""
+    inv = await sales_invoice_get(tenant_id, invoice_id)
+    if inv is None:
+        raise ValueError("销售发票不存在")
+    if inv["status"] == "void":
+        raise ValueError("销售发票已作废")
+    if int(inv["paid_cents"] or 0) > 0:
+        raise ValueError("已有收款记录的销售发票不能作废")
+    conn = await _conn()
+    if inv["status"] in ("draft", "submitted"):
+        cur = await conn.execute(
+            "UPDATE sales_invoices SET status='void',updated_at=?"
+            " WHERE tenant_id=? AND id=? AND status=?",
+            (_now(), int(tenant_id), int(invoice_id), inv["status"]),
+        )
+        await conn.commit()
+        if not cur.rowcount:
+            raise ValueError("销售发票已被处理")
+    elif inv["status"] == "open":
+        if not await _claim_status(conn, tenant_id, invoice_id, "open", "voiding"):
+            raise ValueError("销售发票已被处理")
+        amount = _yuan_str(int(inv["amount_cents"]))
+        tax = _yuan_str(int(inv["tax_cents"] or 0))
+        net = _yuan_str(int(inv["amount_cents"]) - int(inv["tax_cents"] or 0))
+        lines: list[dict[str, Any]] = [
+            {
+                "account_id": int(inv["income_account_id"]),
+                "debit": net,
+                "credit": 0,
+                "memo": "冲减收入",
+            }
+        ]
+        if int(inv["tax_cents"] or 0) > 0:
+            lines.append(
+                {
+                    "account_id": int(inv["tax_payable_account_id"]),
+                    "debit": tax,
+                    "credit": 0,
+                    "memo": "冲减销项税",
+                }
+            )
+        lines.append(
+            {
+                "account_id": int(inv["receivable_account_id"]),
+                "debit": 0,
+                "credit": amount,
+                "memo": "冲销应收",
+            }
+        )
+        entry_id = 0
+        try:
+            entry = await gl_create_entry(
+                tenant_id,
+                today_cn().isoformat(),
+                f"作废冲红 销售发票 {inv['invoice_no']} {inv['customer_name']}".strip(),
+                lines,
+                voided_by,
+            )
+            entry_id = int(entry["id"])
+            await gl_post_entry(tenant_id, entry_id)
+            await conn.execute(
+                "UPDATE sales_invoices SET status='void',void_gl_entry_id=?,updated_at=?"
+                " WHERE tenant_id=? AND id=? AND status='voiding'",
+                (entry_id, _now(), int(tenant_id), int(invoice_id)),
+            )
+            await conn.commit()
+        except BaseException:
+            await _release_status(conn, tenant_id, invoice_id, "voiding", "open")
+            if entry_id:
+                try:
+                    await gl_delete_draft_entry(tenant_id, entry_id)
+                except Exception:  # noqa: BLE001
+                    pass
+            raise
+    else:
+        raise ValueError("只有草稿、已提交或已确认（未收款）的销售发票可以作废")
+    out = await sales_invoice_get(tenant_id, invoice_id)
+    assert out is not None
+    return out
+
+
+async def ar_ap_summary(tenant_id: int) -> dict[str, Any]:
+    """应收应付汇总（元）：未收/未付余额、逾期金额与笔数。"""
+    today = today_cn().isoformat()
+    ar_rows = await fetch_all(
+        "SELECT amount_cents,paid_cents,due_date,status FROM sales_invoices"
+        " WHERE tenant_id=? AND status IN ('open','partial')",
+        (int(tenant_id),),
+    )
+    ap_rows = await fetch_all(
+        "SELECT amount_cents,due_date FROM payables WHERE tenant_id=? AND status='approved'",
+        (int(tenant_id),),
+    )
+    ar_out = ar_over = 0
+    ar_overdue_n = 0
+    for r in ar_rows:
+        out = int(r["amount_cents"] or 0) - int(r["paid_cents"] or 0)
+        ar_out += out
+        if r["due_date"] and str(r["due_date"]) < today:
+            ar_over += out
+            ar_overdue_n += 1
+    ap_out = ap_over = 0
+    ap_overdue_n = 0
+    for r in ap_rows:
+        out = int(r["amount_cents"] or 0)
+        ap_out += out
+        if r["due_date"] and str(r["due_date"]) < today:
+            ap_over += out
+            ap_overdue_n += 1
+    return {
+        "ar": {
+            "count": len(ar_rows),
+            "outstanding": round(ar_out / 100, 2),
+            "overdue": round(ar_over / 100, 2),
+            "overdue_count": ar_overdue_n,
+        },
+        "ap": {
+            "count": len(ap_rows),
+            "outstanding": round(ap_out / 100, 2),
+            "overdue": round(ap_over / 100, 2),
+            "overdue_count": ap_overdue_n,
+        },
+    }

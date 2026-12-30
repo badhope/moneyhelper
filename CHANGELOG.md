@@ -2,6 +2,25 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C2 · C2-03 销售发票（应收）流——对标 Frappe Books SalesInvoice / PaymentFor）
+
+### 新增
+
+- **表**（`schema_enterprise_proc.py`）：`sales_invoices`（发票号、客户、开票日/到期日、价税合计/税额/已收、应收科目/收入科目/应交税费科目、状态机 draft→submitted→open→partial→paid / void、凭证关联）+ `sales_invoice_payments`（分次收款：金额、收款账户、收款日、凭证、备注）。
+- **`app/db/sales_invoice.py`**：
+  - 创建校验：客户必填、开票/到期日合法且到期≥开票、金额>0、税≤价税合计、应收=资产 / 收入=收入 / 应交税费=负债（启用科目）、有税必填税科目、无税税科目存 NULL；发票号可指定或自动 `SI-YYYYMM-0001`；
+  - `confirm` 确认收入：生成并**立即过账**「借 应收账款[价税合计] / 贷 营业收入[不含税] / 贷 应交税费[税额]」凭证（confirming 抢占防并发双确认，失败回滚状态并删草稿凭证）；
+  - 收款 `pay`：借 银行存款 / 贷 应收账款，支持分次部分收款（partial→paid），超额/零/负数/非资产账户拒绝；写库失败自动补红字冲销凭证避免账实不符；
+  - `void`：草稿/已提交直接作废；已确认未收款 → 生成并过账红冲凭证（借收入/借税/贷应收）；有收款则拒绝；
+  - `ar_ap_summary`：应收（open+partial）与应付（approved）的未收/未付余额、逾期金额、笔数（到期日 < 今天北京时间）。
+- **权限点**（`authz.py`）：`sales:read / sales:write / sales:confirm / sales:pay`；owner/admin 全量，accountant 全部 4 项，approver/accountant?（approver/viewer/member 只加 read）。
+- **路由**（`routes/sales_invoice.py`，已挂 main）：`GET/POST /api/sales-invoices`、`GET /api/sales-invoices/{id}`、`POST .../submit|confirm|pay|void`、`GET /api/ar-ap/summary`。路由快照 481 → 489 条。
+
+### 测试
+
+- `tests/test_sales_invoice.py` 3 条：全流程到收清（草稿→提交→确认过账逐行核对 1130/1000/130→部分收款 500→超额/零/负/错账户 400→已收款不可作废→收清 630→汇总归零→列表过滤）；作废与校验（8 类创建校验、无税 2 分录+逾期、含税红冲 3 分录、草稿/已提交直接作废、作废后不可再提交/确认）；应收应付汇总 + 跨租户 403/404 + 未登录 401 + 角色权限矩阵。
+- `test_authz_*.py` 28 passed（新权限点未破坏影子/拦截模式）。
+
 ## [未发布] - 2026-12-31（轨 C2 · C2-02 凭证列表筛选/搜索 + 编辑器实时借贷合计）
 
 ### 变更

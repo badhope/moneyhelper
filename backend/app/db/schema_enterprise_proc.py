@@ -67,4 +67,47 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_payable_tenant_no
     ON payables(tenant_id, payable_no);
 CREATE INDEX IF NOT EXISTS idx_payable_tenant_status
     ON payables(tenant_id, status, id DESC);
+
+-- 销售发票（应收，C2-03 对标 Frappe Books SalesInvoice）：确认收入生成「借应收、贷收入、贷应交税费」
+-- 并立即过账；收款再生成「借银行、贷应收」；作废（未收款）生成红冲凭证。
+CREATE TABLE IF NOT EXISTS sales_invoices (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id             INTEGER NOT NULL,
+    invoice_no            TEXT NOT NULL,
+    customer_name         TEXT NOT NULL,
+    invoice_date          TEXT NOT NULL,
+    due_date              TEXT NOT NULL DEFAULT '',
+    amount_cents          INTEGER NOT NULL,
+    tax_cents             INTEGER NOT NULL DEFAULT 0,
+    paid_cents            INTEGER NOT NULL DEFAULT 0,
+    receivable_account_id INTEGER NOT NULL,
+    income_account_id     INTEGER NOT NULL,
+    tax_payable_account_id INTEGER,
+    status                TEXT NOT NULL DEFAULT 'draft',  -- draft/submitted/open/partial/paid/void
+    gl_entry_id           INTEGER,
+    void_gl_entry_id      INTEGER,
+    confirmed_by          INTEGER,
+    confirmed_at          TEXT NOT NULL DEFAULT '',
+    created_by            INTEGER,
+    created_at            TEXT NOT NULL DEFAULT '',
+    updated_at            TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_invoice_tenant_no
+    ON sales_invoices(tenant_id, invoice_no);
+CREATE INDEX IF NOT EXISTS idx_sales_invoice_tenant_status
+    ON sales_invoices(tenant_id, status, id DESC);
+CREATE TABLE IF NOT EXISTS sales_invoice_payments (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id       INTEGER NOT NULL,
+    invoice_id      INTEGER NOT NULL,
+    amount_cents    INTEGER NOT NULL,
+    bank_account_id INTEGER NOT NULL,
+    paid_date       TEXT NOT NULL,
+    gl_entry_id     INTEGER,
+    note            TEXT NOT NULL DEFAULT '',
+    created_by      INTEGER,
+    created_at      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sales_invoice_pay_invoice
+    ON sales_invoice_payments(tenant_id, invoice_id, id);
 """

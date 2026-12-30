@@ -72,6 +72,11 @@ PERMISSION_POINTS: tuple[PermissionPoint, ...] = (
     PermissionPoint("payable:write", "payable", "write", "创建与提交应付单"),
     PermissionPoint("payable:approve", "payable", "approve", "审核应付单"),
     PermissionPoint("payable:pay", "payable", "pay", "登记应付付款"),
+    # 销售发票（应收，C2-03）：确认收入生成并过账销售凭证，收款生成收款凭证
+    PermissionPoint("sales:read", "sales", "read", "查看销售发票与应收"),
+    PermissionPoint("sales:write", "sales", "write", "创建与提交销售发票"),
+    PermissionPoint("sales:confirm", "sales", "confirm", "确认收入（销售发票过账）"),
+    PermissionPoint("sales:pay", "sales", "pay", "登记销售收款"),
 )
 
 PERMISSION_IDS: frozenset[str] = frozenset(p.id for p in PERMISSION_POINTS)
@@ -121,6 +126,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "payable:read",
             "payable:write",
             "payable:pay",
+            "sales:read",
+            "sales:write",
+            "sales:confirm",
+            "sales:pay",
         }
     ),
     # 审批人：普通成员权限 + 审核报销
@@ -139,6 +148,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "procurement:approve",
             "payable:read",
             "payable:approve",
+            "sales:read",
         }
     ),
     # 只读旁观：只有读权限
@@ -152,6 +162,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "reconciliation:read",
             "procurement:read",
             "payable:read",
+            "sales:read",
         }
     ),
     # 普通成员：只读 + 建自己的报销单
@@ -166,6 +177,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "reconciliation:read",
             "procurement:read",
             "payable:read",
+            "sales:read",
         }
     ),
     # 本机所有者 / 共享口令

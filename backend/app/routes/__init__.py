@@ -36,6 +36,7 @@ from .org import router as org_router
 from .paper import router as paper_router
 from .plan import router as plan_router
 from .procurement import router as procurement_router
+from .sales_invoice import router as sales_invoice_router
 from .provenance import router as provenance_router
 from .qa import router as qa_router
 from .remote import router as remote_router
@@ -80,6 +81,7 @@ __all__ = [
     "paper_router",
     "plan_router",
     "procurement_router",
+    "sales_invoice_router",
     "provenance_router",
     "qa_router",
     "remote_router",
