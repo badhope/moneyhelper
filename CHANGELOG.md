@@ -2,6 +2,13 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 C1 · C1-01 克隆 Beancount + Fava 并摸底）
+
+### 文档
+
+- 浅克隆 `beancount/beancount`（commit `73451b1`，GPL-2.0，Python >=3.10）与 `beancount/fava`（commit `66b218e`，MIT，Python >=3.11）到 `reference/`（只读参考，不引入依赖、不搬 GPL 代码）。
+- 新增 `docs/reference/beancount-fava.md`：核心数据模型（指令类型、Posting/Cost/Price、booking 方法）、`balance` 断言与容差、`pad`、`validation` 校验族、`prices` 价格库、`printer`；Fava 的 BQL 查询壳（beanquery）与报表口径；对照 `gl_*` 现有能力给出 C1-02~06 落地清单与「不学/不做」边界。
+
 ## [未发布] - 2026-12-30（修复 · 汇率联网刷新源域名 301）
 
 - `_FX_PROVIDER_URL` 改为 `https://api.frankfurter.dev/v1/latest`（老域名 `api.frankfurter.app` 已 301 重定向，`httpx` 默认不跟随 → 联网刷新必失败）+ `follow_redirects=True` 兜底。
