@@ -1,5 +1,5 @@
 {
- "count": 476,
+ "count": 477,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -392,6 +392,7 @@
   "POST /api/payments",
   "POST /api/portfolio/reset",
   "POST /api/positions",
+  "POST /api/positions/cost-basis",
   "POST /api/positions/merge",
   "POST /api/positions/{symbol}/append",
   "POST /api/positions/{symbol}/undo",

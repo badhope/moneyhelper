@@ -2,6 +2,23 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 C1 · C1-04 持仓成本法 FIFO / LIFO / HIFO / 移动加权平均）
+
+### 新增
+
+- **`app/calculations/cost_basis.py`**（对标 Beancount cost / booking 的 FIFO / LIFO / HIFO / AVERAGE，纯函数）：
+  - 买入单位成本 = (股数×价格 + 手续费) / 股数（买入费用计入成本）；卖出所得 = 股数×价格 − 手续费；已实现盈亏 = 卖出所得 − 结转成本；
+  - 四种成本法：`fifo` 先进先出、`lifo` 后进先出、`hifo` 高成本先出（同价先出早批次）、`avg` 移动加权平均；
+  - 输出：剩余股数 / 剩余成本 / 平均成本 / 已实现盈亏 / 卖出所得 / 结转成本 / 买入手续费 / 卖出手续费 / 剩余批次明细；
+  - 不允许卖空（卖出超持仓抛 `ValueError` 并写明第几笔）；参数校验（side / shares / price / fee / method / NaN-Inf）。
+- **`POST /api/positions/cost-basis`**：不传 `method` 返回四法对照 `{methods:{fifo,lifo,hifo,avg}}`；传 `method` 返回单法 `{result}`；入参错误 400。
+- **`price` 指令对照**：币种价格换算已由 B-01 `exchange_rates` 覆盖（本项不重复造轮子，笔记里写明映射）。
+- 路由快照 476 → 477 条。
+
+### 测试
+
+- `tests/test_gl_beancount.py` +3：四法数值对照（买入 10.05/12.05、卖出 150 股所得 2240：FIFO 已实现 632.5 / LIFO=HIFO 532.5 / AVG 582.5，剩余成本 602.5 / 502.5 / 552.5）、HIFO 同价先出早批次 + 清仓归零、API 对照/单法/400 校验。
+
 ## [未发布] - 2026-12-30（轨 C1 · C1-03 余额断言 assert_balance + 差异报告）
 
 ### 新增
