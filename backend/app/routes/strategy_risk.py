@@ -19,9 +19,6 @@ from ..calculations import (
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
-
-router = APIRouter(dependencies=[Depends(get_current_user)])
-
 BENCHMARKS = {
     "sh000300": "沪深300",
     "sh000001": "上证指数",
@@ -124,6 +121,63 @@ async def strategy_risk(
         "metrics": metrics.to_dict(),
         "diagnostics": diag,
         "generated_at": date.today().isoformat(),
+    }
+
+
+@router.get("/api/strategy/allocation-breakdown")
+async def strategy_allocation_breakdown() -> dict[str, Any]:
+    """配置构成（C3-03，对标 Ghostfolio allocation）：按资产类别 / 行业 / 单标的的权重 + 集中度（top1/top3/HHI）。"""
+    from ..calculations.allocation import allocation_breakdown
+
+    positions = await db.list_positions()
+    cash = 0.0
+    for p in positions:
+        if str(p.get("kind") or "") == "现金":
+            cash += float(p.get("shares", 0) or 0) * float(p.get("last", 0) or 0)
+    out = allocation_breakdown(positions, cash)
+    return {"available": out["total"] > 0, **out}
+
+
+@router.get("/api/strategy/benchmark-compare")
+async def strategy_benchmark_compare(
+    benchmark: str = Query(default="sh000300"),
+    days: int = Query(default=120, ge=30, le=1000),
+) -> dict[str, Any]:
+    """同区间组合 vs 基准（C3-03）：收益、超额、跟踪误差、信息比率、相关性、双方最大回撤。
+
+    口径同 `/api/strategy/risk`：按当前持仓回溯的模拟净值（basis=backtest），不是实盘历史净值。
+    """
+    from ..calculations.allocation import benchmark_compare
+
+    if benchmark not in BENCHMARKS:
+        raise HTTPException(400, f"不支持的基准：{benchmark}")
+    holdings, cash, packed = await _holdings_for_curve(days)
+    if not holdings:
+        return {"available": False, "reason": "没有非现金持仓，无法做基准对照", "basis": "backtest"}
+    curve = build_equity_curve(holdings, packed["price_history"], cash)
+    if len(curve) < 2:
+        return {
+            "available": False,
+            "reason": "行情历史不足，无法做基准对照",
+            "basis": "backtest",
+            "diagnostics": packed["diagnostics"],
+        }
+    bench = await quotes.index_kline(benchmark, days)
+    pts = (bench or {}).get("points") or []
+    bench_values = [float(p["close"]) for p in pts if p.get("close")]
+    if len(bench_values) < 2:
+        return {"available": False, "reason": "基准行情不可用，请稍后重试", "basis": "backtest"}
+    try:
+        out = benchmark_compare(curve, bench_values)
+    except ValueError as exc:
+        return {"available": False, "reason": str(exc), "basis": "backtest"}
+    return {
+        "available": True,
+        "basis": "backtest",
+        "basis_note": "按当前持仓回溯的模拟净值，不是实盘历史成交净值",
+        "benchmark": benchmark,
+        "benchmark_name": BENCHMARKS[benchmark],
+        **out,
     }
 
 

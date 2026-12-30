@@ -1,5 +1,5 @@
 {
- "count": 491,
+ "count": 493,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -224,6 +224,8 @@
   "GET /api/statements",
   "GET /api/statements/{sid}",
   "GET /api/strategy/allocation",
+  "GET /api/strategy/allocation-breakdown",
+  "GET /api/strategy/benchmark-compare",
   "GET /api/strategy/dca",
   "GET /api/strategy/fire",
   "GET /api/strategy/risk",

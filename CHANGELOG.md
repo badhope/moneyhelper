@@ -2,6 +2,22 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 C3 · C3-03 配置构成（allocation breakdown）与基准对照（benchmark compare））
+
+### 新增
+
+- **`app/calculations/allocation.py`**（对标 Ghostfolio allocation / benchmark 视图）：
+  - `allocation_breakdown(positions, cash)`：按资产类别 / 行业 / 单标的汇总市值与权重（现金单列为「现金」；0/负/非数字持仓忽略）；集中度 top1 / top3 / HHI（≤0.15 低、≤0.25 中、其余高）；空仓返回 total 0。
+  - `benchmark_compare(portfolio_values, benchmark_values)`：尾部对齐；区间收益、超额（百分点）、跟踪误差（日超额收益总体标准差 × √252）、信息比率（年化超额均值 / TE）、相关系数、双方最大回撤；长度不足/非正净值报错。
+- **路由**（`routes/strategy_risk.py`，并清掉该文件重复的 `router = APIRouter(...)` 一行）：
+  - `GET /api/strategy/allocation-breakdown`；
+  - `GET /api/strategy/benchmark-compare?benchmark=&days=`（同 `/api/strategy/risk` 一样基于当前持仓回溯的模拟净值，basis=backtest；行情/基准不可用时 available=false 并说明）。
+- 路由快照 491 → 493 条。
+
+### 测试
+
+- `tests/test_allocation_benchmark.py` 3 条：构成分组/HHI 三档/空仓/0 与负持仓忽略；基准对照数值（18.8% vs 13.19% 超额 5.61pp、跟踪误差、IR、相关系数手算核对、回撤 -10%/-2%、同序列 IR None 相关性 1、尾部对齐、非法输入）；两个路由（未登录 401、空仓 false、插入 2 只持仓后构成与集中度、非法基准 400、行情降级 false、monkeypatch 行情走通计算路径）。
+
 ## [未发布] - 2026-12-31（轨 C3 · C3-02 组合绩效：TWR / MWR(XIRR) / 最大回撤 / 年化 + 净资产时间线）
 
 ### 新增
