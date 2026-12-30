@@ -1,5 +1,5 @@
 {
- "count": 493,
+ "count": 494,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -282,6 +282,7 @@
   "POST /api/budgets/suggest",
   "POST /api/calculations/net-worth/snapshot",
   "POST /api/calculations/performance",
+  "POST /api/calculations/portfolio-events",
   "POST /api/canvas/export",
   "POST /api/chat-projects",
   "POST /api/confirm",
