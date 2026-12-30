@@ -26,6 +26,9 @@ async def add_transaction(
     amount: float,
     owner_id: int | None = None,
     is_shared: bool | None = None,
+    note: str = "",
+    tags: str | list[str] = "",
+    reconciled: bool | int = 0,
 ) -> dict[str, Any]:
     """入账唯一入口：所有路径（手动 / 一句话记账 / CSV 导入）都必须经过这里。
 
@@ -34,6 +37,7 @@ async def add_transaction(
 
     owner_id: 归属成员 id；未指定时尝试取当前活跃成员，无活跃成员则为 NULL（我的账本模式）
     is_shared: 是否共享；未指定时 owner 身份自动 1，viewer/member 默认 0（私有）
+    note / tags / reconciled: 对标 Firefly III 的交易备注 / 标签 / 对账标记（txmeta 归一化）
     """
     d = str(date).strip()
     amt = float(amount)
@@ -65,23 +69,43 @@ async def add_transaction(
     if resolved_shared is None:
         resolved_shared = 1  # 默认值：无 owner 时保持向后兼容
 
+    from ..txmeta import normalize_note, normalize_reconciled, normalize_tags
     from .tenant import current_user_id
 
     item_text = str(item).strip()[:80] or "未命名"
     category_text = str(category).strip()[:20] or "其他"
-    # 账本自动规则（Firefly III Rules 语义）：入账前按当前用户规则改分类/摘要
+    note_text = normalize_note(note)
+    tags_text = normalize_tags(tags)
+    rec = normalize_reconciled(reconciled)
+    # 账本自动规则（Firefly III Rules 语义）：入账前按当前用户规则改字段
     from .ledger_rules import apply_for_current_user
 
     applied = await apply_for_current_user(
-        {"date": d, "item": item_text, "category": category_text, "amount": amt}
+        {
+            "date": d,
+            "item": item_text,
+            "category": category_text,
+            "amount": amt,
+            "note": note_text,
+            "tags": tags_text,
+        }
     )
-    item_text = applied["transaction"].get("item", item_text)
-    category_text = applied["transaction"].get("category", category_text)
+    tx_out = applied["transaction"]
+    item_text = tx_out.get("item", item_text)
+    category_text = tx_out.get("category", category_text)
+    note_text = normalize_note(tx_out.get("note", note_text))
+    tags_text = normalize_tags(tx_out.get("tags", tags_text))
+    new_date = str(tx_out.get("date") or d)
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", new_date):
+        d = new_date
+    new_amount = tx_out.get("amount", amt)
+    if isinstance(new_amount, (int, float)) and math.isfinite(float(new_amount)) and float(new_amount) != 0:
+        amt = float(new_amount)
 
     conn = await _conn()
     cur = await conn.execute(
-        "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared)"
-        " VALUES(?,?,?,?,?,?,?)",
+        "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared,note,tags,reconciled)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?)",
         (
             current_user_id(),
             d,
@@ -90,6 +114,9 @@ async def add_transaction(
             amt,
             resolved_owner,
             1 if resolved_shared else 0,
+            note_text,
+            tags_text,
+            rec,
         ),
     )
     # 撤销快照：新增前 before_json='{}'，撤回时按 entity_id(=id) 可以直接 DELETE 这条新流水
@@ -128,12 +155,17 @@ async def update_transaction(
     amount: float | None = None,
     owner_id: int | str | None = None,
     is_shared: bool | None = None,
+    note: str | None = None,
+    tags: str | list[str] | None = None,
+    reconciled: bool | int | None = None,
 ) -> dict[str, Any]:
     """编辑一条流水。只传需要改的字段（None 表示不动），金额 0 / NaN 拒绝。"""
 
+    from ..txmeta import normalize_note, normalize_reconciled, normalize_tags
+
     conn = await _conn()
     cur = await conn.execute(
-        "SELECT date,item,category,amount,owner_id,is_shared FROM transactions"
+        "SELECT date,item,category,amount,owner_id,is_shared,note,tags,reconciled FROM transactions"
         " WHERE user_id=? AND id=?",
         (current_user_id(), int(tx_id)),
     )
@@ -148,7 +180,10 @@ async def update_transaction(
     )
     old_owner = row["owner_id"]
     old_shared = row["is_shared"]
-    # 撤销快照：写入操作前的全量旧行（4 列），撤回时恢复
+    old_note = row["note"] or ""
+    old_tags = row["tags"] or ""
+    old_rec = int(row["reconciled"] or 0)
+    # 撤销快照：写入操作前的全量旧行（含 note/tags/reconciled），撤回时恢复
     await _record_snapshot(
         "transaction",
         str(tx_id),
@@ -161,6 +196,9 @@ async def update_transaction(
                 "amount": old_amt,
                 "owner_id": old_owner,
                 "is_shared": old_shared,
+                "note": old_note,
+                "tags": old_tags,
+                "reconciled": old_rec,
             },
             ensure_ascii=False,
         ),
@@ -172,6 +210,9 @@ async def update_transaction(
     amt = float(amount) if amount is not None else old_amt
     own = int(owner_id) if owner_id is not None and owner_id != "" else old_owner
     shr = (1 if is_shared else 0) if is_shared is not None else old_shared
+    nt = normalize_note(note) if note is not None else old_note
+    tg = normalize_tags(tags) if tags is not None else old_tags
+    rc = normalize_reconciled(reconciled) if reconciled is not None else old_rec
 
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
         raise ValueError(f"日期需为 YYYY-MM-DD：{d!r}")
@@ -185,9 +226,10 @@ async def update_transaction(
         raise ValueError("金额不能为 0、NaN 或无穷")
 
     await conn.execute(
-        "UPDATE transactions SET date=?,item=?,category=?,amount=?,owner_id=?,is_shared=?"
+        "UPDATE transactions SET date=?,item=?,category=?,amount=?,owner_id=?,is_shared=?,"
+        "note=?,tags=?,reconciled=?"
         " WHERE user_id=? AND id=?",
-        (d, it, cat, amt, own, shr, current_user_id(), int(tx_id)),
+        (d, it, cat, amt, own, shr, nt, tg, rc, current_user_id(), int(tx_id)),
     )
     await _mark_user_data(conn)
     await conn.commit()

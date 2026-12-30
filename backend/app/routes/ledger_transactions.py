@@ -43,6 +43,9 @@ async def create_transaction(payload: dict) -> dict:
             amount,
             owner_id=owner_id,
             is_shared=is_shared,
+            note=str(payload.get("note") or ""),
+            tags=payload.get("tags") or "",
+            reconciled=payload.get("reconciled") or 0,
         )
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=400)
@@ -79,6 +82,9 @@ async def update_transaction(tx_id: int, payload: dict) -> dict:
             amount=p.get("amount"),
             owner_id=owner_id,
             is_shared=is_shared,
+            note=p.get("note") if "note" in p else None,
+            tags=p.get("tags") if "tags" in p else None,
+            reconciled=p.get("reconciled") if "reconciled" in p else None,
         )
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=400)

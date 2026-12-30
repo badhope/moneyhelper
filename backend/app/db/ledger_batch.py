@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+from ..txmeta import normalize_note, normalize_reconciled, normalize_tags
 from ._core import (
     _ACTIVE_KEY,
     _active_member_id,
@@ -52,6 +53,9 @@ async def add_transactions_batch(
                 "amount": amt,
                 "owner_id": e.get("owner_id"),
                 "is_shared": e.get("is_shared"),
+                "note": normalize_note(e.get("note")),
+                "tags": normalize_tags(e.get("tags")),
+                "reconciled": normalize_reconciled(e.get("reconciled")),
             }
         )
 
@@ -76,8 +80,11 @@ async def add_transactions_batch(
         compiled = compile_rules(rule_rows)
         for c in cleaned:
             result = apply_rules(c, compiled)["transaction"]
-            c["item"] = result.get("item", c["item"])
-            c["category"] = result.get("category", c["category"])
+            for key in ("date", "item", "category", "amount", "note", "tags"):
+                if key in result:
+                    c[key] = result[key]
+            c["note"] = normalize_note(c.get("note"))
+            c["tags"] = normalize_tags(c.get("tags"))
 
     uid = current_user_id()
     conn = await _conn()
@@ -99,8 +106,9 @@ async def add_transactions_batch(
         try:
             for c in cleaned:
                 cur = await conn.execute(
-                    "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared)"
-                    " VALUES(?,?,?,?,?,?,?)",
+                    "INSERT INTO transactions(user_id,date,item,category,amount,owner_id,is_shared,"
+                    "note,tags,reconciled)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (
                         uid,
                         c["date"],
@@ -109,6 +117,9 @@ async def add_transactions_batch(
                         c["amount"],
                         c["owner_id"],
                         1 if c["is_shared"] else 0,
+                        c.get("note", ""),
+                        c.get("tags", ""),
+                        int(c.get("reconciled") or 0),
                     ),
                 )
                 await _record_snapshot("transaction", str(cur.lastrowid), "{}")

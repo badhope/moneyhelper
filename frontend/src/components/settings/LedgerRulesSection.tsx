@@ -39,7 +39,7 @@ type TestMatch = {
 };
 
 /** 无参数动作（不需要 value）——与后端 ledger_rules.ACTION_TYPES 对齐 */
-const NO_VALUE_ACTIONS = new Set(["clear_category", "convert_deposit", "convert_withdrawal"]);
+const NO_VALUE_ACTIONS = new Set(["clear_category", "convert_deposit", "convert_withdrawal", "clear_note", "remove_all_tags"]);
 
 const EMPTY_DRAFT: Draft = {
   name: "",

@@ -18,10 +18,10 @@
 | **附件** attachments | attachments + 知识库（BM25 检索）+ 图片转文字 | — | AI 问答引用附件片段（Firefly 无） |
 | **API** JSON:API REST | FastAPI REST + JWT/Token/远程设备 cookie + 审计 + MCP 工具 | — | Agent 工具调用（Firefly 无） |
 | **多账户** Account（资产/负债/收入/支出/现金） | positions（股票/基金/理财/现金）+ debts + gl_accounts（企业总账科目） | — | 行情、盈亏、集中度（Firefly 无） |
-| **标签 Tag** | ❌ 无 | 未做 | — |
-| **备注 notes**（交易级） | ❌ 无 | 未做 | — |
+| **标签 Tag** | `transactions.tags`（逗号分隔小写去重 ≤10 个）+ 规则 `tag_is/tag_contains` 触发、`add_tag/remove_tag/remove_all_tags` 动作 + 流水编辑表单 | ✅ 2026-12-30 | — |
+| **备注 notes**（交易级） | `transactions.note`（≤300 字）+ 规则 `notes_is/contains/starts/ends` 触发、`set_note/clear_note` 动作 + 流水编辑表单 | ✅ 2026-12-30 | — |
 | **多币种 / 汇率** currency_exchange_rates | 单币 CNY | 未做 | — |
-| **对账 reconcile / reconciled 标记** | 企业总账有期间 + 试算平衡，个人流水无 reconciled 标记 | 未做 | 总账试算平衡（Firefly 无复式总账体系） |
+| **对账 reconcile / reconciled 标记** | `transactions.reconciled`（0/1，流水编辑表单可勾选「已对账」） | ✅ 2026-12-30 | 总账期间 + 试算平衡（Firefly 无复式总账体系） |
 | **Webhook** | ❌ 无 | 未做 | — |
 
-**本轮结论**：Firefly III 的记账核心闭环（规则 / 预算与自动预算 / 订阅自动入账 / 报表 / 导入）能力覆盖已不少于参考项目；剩余缺口集中在 标签、交易备注、多币种、个人流水对账标记、Webhook —— 下一批按顺序补，每项独立 commit + 单测 + 页面/API 接入。
+**本轮结论**：Firefly III 的记账核心闭环（规则 / 预算与自动预算 / 订阅自动入账 / 报表 / 导入 / 标签 / 备注 / 对账标记）能力覆盖已不少于参考项目；剩余缺口：**多币种汇率**、**Webhook** —— 下一批补。

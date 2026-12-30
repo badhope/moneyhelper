@@ -55,6 +55,12 @@ TRIGGER_TYPES = frozenset(
         "date_is",
         "date_before",
         "date_after",
+        "notes_is",
+        "notes_contains",
+        "notes_starts",
+        "notes_ends",
+        "tag_is",
+        "tag_contains",
     }
 )
 ACTION_TYPES = frozenset(
@@ -66,7 +72,15 @@ ACTION_TYPES = frozenset(
         "set_transaction_date",
         "convert_deposit",
         "convert_withdrawal",
+        "set_note",
+        "clear_note",
+        "add_tag",
+        "remove_tag",
+        "remove_all_tags",
     }
+)
+NO_VALUE_ACTIONS = frozenset(
+    {"clear_category", "convert_deposit", "convert_withdrawal", "clear_note", "remove_all_tags"}
 )
 DIRECTIONS = frozenset({"收入", "支出"})
 
@@ -109,6 +123,8 @@ class Trigger:
         item = str(tx.get("item") or "").strip().lower()
         cat = str(tx.get("category") or "").strip()
         cat_low = cat.lower()
+        note = str(tx.get("note") or "").strip().lower()
+        tags = [x.strip().lower() for x in str(tx.get("tags") or "").split(",") if x.strip()]
         tx_date = str(tx.get("date") or "").strip()[:10]
         try:
             amount = float(tx.get("amount") or 0)
@@ -145,6 +161,18 @@ class Trigger:
             ok = bool(tx_date) and tx_date < resolve_date_value(v, today)
         elif t == "date_after":
             ok = bool(tx_date) and tx_date > resolve_date_value(v, today)
+        elif t == "notes_is":
+            ok = note == low
+        elif t == "notes_contains":
+            ok = low in note
+        elif t == "notes_starts":
+            ok = note.startswith(low)
+        elif t == "notes_ends":
+            ok = note.endswith(low)
+        elif t == "tag_is":
+            ok = low in tags
+        elif t == "tag_contains":
+            ok = any(low in tag for tag in tags)
         else:  # 未知类型不命中（落库前已校验，防御历史脏数据）
             ok = False
         return (not ok) if self.negate else ok
@@ -229,7 +257,7 @@ def normalize_actions(raw: Any) -> list[dict[str, Any]]:
         if action_type not in ACTION_TYPES:
             raise ValueError(f"不支持的动作类型：{action_type or '空'}")
         value = clean_text(item.get("value"))
-        if action_type in {"clear_category", "convert_deposit", "convert_withdrawal"}:
+        if action_type in NO_VALUE_ACTIONS:
             value = ""  # 无参数动作
         elif not value:
             raise ValueError(f"第 {i + 1} 条动作缺少 value")
@@ -247,6 +275,15 @@ def normalize_actions(raw: Any) -> list[dict[str, Any]]:
             value = str(num)
         elif action_type == "set_transaction_date" and not _valid_date_value(value):
             raise ValueError(f"第 {i + 1} 条动作的日期需为 YYYY-MM-DD 或 today/yesterday/tomorrow")
+        elif action_type == "set_note" and len(value) > 300:
+            raise ValueError("备注最多 300 字")
+        elif action_type in {"add_tag", "remove_tag"}:
+            tag = clean_text(value).lstrip("#").lower()
+            if not tag or any(ch in tag for ch in ",，;； "):
+                raise ValueError(f"第 {i + 1} 条动作的标签必须是单个标签（不含逗号/分号/空格）")
+            if len(tag) > 24:
+                raise ValueError("标签最多 24 字")
+            value = tag
         out.append({"type": action_type, "value": value})
     return out
 
@@ -331,6 +368,20 @@ def apply_rules(
                     out["amount"] = -abs(float(out.get("amount") or 0))
                 except (TypeError, ValueError):
                     out["amount"] = 0.0
+            elif action.type == "set_note":
+                out["note"] = action.value
+            elif action.type == "clear_note":
+                out["note"] = ""
+            elif action.type == "add_tag":
+                from .txmeta import add_tag as _add_tag
+
+                out["tags"] = _add_tag(out.get("tags"), action.value)
+            elif action.type == "remove_tag":
+                from .txmeta import remove_tag as _remove_tag
+
+                out["tags"] = _remove_tag(out.get("tags"), action.value)
+            elif action.type == "remove_all_tags":
+                out["tags"] = ""
             applied.append({"type": action.type, "value": action.value})
         hits.append({"rule_id": rule.rule_id, "name": rule.name, "actions": applied})
         if rule.stop_processing:

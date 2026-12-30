@@ -97,6 +97,19 @@ async def _migrate_add_columns() -> None:
         await _core._db.execute(
             "ALTER TABLE transactions ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 1"
         )
+    # 对标 Firefly III：交易备注 notes / 标签 tags / 对账标记 reconciled
+    if "note" not in tx_existing:
+        await _core._db.execute(
+            "ALTER TABLE transactions ADD COLUMN note TEXT NOT NULL DEFAULT ''"
+        )
+    if "tags" not in tx_existing:
+        await _core._db.execute(
+            "ALTER TABLE transactions ADD COLUMN tags TEXT NOT NULL DEFAULT ''"
+        )
+    if "reconciled" not in tx_existing:
+        await _core._db.execute(
+            "ALTER TABLE transactions ADD COLUMN reconciled INTEGER NOT NULL DEFAULT 0"
+        )
 
     for table, adds in cols.items():
         cur = await _core._db.execute(f"PRAGMA table_info({table})")
