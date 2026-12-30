@@ -1,5 +1,5 @@
 {
- "count": 503,
+ "count": 505,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -44,6 +44,8 @@
   "GET /api/agent-config",
   "GET /api/ar-ap/summary",
   "GET /api/attachments",
+  "GET /api/attachments/auto-tags",
+  "GET /api/attachments/ocr-queue",
   "GET /api/attachments/search",
   "GET /api/attachments/{att_id}",
   "GET /api/attachments/{att_id}/raw",
