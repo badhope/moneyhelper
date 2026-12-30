@@ -53,6 +53,26 @@ def _f(payload: dict[str, Any], key: str, default: float = 0.0) -> float:
 
 
 # ---------------------------------------------------------------------------
+# 税算参数（C4-02，对标 OpenFisca 参数 YAML + 版本号）
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/tax/params")
+async def tax_params_view() -> dict[str, Any]:
+    """返回内置税算参数（来自 calculations/tax_params.yaml）与版本号。"""
+    from ..calculations.tax_params import get_tax_params, tax_params_version
+
+    params = get_tax_params()
+    return {
+        "version": tax_params_version(),
+        "effective_from": params.get("effective_from"),
+        "source": params.get("source"),
+        "disclaimer": params.get("disclaimer"),
+        "params": params,
+    }
+
+
+# ---------------------------------------------------------------------------
 # 税负
 # ---------------------------------------------------------------------------
 

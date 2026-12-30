@@ -73,6 +73,7 @@
 | C3-04 | 交易事件重放：`calculations/dividend.py` 的 BUY/SELL/DIVIDEND/INTEREST/FEE → 头寸/摊薄成本/已实现盈亏/分红利息费用/按年收入/投资者现金流；`POST /api/calculations/portfolio-events` | ✅ | `test_portfolio_events.py` 3 条；路由快照 494 条 |
 | C3-05 | 总览页绩效指标卡：`lib/api/performance.ts`、`components/PerformanceCards.tsx`（TWR/XIRR/最大回撤/年化，接 Dashboard 总览） | ✅ | `PerformanceCards.test.tsx` 3 条；tsc 0 错 |
 | C4-01 | OpenFisca 参考仓浅克隆 + `docs/reference/openfisca.md` 对照笔记（机制/差异矩阵/C4-02~04 映射） | ✅ | 参考仓 `openfisca-core@294e986` |
+| C4-02 | 税算参数 YAML 化：`calculations/tax_params.yaml` + `tax_params.py`（校验/缓存/版本/重载），iit/cit/vat/payroll 常量从 YAML 派生；`GET /api/tax/params` | ✅ | `test_tax_params.py` 4 条；路由快照 495 条 |
 
 ## 第一梯队
 

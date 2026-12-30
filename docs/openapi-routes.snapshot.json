@@ -1,5 +1,5 @@
 {
- "count": 494,
+ "count": 495,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -243,6 +243,7 @@
   "GET /api/studio/watchdog",
   "GET /api/studio/{kind}",
   "GET /api/subscriptions",
+  "GET /api/tax/params",
   "GET /api/threads/{thread_id}/context",
   "GET /api/transactions",
   "GET /api/trend",

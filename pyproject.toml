@@ -52,6 +52,7 @@ dependencies = [
   "python-multipart>=0.0.9,<1",
   "qrcode>=7.4,<9",  # 远程控制二维码（SVG，不依赖 pillow）
   "pypdf>=4.0,<6",  # PDF 文本层：附件正文检索与知识库入库
+  "PyYAML>=6.0,<7",  # 税算参数 YAML（C4-02，对标 OpenFisca 参数文件）
 ]
 
 [project.optional-dependencies]
@@ -124,6 +125,7 @@ packages = [
 
 [tool.setuptools.package-data]
 app = ["agents/**/*.md", "agents/**/*.json", "studio/*.json"]
+"app.calculations" = ["*.yaml"]
 
 [tool.ruff]
 line-length = 100
