@@ -40,6 +40,27 @@ async def update_position(symbol: str, payload: dict) -> dict:
     return out
 
 
+@router.post("/api/positions/cost-basis")
+async def position_cost_basis(payload: dict) -> dict:
+    """持仓成本法对照（C1-04，对标 Beancount cost/booking）：fifo/lifo/hifo/avg。
+
+    入参：{trades: [{date, side: buy|sell, shares, price, fee?}], method?}
+    - 不传 method：返回四种成本法对照 `{methods: {fifo, lifo, hifo, avg}}`；
+    - 传 method：返回该成本法 `{result}`。买卖费用：买入计入成本、卖出冲减所得。
+    """
+    from ..calculations.cost_basis import compare_methods, cost_basis
+
+    p = payload or {}
+    trades = p.get("trades")
+    try:
+        method = str(p.get("method") or "").strip()
+        if method:
+            return {"ok": True, "result": cost_basis(trades, method)}
+        return {"ok": True, "methods": compare_methods(trades)}
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
 @router.post("/api/positions/merge")
 async def merge_positions(payload: dict) -> dict:
     name = str((payload or {}).get("name") or "").strip()

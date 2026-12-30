@@ -252,3 +252,107 @@ async def test_balance_assertion_report_and_crud(client) -> None:
 
 def where_all_not_ok(items: list[dict]) -> bool:
     return bool(items) and all(not x["ok"] for x in items)
+
+
+# ---------------- C1-04：持仓成本法（FIFO / LIFO / HIFO / 移动加权平均） ----------------
+
+
+def _trades() -> list[dict]:
+    return [
+        {"date": "2026-01-01", "side": "buy", "shares": 100, "price": 10, "fee": 5},
+        {"date": "2026-02-01", "side": "buy", "shares": 100, "price": 12, "fee": 5},
+        {"date": "2026-03-01", "side": "sell", "shares": 150, "price": 15, "fee": 10},
+    ]
+
+
+def test_cost_basis_four_methods() -> None:
+    import pytest
+
+    from app.calculations.cost_basis import compare_methods, cost_basis
+
+    res = compare_methods(_trades())
+    assert set(res) == {"fifo", "lifo", "hifo", "avg"}
+
+    # 买入单位成本：10.05 / 12.05；卖出 150 股 @15 手续费 10 → 所得 2240
+    fifo = res["fifo"]
+    assert fifo["sold_cost"] == pytest.approx(1607.5)  # 100×10.05 + 50×12.05
+    assert fifo["realized_pnl"] == pytest.approx(632.5)
+    assert fifo["remaining_shares"] == pytest.approx(50)
+    assert fifo["remaining_cost"] == pytest.approx(602.5)
+    assert fifo["avg_cost"] == pytest.approx(12.05)
+    assert len(fifo["lots"]) == 1 and fifo["lots"][0]["date"] == "2026-02-01"
+
+    lifo = res["lifo"]
+    assert lifo["sold_cost"] == pytest.approx(1707.5)  # 100×12.05 + 50×10.05
+    assert lifo["realized_pnl"] == pytest.approx(532.5)
+    assert lifo["remaining_cost"] == pytest.approx(502.5)
+
+    hifo = res["hifo"]  # 高成本先出：12.05 的批次先卖，同 LIFO
+    assert hifo["sold_cost"] == pytest.approx(1707.5)
+    assert hifo["realized_pnl"] == pytest.approx(532.5)
+
+    avg = res["avg"]  # 均价 2210/200 = 11.05
+    assert avg["sold_cost"] == pytest.approx(1657.5)
+    assert avg["realized_pnl"] == pytest.approx(582.5)
+    assert avg["remaining_cost"] == pytest.approx(552.5)
+    assert avg["avg_cost"] == pytest.approx(11.05)
+
+    for m in res.values():
+        assert m["proceeds"] == pytest.approx(2240.0)
+        assert m["buy_fees"] == pytest.approx(10.0) and m["sell_fees"] == pytest.approx(10.0)
+
+    # 卖空不允许：写明第几笔
+    with pytest.raises(ValueError, match="第 1 笔卖出 100 股超过当前持仓 0 股"):
+        cost_basis([{"side": "sell", "shares": 100, "price": 10}], "fifo")
+    with pytest.raises(ValueError, match="side 只能是 buy 或 sell"):
+        cost_basis([{"side": "hold", "shares": 1, "price": 1}])
+    with pytest.raises(ValueError, match="trades 不能为空"):
+        cost_basis([])
+    with pytest.raises(ValueError, match="method 只能是"):
+        cost_basis(_trades(), "nope")
+    with pytest.raises(ValueError, match="shares 必须> 0"):
+        cost_basis([{"side": "buy", "shares": 0, "price": 1}])
+
+
+def test_cost_basis_hifo_tie_and_full_close() -> None:
+    import pytest
+
+    from app.calculations.cost_basis import cost_basis
+
+    # 两批同价：HIFO 同价先出早的（与 FIFO 一致）
+    trades = [
+        {"date": "2026-01-01", "side": "buy", "shares": 10, "price": 5},
+        {"date": "2026-01-02", "side": "buy", "shares": 10, "price": 5},
+        {"date": "2026-02-01", "side": "sell", "shares": 10, "price": 6},
+    ]
+    r = cost_basis(trades, "hifo")
+    assert r["realized_pnl"] == pytest.approx(10.0)
+    assert r["lots"][0]["date"] == "2026-01-02"
+
+    # 清仓：剩余 0 股、成本 0、均价 0
+    r2 = cost_basis(trades + [{"date": "2026-03-01", "side": "sell", "shares": 10, "price": 4}], "avg")
+    assert r2["remaining_shares"] == 0.0 and r2["remaining_cost"] == 0.0 and r2["avg_cost"] == 0.0
+    assert r2["realized_pnl"] == pytest.approx(10.0 - 10.0)
+
+
+async def test_cost_basis_api(client) -> None:
+    r = await client.post("/api/positions/cost-basis", json={"trades": _trades()})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert set(d["methods"]) == {"fifo", "lifo", "hifo", "avg"}
+    assert d["methods"]["fifo"]["realized_pnl"] == 532.5 + 100.0
+
+    r = await client.post("/api/positions/cost-basis", json={"trades": _trades(), "method": "avg"})
+    assert r.status_code == 200
+    assert r.json()["result"]["method"] == "avg"
+    assert r.json()["result"]["realized_pnl"] == 582.5
+
+    r = await client.post("/api/positions/cost-basis", json={"trades": []})
+    assert r.status_code == 400
+    r = await client.post(
+        "/api/positions/cost-basis",
+        json={"trades": [{"side": "sell", "shares": 10, "price": 10}]},
+    )
+    assert r.status_code == 400 and "超过当前持仓" in r.json()["error"]
+    r = await client.post("/api/positions/cost-basis", json={"trades": _trades(), "method": "x"})
+    assert r.status_code == 400
