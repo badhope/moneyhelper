@@ -97,7 +97,7 @@ async def test_fallback_errors_timeouts_and_missing() -> None:
     assert out["degraded"] is False
 
 
-async def test_live_quotes_uses_merged_sources_and_diagnostics(monkeypatch) -> None:
+async def test_live_quotes_uses_merged_sources_and_diagnostics(monkeypatch, temp_db) -> None:  # noqa: ARG001 — 必须隔离库，否则全量跑时前面用例留下的账号会触发 401
     async def _settings():
         return {"quote_source_mode": "auto"}
 
