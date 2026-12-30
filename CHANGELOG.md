@@ -2,6 +2,23 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（D-11 OpenLineage 数据血缘事件）
+
+### 新增
+
+- **`backend/app/lineage.py`**（D-11，对标 OpenLineage 1.0 RunEvent 规范的数据血缘事件）：
+  - `provenance_to_openlineage(entry, event_type=None)`：一条 `provenance_log` 审计记录 → 一个 OpenLineage RunEvent——`eventTime`、`run.runId=entry.id`、`job.name=action`、`producer`、`schemaURL`；`metadata.inputs` 里的名字成为输入 dataset；输出 dataset 名为 `entity_type:entity_id`（无 id 退化为 `entity_type`），`schema` facet 取 before/after 键并集，`version` facet 取 metadata.version，自定义 `moneyhelper_change` facet 按动作前缀推断 INSERT/UPDATE/DELETE；`metadata.error` → eventType=FAIL，否则 COMPLETE，可显式覆盖；`metadata.parent_run_id` → `parent` run facet；`job`/`run` 带实体与上下文 facet（元数据截断 200 字）。
+  - `build_lineage_graph(events)`：派生 job→dataset 血缘图——节点 `job:...` / `dataset:...` 带去重与 touches 计数，边 `input`（dataset→job）与 `output`（job→dataset）去重排序。
+  - `lineage_summary(events)`：事件数、job 列表、dataset 列表、按 eventType 计数；`dumps_event(event)` 输出稳定排序 JSON。
+  - `collect_lineage_events(...)`：复用 `get_provenances`（entity_type/entity_id/时间范围/limit）打包 `{namespace, producer, schemaURL, count, events, graph, summary}`，不凭空造事件。
+- **路由**（`routes/provenance.py`）：
+  - `GET /api/lineage/events?entity_type=&entity_id=&limit=&date_from=&date_to=`：完整事件包 + 血缘图 + 摘要；
+  - `GET /api/lineage/graph?...`：仅返回 `{count, graph, summary}`。
+
+### 测试
+
+- 新增 `tests/test_lineage.py` 3 条：新增/删除/未知动作三类转换（COMPLETE/FAIL、inputs、输出 dataset 与 schema 字段、version facet、changeType INSERT/DELETE/UPDATE、parent facet、run/job 上下文、显式 event_type 覆盖与无 entity_id 退化）；血缘图（节点排序与 touches 计数、input/output 边集合）与摘要（jobs/datasets/event_types、空输入）；两个路由（真实 `record_provenance` + `flush_writes` 后按 entity_id 查询 COMPLETE/FAIL 事件、图节点与边、图路由、不存在实体空结果、limit=0 422）。
+
 ## [未发布] - 2026-12-31（D-10 持久化工作流死信队列与批量重放）
 
 ### 新增
