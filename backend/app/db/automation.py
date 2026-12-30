@@ -233,3 +233,88 @@ async def latest_scheduled_run(workflow: str, since: str) -> dict[str, Any] | No
         (current_tenant_id(), workflow, since),
     )
     return _decode(row) if row else None
+
+
+async def list_dead_letters(
+    limit: int = 50, *, include_acked: bool = True
+) -> list[dict[str, Any]]:
+    """死信队列（D-10）：失败/部分失败运行 + 告警 + 重放次数/最近重放（对标 Temporal DLQ）。
+
+    每条死信 = 一条 automation_alerts 关联其 automation_runs，附带：
+    replayable（原运行仍在且状态 failed/partial）、failed_steps（失败步骤名/尝试次数/错误）、
+    replay_count / last_replay_id / last_replay_at（trigger='replay' 且幂等键前缀带原 run_id）。
+    """
+    where = "a.tenant_id=?" + (" AND a.acknowledged_at=''" if not include_acked else "")
+    rows = await fetch_all(
+        "SELECT a.id AS alert_id, a.run_id, a.workflow, a.severity, a.message,"
+        " a.created_at AS alerted_at, a.acknowledged_at,"
+        " r.workflow_name, r.status AS run_status, r.error AS run_error,"
+        " r.started_at AS run_started_at, r.finished_at AS run_finished_at, r.duration_ms, r.steps_json,"
+        " (SELECT COUNT(*) FROM automation_runs x WHERE x.tenant_id=a.tenant_id"
+        "   AND x.trigger='replay' AND x.idempotency_key LIKE 'replay:' || a.run_id || ':%') AS replay_count,"
+        " (SELECT x.id FROM automation_runs x WHERE x.tenant_id=a.tenant_id"
+        "   AND x.trigger='replay' AND x.idempotency_key LIKE 'replay:' || a.run_id || ':%'"
+        "   ORDER BY x.created_at DESC, x.id DESC LIMIT 1) AS last_replay_id,"
+        " (SELECT MAX(x.created_at) FROM automation_runs x WHERE x.tenant_id=a.tenant_id"
+        "   AND x.trigger='replay' AND x.idempotency_key LIKE 'replay:' || a.run_id || ':%') AS last_replay_at"
+        " FROM automation_alerts a"
+        " LEFT JOIN automation_runs r ON r.id=a.run_id AND r.tenant_id=a.tenant_id"
+        " WHERE " + where +
+        " ORDER BY a.created_at DESC, a.id DESC LIMIT ?",
+        (current_tenant_id(), max(1, min(int(limit), 200))),
+    )
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        d = dict(row)
+        try:
+            steps = json.loads(d.pop("steps_json") or "[]")
+        except (TypeError, ValueError):
+            steps = []
+        failed_steps = [
+            {
+                "name": s.get("name", ""),
+                "attempts": int(s.get("attempts") or 0),
+                "error": str(s.get("error") or "")[:300],
+            }
+            for s in steps
+            if isinstance(s, dict) and not s.get("ok", True)
+        ]
+        run_status = str(d.get("run_status") or "")
+        d["acknowledged"] = bool(d.get("acknowledged_at"))
+        d["replayable"] = bool(d.get("run_status")) and run_status in ("failed", "partial")
+        d["failed_steps"] = failed_steps
+        d["replay_count"] = int(d.get("replay_count") or 0)
+        d["last_replay_id"] = d.get("last_replay_id") or ""
+        d["last_replay_at"] = d.get("last_replay_at") or ""
+        out.append(d)
+    return out
+
+
+async def dead_letter_summary() -> dict[str, Any]:
+    """死信汇总：总数、未确认、曾重放、按工作流分组、按严重级别。"""
+    rows = await fetch_all(
+        "SELECT a.workflow, a.severity, a.acknowledged_at,"
+        " (SELECT COUNT(*) FROM automation_runs x WHERE x.tenant_id=a.tenant_id"
+        "   AND x.trigger='replay' AND x.idempotency_key LIKE 'replay:' || a.run_id || ':%') AS replay_count"
+        " FROM automation_alerts a WHERE a.tenant_id=?",
+        (current_tenant_id(),),
+    )
+    by_workflow: dict[str, int] = {}
+    by_severity: dict[str, int] = {}
+    unacked = replayed = 0
+    for r in rows:
+        wf = str(r["workflow"] or "")
+        by_workflow[wf] = by_workflow.get(wf, 0) + 1
+        sev = str(r["severity"] or "")
+        by_severity[sev] = by_severity.get(sev, 0) + 1
+        if not r["acknowledged_at"]:
+            unacked += 1
+        if int(r["replay_count"] or 0) > 0:
+            replayed += 1
+    return {
+        "total": len(rows),
+        "unacked": unacked,
+        "replayed": replayed,
+        "by_workflow": by_workflow,
+        "by_severity": by_severity,
+    }

@@ -770,6 +770,37 @@ async def automation_alert_ack(alert_id: str) -> Any:
     return {"ok": True, "alert": alert}
 
 
+@router.get("/api/automation/dead-letters")
+async def automation_dead_letters(limit: int = 50, include_acked: bool = True) -> Any:
+    """死信队列（D-10）：失败/部分失败运行 + 告警 + 重放次数，含汇总。"""
+    items = await automation_db.list_dead_letters(max(1, min(limit, 200)), include_acked=include_acked)
+    return {
+        "dead_letters": items,
+        "count": len(items),
+        "summary": await automation_db.dead_letter_summary(),
+    }
+
+
+@router.post("/api/automation/dead-letters/replay")
+async def automation_dead_letters_replay(payload: dict[str, Any] | None = None) -> Any:
+    """批量重放死信（D-10）：body {run_ids?: [], limit?, acknowledge?}。"""
+    from ..automation_runner import replay_dead_letters
+
+    body = payload or {}
+    run_ids = body.get("run_ids")
+    if run_ids is not None and not isinstance(run_ids, list):
+        return _bad("run_ids 必须是数组")
+    try:
+        limit = int(body.get("limit") or 10)
+    except (TypeError, ValueError):
+        return _bad("limit 必须是整数")
+    return await replay_dead_letters(
+        [str(x) for x in (run_ids or [])],
+        limit=limit,
+        acknowledge=bool(body.get("acknowledge", True)),
+    )
+
+
 @router.post("/api/automation/runs/{run_id}/replay")
 async def automation_run_replay(run_id: str) -> Any:
     """人工重放失败/部分失败运行；原运行证据保留，新运行单独记账。"""
