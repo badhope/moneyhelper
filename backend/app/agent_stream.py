@@ -24,9 +24,17 @@ async def _stream_final_answer(
     messages: list[dict[str, Any]],
     tool_schemas: list[dict[str, Any]],
     emit: Emit,
-    timeout: float = 120.0,
+    timeout: float | None = None,
 ) -> str:
-    """流式生成最终回答。返回完整文本；失败时退回非流式兜底。"""
+    """流式生成最终回答。返回完整文本；失败时退回非流式兜底。
+
+    timeout 不传时跟 LLM_TIMEOUT 走（默认 60s）：旧实现写死 120s，自托管慢模型把
+    LLM_TIMEOUT 调到 240/600 后，终答流仍会在 120s 被掐断（再退回非流式多等一轮）。
+    """
+    if timeout is None:
+        from .llm_client import llm_timeout
+
+        timeout = llm_timeout()
     full_parts: list[str] = []
     try:
         stream = await client.chat.completions.create(

@@ -29,3 +29,34 @@ def test_local_slow_model_scales_up(monkeypatch):
 def test_budget_is_capped(monkeypatch):
     monkeypatch.setenv("LLM_TIMEOUT", "600")
     assert _wrapup_budget() == 90.0
+
+
+async def test_final_stream_timeout_follows_llm_timeout(monkeypatch):
+    """终答流（_stream_final_answer）默认超时跟 LLM_TIMEOUT 走，而不是写死 120s。
+
+    自托管慢模型把 LLM_TIMEOUT 调到 300s 时，终答流仍会在 120s 被掐断再退回非流式。
+    """
+    from types import SimpleNamespace
+
+    from app import agent_stream
+
+    monkeypatch.setenv("LLM_TIMEOUT", "300")
+    captured: dict = {}
+
+    async def create(**kwargs):
+        captured.update(kwargs)
+
+        async def gen():
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="好"))])
+
+        return gen()
+
+    async def _noop(_ev):
+        return None
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    text = await agent_stream._stream_final_answer(
+        client, {"model": "m"}, [{"role": "user", "content": "hi"}], None, _noop
+    )
+    assert text == "好"
+    assert captured["timeout"] == 300.0
