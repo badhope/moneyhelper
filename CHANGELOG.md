@@ -2,6 +2,22 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（D-08 ERP 差异清单 + 账龄表补缺）
+
+### 新增
+
+- **`docs/reference/erp-parity-checklist.md`**（D-08，对标 ERPNext / Odoo / Akaunting / Invoice Ninja / Dolibarr 的企业总账/采购/发票流）：
+  - 26 项能力矩阵：✅ 17（含 Beancount 双向、四税种参数化、发票版式解析 3 项超出参考）、🟡 5、⬜ 4（2 项明确范围外）；每项给出路由/模块证据或缺口说明，不伪报。
+  - 明确未补齐项写入后续 backlog：客户主数据表、贷项通知单（Credit Note）、报价单/销售订单→发票、循环发票。
+- **账龄表补齐（本轮代码查漏补缺）**：
+  - `backend/app/calculations/aging.py`：`aging_buckets(items, as_of)` 纯函数——`current / 1_30 / 31_60 / 61_90 / 90_plus` 五桶（当日到期=current，1–30/31–60/61–90/>90），支持元或分输入、忽略已结清、按往来单位汇总降序、明细按逾期天数降序、输出两位小数元。
+  - `backend/app/db/sales_invoice.py::ar_ap_aging`：应收（open/partial 的 `amount_cents - paid_cents`，按客户归集）+ 应付（approved 的 `amount_cents`，按供应商名称归集）。
+  - `GET /api/ar-ap/aging?as_of=YYYY-MM-DD`（`sales:read` 权限点，非法日期 400）。
+
+### 测试
+
+- 新增 `tests/test_ar_ap_aging.py` 2 条：桶边界（当日/1/30/31/60/61/90/91 天/无到期日/零余额/元与分输入/往来单位排序/明细排序/空输入）；真实销售发票流程（未收逾期落 90+、全额收款排除、无应付为空、非法 as_of 400、未登录 401）。
+
 ## [未发布] - 2026-12-31（D-07 版式文本解析（Docling/MinerU/PaddleOCR 对标））
 
 ### 新增

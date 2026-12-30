@@ -1,5 +1,5 @@
 {
- "count": 509,
+ "count": 510,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -42,6 +42,7 @@
   "DELETE /api/watchlist/{symbol}",
   "DELETE /api/webhooks/{webhook_id}",
   "GET /api/agent-config",
+  "GET /api/ar-ap/aging",
   "GET /api/ar-ap/summary",
   "GET /api/attachments",
   "GET /api/attachments/auto-tags",
