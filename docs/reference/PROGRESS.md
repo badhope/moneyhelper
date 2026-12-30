@@ -92,7 +92,7 @@
 | 落地 ④ 定期账单（Recurrence 自动入账） | ✅ | `subscriptions.auto_post/last_posted` + `db.post_due_subscriptions` + 每日任务 `subs_auto_post` + `POST /api/subscriptions/post-due` + 表单勾选；`test_subscription_auto_post.py` 4 条 |
 | 落地 ⑤ 交易备注 / 标签 / 对账标记 | ✅ | `transactions.note/tags/reconciled` + `txmeta.py` + 规则 notes_*/tag_* 触发与 note/tag 动作 + 流水编辑表单；`test_tx_meta.py` 4 条、`test_ledger_rules.py` 22 条 |
 | 落地 ⑥ Webhook 事件回调 | ✅ | `webhooks` / `webhook_deliveries` + `app/webhooks.py` + 入队挂接（交易/预算）+ 每分钟投递（HMAC 签名、重试 3 次）+ `/api/webhooks*`；`test_webhooks.py` 6 条 |
-| 剩余缺口 | ⬜ | 多币种汇率 |
+| 剩余缺口 | ✅ | 多币种汇率已在轨 B 落地（B-01a~d：currencies/exchange_rates、基准币切换、缺汇率拒绝） |
 | 验收 | ✅ | 全量 pytest 每批跑，最近一次 2132 passed（Webhook 后）；前端 tsc/build/vitest 262 |
 | D-01 | 信封预算结转：`calculations/budget_rollover.py`（positive/all/none 三模式、base_budgets 基础额度、totals/overspent/carried）；`GET/POST /api/budgets/rollover` | ✅ | `tests/test_budget_rollover.py` 3 条 |
 | D-02 | 多源行情聚合降级：`quotes_fallback.py`（逐源只补缺口 + 超时/异常降级 + 快照兜底 + 逐源 attempts 诊断）；接入 `live_quotes`；`GET /api/market/quotes/fallback` | ✅ | `tests/test_quotes_fallback.py` 5 条 + `test_quotes.py` 全过 |
@@ -106,8 +106,14 @@
 | D-10 | Temporal/Prefect：死信队列 + 批量重放 + 告警联动 | ✅ | `tests/test_dead_letters.py` 2 条 |
 | D-11 | OpenLineage：审计记录 → RunEvent + job/dataset 血缘图 | ✅ | `tests/test_lineage.py` 3 条 |
 
-### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
+### 2. Beancount + Fava ✅  ●  3. Frappe Books ✅  ●  4. Ghostfolio ✅  ●  5. OpenFisca ✅
 
 ## 第二梯队
 
-⬜ 6–16 全部待开始（Actual Budget / OpenBB / PyPortfolioOpt·skfolio / Lean / paperless-ngx / invoice2data / Docling·MinerU·PaddleOCR / ERPNext·Odoo·Akaunting·Invoice Ninja·Dolibarr / promptfoo·Langfuse / Temporal·Prefect / OpenLineage）
+✅ 6–16 全部完成（Actual Budget / OpenBB / PyPortfolioOpt·skfolio / Lean / paperless-ngx / invoice2data / Docling·MinerU·PaddleOCR / ERPNext·Odoo·Akaunting·Invoice Ninja·Dolibarr / promptfoo·Langfuse / Temporal·Prefect / OpenLineage）
+
+## 全量收口（2026-12-31）
+
+- 轨 C2 收尾（C2-02~04）✅、轨 C3 Ghostfolio（C3-01~05）✅、轨 C4 OpenFisca（C4-01~04）✅、轨 D 第二梯队（D-01~11）✅，共 23 项，每项独立本地 commit（`f50120a` → `9563d0b`，测试隔离修复 `75f98bd`）。
+- 后端全量 pytest **2306 passed**（1 warning，319s）；前端 `tsc --noEmit` 0 错、`vitest run` 42 文件 **267 passed**、`npm run build` 成功；OpenAPI 路由快照 **516** 条。
+- 计划书总表与本文件全部项均 ✅；未做项仅在 `docs/reference/erp-parity-checklist.md` 明确列为范围外/后续 backlog（客户主数据、Credit Note、报价单→发票、循环发票、库存/生产/HR）。
