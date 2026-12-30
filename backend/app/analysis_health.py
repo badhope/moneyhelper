@@ -13,11 +13,12 @@ from .analysis_views import (
     SAVINGS_RATE_WARN_PCT,
     _num,
 )
+from .tz import now_cn
 
 
 def goal_progress(goals: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """目标进度：百分比、缺口、距截止月剩余月数、建议月存。纯函数，可单测。"""
-    now = datetime.now()
+    now = now_cn()
     out: list[dict[str, Any]] = []
     for g in goals:
         target = _num(g.get("target"))

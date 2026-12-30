@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from ..tz import today_cn
+
 
 @dataclass
 class GoalProgress:
@@ -53,7 +55,7 @@ def calculate_goal_progress(
     Returns:
         GoalProgress 列表（按 goal 原始顺序）
     """
-    today = as_of or date.today()
+    today = as_of or today_cn()
 
     # 计算实际月均净存（从 transactions 推算）
     actual_monthly_net = _estimate_monthly_savings(transactions) if transactions else None

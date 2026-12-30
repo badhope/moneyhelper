@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from ..tz import today_cn
+
 
 @dataclass
 class NetWorthSnapshot:
@@ -54,7 +56,7 @@ def calculate_net_worth(
     Raises:
         ValueError: 输入含负数 shares 等非法值
     """
-    today = as_of or date.today()
+    today = as_of or today_cn()
 
     # --- 资产：持仓市值 ---
     asset_breakdown: dict[str, float] = {}
