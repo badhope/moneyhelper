@@ -70,7 +70,11 @@ class TestNoServerErrors:
     async def test_post_endpoints_reject_empty_body_gracefully(self, client):
         """空 body 应是 4xx（参数缺失），不能是 500（未捕获异常）。"""
         paths = _openapi()["paths"]
-        posts = sorted(p for p, ops in paths.items() if "post" in ops and "{" not in p)
+        posts = sorted(
+            p
+            for p, ops in paths.items()
+            if "post" in ops and "{" not in p and p not in VALID_BODY_SKIP
+        )
         assert len(posts) > 30
 
         failures = []
@@ -114,6 +118,7 @@ VALID_BODY_SKIP = {
     "/api/connect/sync": "会真实拉取外部平台（东财/天天基金），探测环境无意义",
     "/api/backup": "会真实写备份包到数据目录",
     "/api/backup/restore": "会覆盖当前库——探测环境跑了也验证不了什么",
+    "/api/currency/rates/refresh": "会真实外呼汇率源（成功/失败路径在 test_currency_api.py 用 monkeypatch 单独验证）",
 }
 
 
