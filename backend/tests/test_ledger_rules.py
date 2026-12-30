@@ -194,7 +194,7 @@ async def test_ledger_rule_validation_errors(client) -> None:
         json={
             "name": "坏动作",
             "triggers": [{"type": "description_contains", "value": "x"}],
-            "actions": [{"type": "set_note", "value": "x"}],
+            "actions": [{"type": "set_bogus", "value": "x"}],
         },
     )
     assert resp2.status_code == 400
@@ -286,3 +286,75 @@ async def test_ledger_rule_history_test_endpoint(client) -> None:
     assert body["ok"] is True and body["matched"] == 1
     hit = body["matches"][0]
     assert hit["item"] == "滴滴快车" and hit["after"]["category"] == "交通"
+
+
+# ---------------------------------------------------------------------------
+# 备注 / 标签 触发与动作（对标 Firefly notes_* / tag_* / set_notes / add_tag 等）
+# ---------------------------------------------------------------------------
+
+
+def test_notes_and_tag_triggers() -> None:
+    rule = _rule(
+        triggers=[Trigger("notes_contains", "报销"), Trigger("tag_is", "出差")],
+        actions=[Action("set_category", "差旅")],
+    )
+    tx = {
+        "item": "打车",
+        "category": "其他",
+        "amount": -30,
+        "note": "打车去机场 报销用",
+        "tags": "出差,客户",
+    }
+    assert apply_rules(tx, [rule])["transaction"]["category"] == "差旅"
+    tx2 = dict(tx, tags="客户")
+    assert apply_rules(tx2, [rule])["hits"] == []
+    tx3 = dict(tx, tags="客户", note="打车去机场")
+    assert apply_rules(tx3, [rule])["hits"] == []
+
+
+def test_note_and_tag_actions() -> None:
+    r1 = _rule(rule_id="n", actions=[Action("set_note", "打车报销")])
+    out = apply_rules({"item": "滴滴", "category": "其他", "amount": -20, "note": "", "tags": ""}, [r1])
+    assert out["transaction"]["note"] == "打车报销"
+
+    r2 = _rule(rule_id="t", actions=[Action("add_tag", "出差"), Action("add_tag", "客户")])
+    out = apply_rules({"item": "滴滴", "category": "其他", "amount": -20, "tags": "出差"}, [r2])
+    assert out["transaction"]["tags"] == "出差,客户"
+
+    r3 = _rule(rule_id="u", actions=[Action("remove_tag", "出差")])
+    out = apply_rules({"item": "滴滴", "category": "其他", "amount": -20, "tags": "出差,客户"}, [r3])
+    assert out["transaction"]["tags"] == "客户"
+
+    r4 = _rule(rule_id="v", actions=[Action("remove_all_tags")])
+    out = apply_rules({"item": "滴滴", "category": "其他", "amount": -20, "tags": "出差,客户"}, [r4])
+    assert out["transaction"]["tags"] == ""
+
+    r5 = _rule(rule_id="w", actions=[Action("clear_note")])
+    out = apply_rules({"item": "滴滴", "category": "其他", "amount": -20, "note": "旧备注"}, [r5])
+    assert out["transaction"]["note"] == ""
+
+
+def test_tag_action_validation() -> None:
+    with pytest.raises(ValueError):
+        normalize_actions([{"type": "add_tag", "value": "a,b"}])
+    with pytest.raises(ValueError):
+        normalize_actions([{"type": "set_note", "value": "x" * 301}])
+    assert normalize_actions([{"type": "remove_all_tags"}]) == [{"type": "remove_all_tags", "value": ""}]
+
+
+@pytest.mark.asyncio
+async def test_rule_sets_tags_and_category_on_add(client) -> None:
+    await db.execute("DELETE FROM transactions")
+    resp = await client.post(
+        "/api/ledger-rules",
+        json={
+            "name": "报销标记",
+            "triggers": [{"type": "notes_contains", "value": "报销"}],
+            "actions": [{"type": "add_tag", "value": "报销"}, {"type": "set_category", "value": "报销"}],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    out = await db.add_transaction("2026-12-02", "打车", "其他", -40, note="打车去客户现场 报销")
+    row = (await db.fetch_all("SELECT * FROM transactions WHERE id=?", (out["id"],)))[0]
+    assert row["category"] == "报销"
+    assert row["tags"] == "报销"

@@ -2,6 +2,16 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（开源对标改造 · Firefly III 交易备注 / 标签 / 对账标记）
+
+### 新增
+
+- 交易扩展字段（对标 Firefly III 交易 `notes` / `Tag` / `reconciled`）：`transactions` 新增 `note` / `tags` / `reconciled` 列（老库 `_migrate_add_columns` 补列）；`app/txmeta.py` 纯函数归一化（备注折叠空白 ≤300 字；标签统一逗号分隔、小写去重 ≤10 个；reconciled 0/1）。
+- 入账链路：`add_transaction` / `add_transactions_batch` 接受 `note/tags/reconciled`；`update_transaction` 支持改这三列并纳入撤销快照；`POST/PUT /api/transactions` 透传。
+- 规则引擎扩展（Firefly 可映射补齐）：触发 +6（`notes_is/contains/starts/ends`、`tag_is`、`tag_contains`），动作 +5（`set_note`、`clear_note`、`add_tag`、`remove_tag`、`remove_all_tags`）；同时修了规则动作 `set_amount / set_transaction_date / convert_*` 入账时未回写的问题（现在 item/category/amount/date/note/tags 全部按规则结果入库）。
+- 前端：流水编辑表单加「标签 / 备注 / 已对账」；规则设置页无参数动作集合与后端对齐（`clear_note`、`remove_all_tags` 隐藏值输入）。
+- 测试：新增 `tests/test_tx_meta.py` 4 条；`test_ledger_rules.py` 18 → 22 条。
+
 ## [未发布] - 2026-12-30（开源对标改造 · 账本自动规则设置页）
 
 ### 新增

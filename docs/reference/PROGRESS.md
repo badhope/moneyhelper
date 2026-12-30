@@ -29,7 +29,9 @@
 | 落地 ② CSV 列映射预设 + 重复检测 | ⬜ | Firefly 的 `Import/*` 已拆到独立仓 `firefly-iii/data-importer`（需另克隆） |
 | 落地 ③ 自动预算（monthly + reset/rollover/adjusted） | ✅ | `calculations/budget_auto.py` + 表 `budget_autobudgets` + `GET/PUT /api/budgets/auto` + 设置页 UI；`test_budget_auto.py` 6 条 |
 | 落地 ④ 定期账单（Recurrence 自动入账） | ✅ | `subscriptions.auto_post/last_posted` + `db.post_due_subscriptions` + 每日任务 `subs_auto_post` + `POST /api/subscriptions/post-due` + 表单勾选；`test_subscription_auto_post.py` 4 条 |
-| 验收 | ⏳ | 本批全量 pytest 正在跑 |
+| 落地 ⑤ 交易备注 / 标签 / 对账标记 | ✅ | `transactions.note/tags/reconciled` + `txmeta.py` + 规则 notes_*/tag_* 触发与 note/tag 动作 + 流水编辑表单；`test_tx_meta.py` 4 条、`test_ledger_rules.py` 22 条 |
+| 剩余缺口 | ⬜ | 多币种汇率、Webhook |
+| 验收 | ⏳ | 全量 pytest 每批跑，最近一次 2118 passed（补备注/标签后待复跑） |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 

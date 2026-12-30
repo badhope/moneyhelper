@@ -144,7 +144,7 @@ function EditTransactionForm({
   onCancel,
   onDone,
 }: {
-  tx: { id: number; date: string; item: string; category: string; amount: number };
+  tx: { id: number; date: string; item: string; category: string; amount: number; note?: string; tags?: string; reconciled?: number };
   onCancel: () => void;
   onDone: () => void;
 }) {
@@ -155,6 +155,9 @@ function EditTransactionForm({
     category: tx.category,
     amount: String(Math.abs(tx.amount)),
     sign: tx.amount > 0 ? "+" : "-",
+    note: tx.note ?? "",
+    tags: tx.tags ?? "",
+    reconciled: !!tx.reconciled,
   });
   const [err, setErr] = useState("");
 
@@ -164,7 +167,15 @@ function EditTransactionForm({
       const signed = f.sign === "+" ? amt : -amt;
       return api(`/api/transactions/${tx.id}`, {
         method: "PUT",
-        body: JSON.stringify({ date: f.date, item: f.item.trim(), category: f.category, amount: signed }),
+        body: JSON.stringify({
+          date: f.date,
+          item: f.item.trim(),
+          category: f.category,
+          amount: signed,
+          note: f.note.trim(),
+          tags: f.tags.trim(),
+          reconciled: f.reconciled,
+        }),
       }).then(() => undefined);
     },
     key: "entry.editSaved",
@@ -226,6 +237,20 @@ function EditTransactionForm({
           </div>
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div>
+          <label className={labelCls}>{tt("entry.tags")}</label>
+          <input className={inputCls} value={f.tags} onChange={(e) => setF({ ...f, tags: e.target.value })} placeholder={tt("entry.tagsPh")} />
+        </div>
+        <div>
+          <label className={labelCls}>{tt("entry.note")}</label>
+          <input className={inputCls} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={tt("entry.notePh")} />
+        </div>
+      </div>
+      <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <input type="checkbox" checked={f.reconciled} onChange={(e) => setF({ ...f, reconciled: e.target.checked })} />
+        {tt("entry.reconciled")}
+      </label>
       {err ? <FieldError>{err}</FieldError> : null}
       <div className="flex gap-2">
         <Button size="sm" variant="outline" onClick={onCancel}>
@@ -580,7 +605,7 @@ function SubscriptionForm({ onDone }: { onDone: () => void }) {
 type ListTab = "transactions" | "debts" | "subscriptions" | "goals";
 type Panel = "import" | "position" | "debt" | "subscription" | "goal" | null;
 
-type TxRow = { id: number; date: string; item: string; category: string; amount: number };
+type TxRow = { id: number; date: string; item: string; category: string; amount: number; note?: string; tags?: string; reconciled?: number };
 
 export function EntryView() {
   const { t: tt } = useI18n();
