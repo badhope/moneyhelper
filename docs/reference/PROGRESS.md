@@ -71,6 +71,7 @@
 | C3-02 | 组合绩效：`calculations/performance.py` TWR/MWR(XIRR)/最大回撤/年化 + 时间线；`POST /api/calculations/performance`、`GET /api/portfolio/performance` | ✅ | `test_performance.py` 3 条；路由快照 491 条 |
 | C3-03 | 配置构成 + 基准对照：`calculations/allocation.py`（类别/行业/标的权重 + top1/top3/HHI；收益/超额/跟踪误差/IR/相关性/回撤）；`/api/strategy/allocation-breakdown`、`/api/strategy/benchmark-compare` | ✅ | `test_allocation_benchmark.py` 3 条；路由快照 493 条 |
 | C3-04 | 交易事件重放：`calculations/dividend.py` 的 BUY/SELL/DIVIDEND/INTEREST/FEE → 头寸/摊薄成本/已实现盈亏/分红利息费用/按年收入/投资者现金流；`POST /api/calculations/portfolio-events` | ✅ | `test_portfolio_events.py` 3 条；路由快照 494 条 |
+| C3-05 | 总览页绩效指标卡：`lib/api/performance.ts`、`components/PerformanceCards.tsx`（TWR/XIRR/最大回撤/年化，接 Dashboard 总览） | ✅ | `PerformanceCards.test.tsx` 3 条；tsc 0 错 |
 
 ## 第一梯队
 
