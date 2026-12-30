@@ -2,6 +2,16 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-11：流式成文补记 llm_calls，预算不再漏最大一笔）
+
+### 修复
+
+- **流式成文没有任何调用追踪**：`_CompatCompletions.create(stream=True)` 旧实现直接返回 LiteLLM 的流，既不写 `llm_calls`，也不进 `llm_budget._sum_since`（读 `llm_calls`）——最终成文是每轮最大的一笔 token，预算因此被绕过。新增 `_TracedStream` 包装：原样吐 chunk，在流正常结束 / `close()`（用户点停止）/ 异常时补记一条 `kind=tool` 的记录（含最后一枚 `chunk.usage`；端点不回 usage 时记 0 token）。
+
+### 测试
+
+- `tests/test_llm_trace.py` +2（流式全量消费记录 usage=11/7；提前 close 也落一条 ok）。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-09：意图路由回归集 228 条 + 路由词表修复）
 
 ### 修复（由 228 条回归基线暴露）

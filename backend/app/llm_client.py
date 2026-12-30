@@ -103,13 +103,20 @@ class _CompatCompletions:
         if max_tokens:
             litellm_kwargs["max_tokens"] = max_tokens
 
+        started = time.monotonic()
         if stream:
             # 流式：返回 LiteLLM 的异步 chunk 迭代器
             # 每次迭代产出 OpenAI-compatible chunk: chunk.choices[0].delta.content
-            return await litellm.acompletion(**litellm_kwargs)
+            # 包一层 _TracedStream：旧实现流式调用没有任何追踪（终答是每轮最大的一笔 token，
+            # 却既不进 llm_calls 也不进预算统计）。流结束 / close() / 异常时补记一条。
+            try:
+                raw_stream = await litellm.acompletion(**litellm_kwargs)
+            except Exception as e:
+                await _trace("tool", cfg, None, started, status="failed", error=str(e), trim=trim)
+                raise
+            return _TracedStream(raw_stream, cfg, started, trim)
 
         # 非流式（工具决策轮）：记一条调用事实，供"钱花在哪/为什么慢"面板使用
-        started = time.monotonic()
         try:
             response = await litellm.acompletion(**litellm_kwargs)
         except Exception as e:
@@ -117,6 +124,70 @@ class _CompatCompletions:
             raise
         await _trace("tool", cfg, response, started, trim=trim)
         return response
+
+
+class _TracedStream:
+    """包一层 LiteLLM 异步流：原样吐 chunk，流结束时补记一条 llm_calls（含 usage）。
+
+    usage 取流里最后一枚非空 chunk.usage（_kwargs(stream=True) 已带
+    stream_options={"include_usage": True}；端点不认时没有 usage，就记 0 token）。
+    """
+
+    def __init__(self, stream: Any, cfg: dict[str, Any], started: float, trim: dict[str, int]) -> None:
+        self._stream = stream
+        self._cfg = cfg
+        self._started = started
+        self._trim = trim
+        self._usage: Any = None
+        self._traced = False
+        self._failed = False
+        self._error = ""
+
+    async def _trace_once(self) -> None:
+        if self._traced:
+            return
+        self._traced = True
+        from .llm_stream import _trace
+
+        await _trace(
+            "tool", self._cfg, None, self._started,
+            status="failed" if self._failed else "ok",
+            error=self._error, usage=self._usage, trim=self._trim,
+        )
+
+    def __aiter__(self) -> _TracedStream:
+        return self
+
+    async def __anext__(self) -> Any:
+        try:
+            chunk = await self._stream.__anext__()
+        except StopAsyncIteration:
+            await self._trace_once()
+            raise
+        except Exception as exc:  # noqa: BLE001 — 原样抛给调用方降级，但要记一笔失败
+            self._failed = True
+            self._error = str(exc)[:200]
+            await self._trace_once()
+            raise
+        u = getattr(chunk, "usage", None)
+        if u is not None:
+            self._usage = u
+        return chunk
+
+    async def close(self) -> None:
+        close = getattr(self._stream, "close", None)
+        if callable(close):
+            try:
+                await close()
+            except Exception:  # noqa: BLE001 — 关闭失败不掩盖主流程
+                pass
+        await self._trace_once()
+
+    async def aclose(self) -> None:
+        await self.close()
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self._stream, item)
 
 
 def llm_timeout(explicit: float | None = None) -> float:
