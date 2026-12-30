@@ -574,4 +574,7 @@ export const zh_entry: Record<string, string> = {
   "remote.disconnect": "断开",
   "demo.banner": "演示模式 · 当前只展示示例账本，不会读写你的真实数据",
   "demo.exit": "返回真实数据",
+  "entry.currency": "币种",
+  "entry.currencyDefault": "基准币（默认）",
+  "entry.fxHint": "原币 {cur} {amt}，按汇率 {rate} 折算为上方基准币金额",
 };

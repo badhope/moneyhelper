@@ -2,6 +2,24 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 B · B-01d 多币种报表口径、备份与前端展示）
+
+### 修复（真 bug）
+
+- **`POST/PUT/DELETE /api/transactions` 写后没清仪表盘缓存**：刚记的一笔、刚改的金额、刚删的流水在 `/api/dashboard` 里最多 10s（`_DASHBOARD_TTL_SECONDS`）看不见 —— 三个端点补 `analysis.invalidate_dashboard_cache()`，并加回归测试（修复前失败）。
+
+### 新增 / 修改
+
+- **备份导出/恢复包含多币种**：`export_data()` 增加 `currencies`（含自定义币种）与 `exchange_rates`；`import_backup()` 恢复币种字典与汇率历史（按 `base,quote,date` UPSERT）。
+- **流水恢复保留币种与备注列**：此前恢复 SQL 只写 `user_id,date,item,category,amount,owner_id,is_shared`（`note/tags/reconciled` 丢失）→ 现补齐 `note/tags/reconciled/currency/orig_amount/fx_rate`；旧格式备份缺这些键时逐行补默认值，兼容恢复。
+- **`currency_base` 加入设置恢复白名单**（恢复时校验币种存在，未知币种不写回）。
+- **前端**：流水列表外币行在基准币金额下方展示 `USD 5 @ 7.15`；编辑流水表单新增「币种」下拉（编辑的是原币金额，后端按当日汇率折算；显示原币折算提示）；`Transaction` 类型补 `currency/orig_amount/fx_rate`。
+
+### 测试
+
+- 新增 `tests/test_currency_backup.py` 6 条：仪表盘本月支出按基准币汇总（USD 5 @7.1 计 35.5）、月度趋势按基准币、导出→破坏→恢复往返（流水币种字段/汇率/自定义币种）、`currency_base` 恢复与非法值校验、旧格式备份兼容恢复、交易增删改立即清缓存（修复前失败）。
+- 前端 `tsc --noEmit` / `npm run build` / `vitest` 262 passed；截图 `out/shots/ledger-fx.png`、`out/shots/ledger-fx-edit.png` 目检正常。
+
 ## [未发布] - 2026-12-30（轨 B · B-01c 币种与汇率 API + 设置页分区）
 
 ### 新增

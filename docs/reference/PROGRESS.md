@@ -50,6 +50,7 @@
 | B-01a | 多币种数据层 + 换算内核：`currencies`/`exchange_rates` 表、`transactions.currency/orig_amount/fx_rate` 补列、基准币切换重算、缺汇率拒绝 | ✅ | `app/db/currency.py`、`schema_currency.py`、`migrate_columns.py`；`test_currency.py` 7 条 |
 | B-01b | 记账接入币种：add/update/batch 换算、API/导入/nl-add/nlparse 币种识别、缺汇率 400 可读文案 | ✅ | `db/currency.resolve_entry`、`ledger_write.py`、`ledger_batch.py`、`ledger_transactions.py`、`ledger_imports.py`、`nlparse_lexicon.py`；`test_currency_entry.py` 8 条 |
 | B-01c | 币种与汇率 API + 联网刷新 + 设置页「币种与汇率」分区（26 分区 e2e 通过 + 截图） | ✅ | `app/routes/currency.py`、`frontend/src/components/settings/CurrencySection.tsx`、`docs/openapi-routes.snapshot.json`（469 条）；`test_currency_api.py` 5 条；截图 `out/shots/settings-currency.png` |
+| B-01d | 多币种报表口径/备份/前端展示：交易写后清仪表盘缓存（真 bug）、导出恢复含币种与汇率、旧备份兼容、流水行显示原币@汇率、编辑表单选币种 | ✅ | `routes/ledger_transactions.py`、`backup_export.py`、`backup_restore_core.py`、`backup_restore_prefs.py`、`EntryView.tsx`、`types.ts`；`test_currency_backup.py` 6 条；截图 `out/shots/ledger-fx.png` / `ledger-fx-edit.png` |
 
 ## 第一梯队
 

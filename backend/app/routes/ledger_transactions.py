@@ -36,7 +36,7 @@ async def create_transaction(payload: dict) -> dict:
             return JSONResponse({"error": "owner_id 必须为整数"}, status_code=400)
     is_shared = payload.get("is_shared")
     try:
-        return await db.add_transaction(
+        res = await db.add_transaction(
             date,
             item,
             category,
@@ -51,6 +51,9 @@ async def create_transaction(payload: dict) -> dict:
         )
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=400)
+    # 写后立即让仪表盘缓存失效：否则刚记的一笔在 /api/dashboard 里最多 10s 看不见（B-01d）
+    analysis.invalidate_dashboard_cache()
+    return res
 
 
 @router.get("/api/transactions")
@@ -62,7 +65,10 @@ async def get_transactions(member_id: int | None = None) -> dict:
 
 @router.delete("/api/transactions/{tx_id}")
 async def remove_transaction(tx_id: int) -> dict:
-    return await db.delete_transaction(tx_id)
+    res = await db.delete_transaction(tx_id)
+    if res.get("deleted"):
+        analysis.invalidate_dashboard_cache()
+    return res
 
 
 @router.put("/api/transactions/{tx_id}")
@@ -76,7 +82,7 @@ async def update_transaction(tx_id: int, payload: dict) -> dict:
             return JSONResponse({"error": "owner_id 必须为整数"}, status_code=400)
     is_shared = p.get("is_shared")
     try:
-        return await db.update_transaction(
+        res = await db.update_transaction(
             tx_id,
             date=p.get("date"),
             item=p.get("item"),
@@ -92,6 +98,8 @@ async def update_transaction(tx_id: int, payload: dict) -> dict:
         )
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=400)
+    analysis.invalidate_dashboard_cache()
+    return res
 
 
 @router.post("/api/transactions/merge")

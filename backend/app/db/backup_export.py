@@ -48,6 +48,12 @@ async def export_data() -> dict[str, Any]:
         "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "positions": await list_positions(),
         "transactions": await list_transactions(),
+        # 多币种（B-01d）：自定义币种与汇率历史必须随备份走，否则换机后外币流水的
+        # 原始币种/汇率还在但汇率表空了，切基准币、再记外币都要重新录。
+        "currencies": await fetch_all("SELECT * FROM currencies ORDER BY code"),
+        "exchange_rates": await fetch_all(
+            "SELECT * FROM exchange_rates ORDER BY date, base, quote"
+        ),
         "subscriptions": await list_subscriptions(),
         "debts": await list_debts(),
         "budgets": await fetch_all(
