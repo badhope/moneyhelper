@@ -110,6 +110,17 @@ async def _migrate_add_columns() -> None:
         await _core._db.execute(
             "ALTER TABLE transactions ADD COLUMN reconciled INTEGER NOT NULL DEFAULT 0"
         )
+    # 多币种（B-01）：原始币种 / 原始币种金额 / 入账汇率；amount 仍为基准币金额
+    if "currency" not in tx_existing:
+        await _core._db.execute(
+            "ALTER TABLE transactions ADD COLUMN currency TEXT NOT NULL DEFAULT ''"
+        )
+    if "orig_amount" not in tx_existing:
+        await _core._db.execute("ALTER TABLE transactions ADD COLUMN orig_amount REAL")
+    if "fx_rate" not in tx_existing:
+        await _core._db.execute(
+            "ALTER TABLE transactions ADD COLUMN fx_rate REAL NOT NULL DEFAULT 1"
+        )
 
     for table, adds in cols.items():
         cur = await _core._db.execute(f"PRAGMA table_info({table})")
