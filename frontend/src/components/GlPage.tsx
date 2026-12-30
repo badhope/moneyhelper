@@ -30,6 +30,8 @@ import {
 import { api } from "@/lib/api";
 import { useLedgerRefs } from "@/lib/use-ledger-refs";
 import { Disclosure } from "@/components/ui/grouped-nav";
+import { ReportHub } from "@/components/ReportHub";
+import { requestWorkspaceTab } from "@/lib/workspace-nav";
 import { AccountSelect } from "@/components/ui/account-select";
 import { fmtMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -50,7 +52,7 @@ const ACCOUNT_TYPES = [
   { value: "expense", key: "gl.accountTypeExpense" },
 ];
 
-type Tab = "accounts" | "periods" | "entries" | "trial";
+type Tab = "accounts" | "periods" | "entries" | "trial" | "reports";
 type LineForm = { account_id: string; debit: string; credit: string; memo: string };
 
 function emptyLines(): LineForm[] {
@@ -316,6 +318,7 @@ export function GlPage() {
               { value: "accounts", label: t("gl.tabAccounts") },
               { value: "periods", label: t("gl.tabPeriods") },
               { value: "trial", label: t("gl.tabTrial") },
+              { value: "reports", label: t("gl.tabReports") },
             ]}
           />
         </div>
@@ -722,6 +725,13 @@ export function GlPage() {
             )}
           </Card>
         </>
+      )}
+
+      {tab === "reports" && (
+        <ReportHub
+          onGoGlTab={(next) => setTab(next)}
+          onGoWorkspaceTab={(next) => requestWorkspaceTab(next)}
+        />
       )}
 
       {tab === "trial" && (

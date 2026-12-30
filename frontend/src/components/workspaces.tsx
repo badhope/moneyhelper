@@ -1,6 +1,7 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { useI18n } from "@/lib/i18n";
+import { WORKSPACE_TAB_EVENT } from "@/lib/workspace-nav";
 
 /**
  * 工作区：把"同一件事的几个视角"合成一页。
@@ -54,6 +55,15 @@ function Frame({
   bodies: Record<string, React.ReactNode>;
 }) {
   const [tab, setTab] = useState(initial);
+  // 工作区内页面可以派发 mh:workspace-tab 事件请求切页签（如总账「报表」入口 → 财务报表）
+  useEffect(() => {
+    const onJump = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      if (typeof next === "string" && tabs.some((x) => x.value === next)) setTab(next);
+    };
+    window.addEventListener(WORKSPACE_TAB_EVENT, onJump);
+    return () => window.removeEventListener(WORKSPACE_TAB_EVENT, onJump);
+  }, [tabs]);
   return (
     <div className="flex flex-col gap-3">
       {/* 工作区只在"多视角"时才加这行 tab；单视图的页面不受影响 */}
