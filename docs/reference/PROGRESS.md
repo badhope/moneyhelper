@@ -94,6 +94,7 @@
 | 落地 ⑥ Webhook 事件回调 | ✅ | `webhooks` / `webhook_deliveries` + `app/webhooks.py` + 入队挂接（交易/预算）+ 每分钟投递（HMAC 签名、重试 3 次）+ `/api/webhooks*`；`test_webhooks.py` 6 条 |
 | 剩余缺口 | ⬜ | 多币种汇率 |
 | 验收 | ✅ | 全量 pytest 每批跑，最近一次 2132 passed（Webhook 后）；前端 tsc/build/vitest 262 |
+| D-01 | 信封预算结转：`calculations/budget_rollover.py`（positive/all/none 三模式、base_budgets 基础额度、totals/overspent/carried）；`GET/POST /api/budgets/rollover` | ✅ | `tests/test_budget_rollover.py` 3 条 |
 
 ### 2. Beancount + Fava ⬜  ●  3. Frappe Books ⬜  ●  4. Ghostfolio ⬜  ●  5. OpenFisca ⬜
 

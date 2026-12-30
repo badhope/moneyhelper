@@ -44,6 +44,71 @@ async def get_budgets(month: str | None = None) -> dict:
     }
 
 
+@router.get("/api/budgets/rollover")
+async def get_budget_rollover(month: str | None = None, mode: str = "positive") -> dict:
+    """信封预算结转预览（D-01，对标 Actual Budget）：上期结余按模式结转到目标月。"""
+    from ..calculations.baseline import shift_month
+    from ..calculations.budget_rollover import rollover_envelopes
+
+    m = (month or "").strip() or _current_month()
+    if not re.fullmatch(r"(20\d{2}|19\d{2})-(0[1-9]|1[0-2])", m):
+        return JSONResponse({"error": "月份需为 YYYY-MM（01–12）"}, status_code=400)
+    prev = shift_month(m, -1)
+    prev_rows = [r for r in await db.list_budgets(prev) if r["category"] != "__total"]
+    usage = await db.budget_usage(prev)
+    spent_by_cat = {c["category"]: c["spent"] for c in usage.get("categories", [])}
+    envelopes = [
+        {"category": r["category"], "budget": r["amount"], "spent": spent_by_cat.get(r["category"], 0.0)}
+        for r in prev_rows
+    ]
+    cur = {r["category"]: r["amount"] for r in await db.list_budgets(m) if r["category"] != "__total"}
+    try:
+        out = rollover_envelopes(envelopes, cur, mode)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"month": m, "prev_month": prev, **out}
+
+
+@router.post("/api/budgets/rollover")
+async def apply_budget_rollover(payload: dict) -> dict:
+    """按预览结果把结转后的信封额度写入目标月预算（覆盖该月非总预算分类）。"""
+    from ..calculations.baseline import shift_month
+    from ..calculations.budget_rollover import rollover_envelopes
+
+    data = payload or {}
+    m = str(data.get("month") or "").strip() or _current_month()
+    if not re.fullmatch(r"(20\d{2}|19\d{2})-(0[1-9]|1[0-2])", m):
+        return JSONResponse({"error": "月份需为 YYYY-MM（01–12）"}, status_code=400)
+    mode = str(data.get("mode") or "positive")
+    prev = shift_month(m, -1)
+    prev_rows = [r for r in await db.list_budgets(prev) if r["category"] != "__total"]
+    usage = await db.budget_usage(prev)
+    spent_by_cat = {c["category"]: c["spent"] for c in usage.get("categories", [])}
+    envelopes = [
+        {"category": r["category"], "budget": r["amount"], "spent": spent_by_cat.get(r["category"], 0.0)}
+        for r in prev_rows
+    ]
+    cur_rows = await db.list_budgets(m)
+    cur = {r["category"]: r["amount"] for r in cur_rows if r["category"] != "__total"}
+    try:
+        out = rollover_envelopes(envelopes, cur, mode)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    items = [{"category": x["category"], "amount": x["next_budget"]} for x in out["items"] if x["next_budget"] > 0]
+    total = next((r["amount"] for r in cur_rows if r["category"] == "__total"), None)
+    if total is not None:
+        items.append({"category": "__total", "amount": round(sum(x["amount"] for x in items), 2)})
+    before = {r["category"]: r["amount"] for r in cur_rows}
+    if items:
+        await db.save_budgets(m, items)
+    after = {r["category"]: r["amount"] for r in await db.list_budgets(m)}
+    await record_provenance(
+        action="rollover_budgets", entity_type="budget", entity_id=m, before=before, after=after, source="api"
+    )
+    analysis.invalidate_dashboard_cache()
+    return {"ok": True, "month": m, "prev_month": prev, **out}
+
+
 @router.get("/api/budgets/auto")
 async def get_autobudgets() -> dict:
     """自动预算规则（对标 Firefly III AutoBudget）：reset / rollover / adjusted 三种模式。"""

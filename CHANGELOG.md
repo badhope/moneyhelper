@@ -2,6 +2,17 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 D · D-01 信封预算结转（对标 Actual Budget））
+
+### 新增
+
+- **`backend/app/calculations/budget_rollover.py`**（对标 Actual Budget 信封结转）：`rollover_envelopes(envelopes, base_budgets, mode)`，三种模式 `positive`（只结转结余，Actual 默认）/`all`（结余与超支都结转）/`none`（重置）；输入校验（非数组、缺分类、重复分类、负数/非数字、非法 mode）；输出每个信封 `prev_budget / prev_spent / surplus / carryover / base_budget / next_budget` 与 totals、overspent、carried。
+- **路由**（`routes/budgets.py`）：`GET /api/budgets/rollover?month=&mode=`（取上月预算 + 实际支出 + 目标月已有预算做基础额度，返回预览）；`POST /api/budgets/rollover`（把结转结果写回目标月预算并记 provenance）。
+
+### 测试
+
+- `tests/test_budget_rollover.py` 3 条：三模式数值对照（positive 基础额度 1200+结余 400=1600、超支不追补；all 超支 −200 扣减成 300；none 全部重置）、空信封与 8 类非法输入、接口（上月预算 + 交易 → GET 预览、mode=all 差异、非法月份/模式 400、POST 落库后预算表为 餐饮 800 / 交通 900）。
+
 ## [未发布] - 2026-12-31（轨 C4 · C4-04 税算单测集：参数 / 依赖 / 边界 / 版本）
 
 ### 测试
