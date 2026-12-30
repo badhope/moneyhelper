@@ -63,6 +63,7 @@
 | C1-04 | 持仓成本法：FIFO/LIFO/HIFO/移动加权平均（含手续费、禁止卖空、批次明细）+ `POST /api/positions/cost-basis` 四法对照 | ✅ | `calculations/cost_basis.py`、`routes/ledger_positions.py`；`test_gl_beancount.py` +3；路由快照 477 条 |
 | C1-05 | `.beancount` 导出 / 导入：严格子集（open + transaction，借正贷负）、其它指令忽略、非法语法报行号、导入生成草稿凭证（dry_run 预览） | ✅ | `calculations/beancount_text.py`、`db/gl_beancount.py`、`routes/gl.py`；`test_gl_beancount.py` +3；路由快照 479 条 |
 | C1-06 | Fava 类 SQL 查询：只读内存 SQLite（authorizer 四道闸）+ 3 条预设对照报表 + `/api/gl/query(/presets)` | ✅ | `db/gl_query.py`、`routes/gl.py`；`test_gl_beancount.py` +2；路由快照 481 条 |
+| C2-01 | 克隆 `frappe/books`（`8a4ae66`，AGPL-3.0，Electron+Vue+TS，v0.37.0）并写对标笔记 | ✅ | `reference/books`、`docs/reference/frappe-books.md` |
 
 ## 第一梯队
 
