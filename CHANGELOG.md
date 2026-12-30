@@ -2,6 +2,28 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 B · B-01c 币种与汇率 API + 设置页分区）
+
+### 新增
+
+- **`/api/currency*` 路由**（`app/routes/currency.py`，路由快照 463 → 469）：
+  - `GET /api/currency` 总览（基准币种 + 币种字典 + 最新/近期汇率）；
+  - `POST /api/currency` 自定义币种（三位代码校验）；
+  - `PUT /api/currency/base` 切换基准币种（缺汇率 409 + 列出缺哪几条，未知币种 400）；
+  - `POST /api/currency/rates` 录入/覆盖汇率，`DELETE /api/currency/rates/{id}` 删除；
+  - `POST /api/currency/rates/refresh` 联网刷新（ECB 参考汇率源，8s 超时；源异常 502 + 「可手动录入」提示；未知币种跳过并返回 skipped）。
+- **设置页「币种与汇率」分区**（`settings.groupGeneral`，第 26 个分区）：基准币种下拉 + 应用（缺汇率 toast 出可读原因并回退）、汇率录入（原币种/目标币种/汇率/生效日期）、汇率列表（货币对/汇率/日期/来源/删除）、联网刷新按钮。
+- `docs/openapi-routes.snapshot.json` 同步 469 条。
+
+### 修复
+
+- 设置页 e2e 可达性门禁过期：模型评测已归入「AI 与自动化」分组、旧 spec 还在等不存在的「质量与评测」分组 → 按真实结构补齐（基础设置 7 / AI 5 / Agent 9 / 数据 5 = 26 分区）；可滚动导航先 `scrollIntoViewIfNeeded` 再断言可见。
+
+### 测试
+
+- 新增 `tests/test_currency_api.py` 5 条：总览与自定义币种校验、汇率增删查与非法入参、切基准币 409→补汇率→200→切回、联网刷新成功（跳过未知币种、source=refresh）与失败 502。
+- 前端：`tsc --noEmit` 通过、`npm run build` 通过、`vitest` 262 passed；e2e `settings-all.spec.ts` 26 分区通过；新增截图 `out/shots/settings-currency.png` 目检布局正常。
+
 ## [未发布] - 2026-12-30（轨 B · B-01b 多币种记账接入）
 
 ### 新增 / 修改

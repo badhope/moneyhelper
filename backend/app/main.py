@@ -33,6 +33,7 @@ from .routes import (
     connect_deep_router,
     connect_router,
     consolidation_router,
+    currency_router,
     debt_payoff_router,
     debts_subs_router,
     demo_router,
@@ -115,6 +116,7 @@ app.include_router(goals_router)
 app.include_router(debts_subs_router)
 app.include_router(demo_router)
 app.include_router(ecommerce_router)
+app.include_router(currency_router)
 app.include_router(debt_payoff_router)
 app.include_router(market_router)
 app.include_router(calculations_router)
