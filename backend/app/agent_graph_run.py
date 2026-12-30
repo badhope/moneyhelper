@@ -54,7 +54,7 @@ async def run_graph(
     独立 thread_id 的磁盘 AsyncSqliteSaver checkpoint（落盘 agent_checkpoints.db）。
     动作节点触发 interrupt() 时图挂起等人工确认：
     由 resume_action() 用 Command(resume) 恢复后，节点执行/取消并产出最终结果。
-    图失败（节点异常/模型调用异常等）抛异常，由调用方降级确定性路径。
+    图失败（节点异常/模型调用异常等）如实抛异常，由 API 层转成 SSE error 事件（诚实报错，不静默降级）。
     """
     ctx_token = _facade._emit_ctx.set(emit)
     try:

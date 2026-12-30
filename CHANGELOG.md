@@ -2,6 +2,23 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-12：错误降级链审查）
+
+### 修复
+
+- **终答流超时写死 120s**：`agent_stream._stream_final_answer` 默认 `timeout` 改为跟随 `LLM_TIMEOUT`（自托管慢模型把 LLM_TIMEOUT 调到 240/600 后，终答流不再在 120s 被提前掐断再退回非流式多等一轮）。
+- **`run_graph` docstring 与实现不符**：原写「图失败由调用方降级确定性路径」，实际设计是如实抛异常→ API 层转 SSE error 事件（已由 `test_graph_failure_propagates_as_error` 钉死）；改为准确描述。
+
+### 审查结论（核对无问题项）
+
+- `AgentUnavailable` 两个出口（finalize → 确定性模板；`_run_general` → 带说明的降级文案）都有兜底且不冒充模型结果。
+- 停止中断：循环开头 / 流式 token / `final_answer_result` / `wrap_up_answer` 均检查 `stopped()` 并标 `stopped=True`。
+- 三层超时：vision 探测 45s、wrap-up 预算 `clamp(llm_timeout/3, 20, 90)`、其余模型调用 `llm_timeout()`（本次把终答流也对齐）。
+
+### 测试
+
+- `tests/test_agent_wrapup_budget.py` +1（`LLM_TIMEOUT=300` 时终答流 `timeout == 300`，修复前 120 失败）。
+
 ## [未发布] - 2026-12-30（核心业务 · Agent 核心审计 A-11：流式成文补记 llm_calls，预算不再漏最大一笔）
 
 ### 修复

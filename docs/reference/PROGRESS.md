@@ -31,6 +31,7 @@
 | A-09 | 意图路由回归集 | ✅ | `tests/test_route_regression.py` 228 条 / 7 类 100% 基线；修子串误伤（执行情况→行情、账户→账）、K 线与词表缺口 |
 | A-10 | 上下文 token 计量：多模态 list 不按 base64 算、计入 tool_calls；压缩后配对不变量测试 | ✅ | `context.py`；`test_context_compaction.py` +2 |
 | A-11 | LLM 用量与预算口径：流式成文未进 llm_calls → 补 `_TracedStream` 追踪 | ✅ | `llm_client.py`；`test_llm_trace.py` +2 |
+| A-12 | 错误降级链审查：终答流超时改跟 LLM_TIMEOUT；run_graph docstring 纠正；AgentUnavailable/stop/三层超时核对 | ✅ | `agent_stream.py`、`agent_graph_run.py`；`test_agent_wrapup_budget.py` +1 |
 
 ## 第一梯队
 
