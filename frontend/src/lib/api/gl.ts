@@ -120,10 +120,17 @@ export const closeGlPeriod = (id: number) =>
     method: "POST",
   });
 
-export const listGlEntries = (periodId?: number, limit = 200) =>
-  api<{ entries: GlEntry[] }>(
-    `/api/gl/entries?limit=${limit}${periodId ? `&period_id=${periodId}` : ""}`,
-  ).then((r) => r.entries);
+export const listGlEntries = (
+  periodId?: number,
+  limit = 200,
+  opts?: { status?: string; q?: string },
+) => {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (periodId) qs.set("period_id", String(periodId));
+  if (opts?.status) qs.set("status", opts.status);
+  if (opts?.q) qs.set("q", opts.q);
+  return api<{ entries: GlEntry[] }>(`/api/gl/entries?${qs.toString()}`).then((r) => r.entries);
+};
 
 export const createGlEntry = (body: {
   entry_date: string;

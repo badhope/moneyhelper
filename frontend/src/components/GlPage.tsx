@@ -76,6 +76,8 @@ export function GlPage() {
   const [periodId, setPeriodId] = useState<number | null>(null);
   const entriesLoading = refs.loading;
   const [version, setVersion] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "posted">("all");
+  const [query, setQuery] = useState("");
 
   const [accountForm, setAccountForm] = useState({
     code: "",
@@ -106,6 +108,10 @@ export function GlPage() {
   const canWrite = periodOpen && can("gl:write");
   const canPost = can("gl:post");
   const canClose = can("gl:close");
+  // 编辑器实时借贷合计（与后端 assert_balanced 同口径：只做展示，提交仍以后端校验为准）
+  const debitTotal = entryForm.lines.reduce((s, l) => s + (Number.parseFloat(l.debit) || 0), 0);
+  const creditTotal = entryForm.lines.reduce((s, l) => s + (Number.parseFloat(l.credit) || 0), 0);
+  const entryDiff = Math.round((debitTotal - creditTotal) * 100) / 100;
 
   // 期间列表来自共享查询：默认选中"当前选择仍有效就保持，否则取最新一期"
   useEffect(() => {
@@ -125,17 +131,29 @@ export function GlPage() {
       return;
     }
     let alive = true;
-    Promise.all([listGlEntries(periodId), getGlTrialBalance(periodId)])
-      .then(([es, tb]) => {
-        if (!alive) return;
-        setEntries(es);
-        setTrial(tb);
-      })
-      .catch((e) => toast(errMsg(e), "error"));
+    const tid = window.setTimeout(
+      () => {
+        Promise.all([
+          listGlEntries(periodId, 200, {
+            status: statusFilter === "all" ? undefined : statusFilter,
+            q: query.trim() || undefined,
+          }),
+          getGlTrialBalance(periodId),
+        ])
+          .then(([es, tb]) => {
+            if (!alive) return;
+            setEntries(es);
+            setTrial(tb);
+          })
+          .catch((e) => toast(errMsg(e), "error"));
+      },
+      query ? 200 : 0,
+    );
     return () => {
       alive = false;
+      window.clearTimeout(tid);
     };
-  }, [periodId, version, toast]);
+  }, [periodId, version, statusFilter, query, toast]);
 
   useEffect(() => {
     if (selectedPeriod) {
@@ -547,6 +565,29 @@ export function GlPage() {
                 </div>
               ))}
             </div>
+            {(debitTotal > 0 || creditTotal > 0) && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted-foreground">
+                  {t("gl.debitTotal")} {fmtMoney(debitTotal)}
+                </span>
+                <span className="text-muted-foreground">·</span>
+                <span className="text-muted-foreground">
+                  {t("gl.creditTotal")} {fmtMoney(creditTotal)}
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full border px-2 py-0.5",
+                    entryDiff === 0
+                      ? "border-emerald-500/40 text-emerald-700"
+                      : "border-amber-500/40 text-amber-700",
+                  )}
+                >
+                  {entryDiff === 0
+                    ? t("gl.diffBalanced")
+                    : t("gl.diffUnbalanced", { v: fmtMoney(Math.abs(entryDiff)) })}
+                </span>
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -570,9 +611,42 @@ export function GlPage() {
           </Disclosure>
 
           <Card className="p-[var(--card-pad)]">
-            <div className="mb-2 text-sm font-medium">{t("gl.entries")}</div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-medium">{t("gl.entries")}</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["all", t("gl.filterAll")],
+                    ["draft", t("gl.filterDraft")],
+                    ["posted", t("gl.filterPosted")],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setStatusFilter(v)}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px]",
+                      statusFilter === v
+                        ? "border-primary/50 bg-primary/10 text-primary"
+                        : "border-border/70 text-muted-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <input
+                  className={cn(miniInput, "w-40")}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("gl.searchEntries")}
+                />
+              </div>
+            </div>
             {entries.length === 0 ? (
-              <div className="py-2 text-xs text-muted-foreground">{t("gl.noEntries")}</div>
+              <div className="py-2 text-xs text-muted-foreground">
+                {query.trim() || statusFilter !== "all" ? t("gl.noMatchEntries") : t("gl.noEntries")}
+              </div>
             ) : (
               <div className="space-y-1.5">
                 {entries.map((e) => (
