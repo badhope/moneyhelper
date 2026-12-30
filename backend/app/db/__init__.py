@@ -265,6 +265,11 @@ from .gl import (
     gl_trial_balance,
 )
 from .goals import add_goal, delete_goal, list_goals, update_goal
+from .gl_assertions import (
+    gl_create_assertion,
+    gl_delete_assertion,
+    gl_list_assertions,
+)
 from .thread_context import (
     delete_chat_project,
     get_chat_project,
@@ -616,6 +621,9 @@ __all__ = [
     "get_tenant",
     "get_trades",
     "gl_bootstrap",
+    "gl_create_assertion",
+    "gl_delete_assertion",
+    "gl_list_assertions",
     "gl_close_period",
     "gl_create_account",
     "gl_create_entry",

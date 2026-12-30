@@ -271,6 +271,44 @@ async def trial_balance(
         return _bad(str(exc))
 
 
+@router.post("/api/gl/assertions")
+async def create_balance_assertion(
+    payload: dict[str, Any],
+    scope: int = Depends(gl_write_scope),
+) -> Any:
+    """建余额断言：{account_id, as_of_date, amount(有符号，借正贷负), tolerance?, note?}。"""
+    p = payload or {}
+    try:
+        item = await db.gl_create_assertion(
+            scope,
+            int(p.get("account_id") or 0),
+            str(p.get("as_of_date") or ""),
+            p.get("amount"),
+            p.get("tolerance"),
+            str(p.get("note") or ""),
+        )
+    except (TypeError, ValueError) as exc:
+        return _bad(str(exc))
+    return {"ok": True, "assertion": item}
+
+
+@router.get("/api/gl/assertions")
+async def list_balance_assertions(
+    only_failed: bool = False,
+    scope: int = Depends(gl_read_scope),
+) -> Any:
+    """余额断言差异报告：每条带 期望/实际/差额/容差/是否通过 + 汇总。"""
+    return await db.gl_list_assertions(scope, only_failed=only_failed)
+
+
+@router.delete("/api/gl/assertions/{assertion_id}")
+async def delete_balance_assertion(
+    assertion_id: int,
+    scope: int = Depends(gl_write_scope),
+) -> Any:
+    return await db.gl_delete_assertion(scope, assertion_id)
+
+
 @router.get("/api/gl/integrity")
 async def gl_integrity(scope: int = Depends(gl_read_scope)) -> Any:
     """全量凭证平衡校验：列出借贷不平的已过账凭证（对标 Beancount bean-check）。"""

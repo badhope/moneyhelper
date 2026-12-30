@@ -2,6 +2,24 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 C1 · C1-03 余额断言 assert_balance + 差异报告）
+
+### 新增
+
+- **`gl_balance_assertions` 表**（对标 Beancount `balance` 指令）：`tenant_id / account_id / as_of_date / amount_cents（有符号，借正贷负）/ tolerance_cents / note`。
+- **容差规则**（`calculations/gl.py::balance_tolerance_cents`，学 Beancount `tolerance_multiplier * 2 * 10^expo`）：按期望金额写法的小数位推——`700` → ±1 元、`700.0` → ±0.1 元、`700.00` → ±0.01 元、`700.000` → 0；可用 `tolerance`（元）显式覆盖。
+- **`to_signed_cents`**：有符号金额 → 分（余额断言用；凭证行金额仍走只收非负的 `to_cents`）。
+- **路由**：
+  - `POST /api/gl/assertions`（`gl:write`）：{account_id, as_of_date, amount, tolerance?, note?}，断言日含当日、草稿不计；
+  - `GET /api/gl/assertions?only_failed=`（`gl:read`）：差异报告——每条带 期望 / 实际 / 差额 / 容差 / 是否通过 + 汇总 `{total, passed, failed, all_ok}`；
+  - `DELETE /api/gl/assertions/{id}`。
+- **不做 `pad` 自动补账**（自动生成调整凭证会改账；只出差异报告，由人决定是否补凭证）。
+- 路由快照 473 → 476 条。
+
+### 测试
+
+- `tests/test_gl_beancount.py` +2：容差/有符号分单测（整数/1 位/2 位/3 位/显式覆盖/非法）；断言 CRUD + 差异报告（当日计入、早于记账为 0、差额 100 检出、1 分边界与显式容差、贷方负数断言、草稿不计、`only_failed` 过滤、汇总计数、删除幂等、坏日期/未知科目/空金额 400、未登录 401）。
+
 ## [未发布] - 2026-12-30（轨 C1 · C1-02 借贷平衡校验 / 试算平衡补齐期初·期末 + 全量凭证平衡校验）
 
 ### 新增 / 修改
