@@ -56,6 +56,8 @@ async def run_task(
     max_rounds: int = MAX_ROUNDS,
 ) -> str:
     """跑子代理，返回要点文本；任何失败都返回可读的"没查到"，不抛。"""
+    if not str(task or "").strip():
+        return "子代理未执行：缺少任务描述（task 为空）。请说明要查什么。"
     allowed = schemas_for(tool_schemas)
     impl = {n: impl_map[n] for n in (t["function"]["name"] for t in allowed) if n in impl_map}
     if not allowed or not impl:

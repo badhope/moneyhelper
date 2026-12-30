@@ -36,7 +36,7 @@
 | A-14 | Agent 评测集：50→68 题（+risk/tax/general 各 6）、金标答案基线与判分器 100% 校验 | ✅ | `eval_bank_q_core.py`、`eval_gold.py`；`test_eval_gold.py` 5 条 |
 | A-15 | 记忆召回质量：BM25 单字虚词噪声过滤、score 随结果返回 | ✅ | `db/memory.py`；`test_memory_quality.py` 4 条 |
 | A-16 | HITL 端到端：cancel 不落库、重复确认 noop、nl_pending 过期失效 | ✅ | `test_hitl_flow.py` 3 条 |
-| A-17 | 计划/子代理/Hook 边界（todo_delegate/Hook 异常） | ⬜ | 待做 |
+| A-17 | 计划/子代理/Hook 边界：畸形 todo_write 不清空计划、delegate_read 空 task 指引、Hook 异常不阻断 | ✅ | `agent_plan.py`、`agent_subagent.py`；`test_agent_boundaries.py` 3 条 |
 | A-18 | 流式输出健壮性：中途断流保留半截不重复、空 choices/None delta | ✅ | `agent_stream.py`；`test_stream_robustness.py` 3 条 |
 
 ## 第一梯队
