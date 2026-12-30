@@ -15,9 +15,33 @@ from ..tz import now_cn
 
 router = APIRouter()
 
+_MAPPING_KEYS = ("date", "amount", "type", "desc", "debit", "credit", "currency")
+
+
+def _mapping_override(raw: Any, n_cols: int) -> dict[str, int]:
+    """校验前端/预设传来的列映射覆盖：只收合法列序号（-1 表示不用该列）。"""
+    out: dict[str, int] = {}
+    if not isinstance(raw, dict):
+        return out
+    for k in _MAPPING_KEYS:
+        if k not in raw:
+            continue
+        try:
+            v = int(raw[k])
+        except (TypeError, ValueError):
+            continue
+        if -1 <= v < n_cols:
+            out[k] = v
+    return out
+
+
 @router.post("/api/import/generic")
 async def import_csv_parse(payload: dict) -> dict:
-    """解析通用 CSV → 识别列映射 + 预览（前 15 条）+ 可导入条数统计。
+    """解析通用 CSV → 识别列映射 + 预览（前 15 条）+ 可导入条数统计 + 疑似重复标记。
+
+    可选入参：
+    - `mapping`: {date,amount,type,desc,debit,credit,currency} 列序号，覆盖自动识别（套用预设）；
+    - `drop_duplicate_lines`: 是否丢弃文件内完全相同的重复行（默认 true）。
 
     历史说明：该实现原挂在 /api/import/csv，后被 routes/import_routes.py 的
     源感知解析（微信/支付宝/银行）以同名路径先注册遮蔽，导致通用导入实际不可用。
@@ -25,7 +49,8 @@ async def import_csv_parse(payload: dict) -> dict:
     """
     from .. import csvimport
 
-    content = str((payload or {}).get("content") or "").strip()
+    p = payload or {}
+    content = str(p.get("content") or "").strip()
     if not content:
         return JSONResponse({"error": "请粘贴账单 CSV 内容"}, status_code=400)
     try:
@@ -33,23 +58,52 @@ async def import_csv_parse(payload: dict) -> dict:
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     mapping = csvimport.detect_mapping(parsed["columns"])
-    if mapping["amount"] < 0 or mapping["date"] < 0:
+    override = _mapping_override(p.get("mapping"), len(parsed["columns"]))
+    if override:
+        mapping.update(override)
+    has_amount = (
+        mapping["amount"] >= 0 or mapping.get("debit", -1) >= 0 or mapping.get("credit", -1) >= 0
+    )
+    if not has_amount or mapping["date"] < 0:
         return JSONResponse(
-            {"error": "没能识别出日期/金额列，请确认表头包含「日期」「金额」等关键词"},
+            {
+                "error": "没能识别出日期/金额列，请确认表头包含「日期」「金额」等关键词"
+                "（或在 mapping 里手动指定列序号）"
+            },
             status_code=422,
         )
     year = now_cn().strftime("%Y-%m")
+    drop_dup = p.get("drop_duplicate_lines", True)
+    if not isinstance(drop_dup, bool):
+        drop_dup = str(drop_dup).strip().lower() not in ("0", "false", "no", "off")
     rows, skips = csvimport.build_rows(
-        mapping, parsed["columns"], parsed["rows"], year_fill=year
+        mapping, parsed["columns"], parsed["rows"], year_fill=year, drop_duplicate_lines=drop_dup
     )
+    # 疑似重复（B-02，对标 data-importer 的 ignore_duplicate_transactions）：
+    # 与库里已有流水「日期 + 金额 + 名称」相同，或同批后面又出现相同行 → 标 duplicate=true，
+    # 提交导入时默认跳过、on_duplicate=error 可直接拒绝。
+    existing = await db.list_transactions()
+    seen = {(t["date"], round(float(t["amount"]), 2), t["item"]) for t in existing}
+    dups = 0
+    for r in rows:
+        key = (r["date"], round(r["amount"], 2), r["item"])
+        if key in seen:
+            r["duplicate"] = True
+            dups += 1
+        else:
+            r["duplicate"] = False
+            seen.add(key)
     return {
         "ok": True,
         "columns": parsed["columns"],
+        "delimiter": parsed.get("delimiter", ","),
         "mapping": mapping,
         "preview": rows[:15],
         "rows": rows,
         "total": len(rows),
         "skipped": len(skips),
+        "skip_reasons": skips[:20],
+        "duplicates": dups,
     }
 
 
@@ -113,6 +167,55 @@ async def import_csv_commit(payload: dict) -> dict:
             status_code=400,
         )
 
+    # 重复检测（B-02，对标 data-importer 的 ignore_duplicate_transactions /
+    # error_if_duplicate_hash）：与库里已有流水或同批前面行「日期+金额+名称+币种」相同。
+    on_dup = str((payload or {}).get("on_duplicate") or "skip").strip().lower()
+    if on_dup not in ("skip", "error"):
+        return JSONResponse({"error": "on_duplicate 只能是 skip 或 error"}, status_code=400)
+    base_code = await db.currency.get_base_currency()
+    existing_rows = await db.list_transactions()
+    dup_keys: set[tuple] = {
+        (
+            t["date"],
+            round(float(t["amount"]), 2),
+            t["item"],
+            (t.get("currency") or base_code),
+        )
+        for t in existing_rows
+    }
+    dup_rows = 0
+    kept: list[dict[str, Any]] = []
+    for c in cleaned:
+        if c.get("currency") and c["currency"].upper() != base_code:
+            # 外币行：和库里比的是换算后的基准币金额；缺汇率则留给批量入账报 400
+            try:
+                _, _, cmp_amt, _ = await db.currency.resolve_entry(
+                    c["amount"], c["currency"], c["date"], c.get("fx_rate")
+                )
+            except ValueError:
+                cmp_amt = c["amount"]
+        else:
+            cmp_amt = c["amount"]
+        key = (c["date"], round(float(cmp_amt), 2), c["item"], (c.get("currency") or base_code))
+        if key in dup_keys:
+            dup_rows += 1
+            continue
+        dup_keys.add(key)
+        kept.append(c)
+    if dup_rows and on_dup == "error":
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": f"发现 {dup_rows} 条疑似重复流水（与已有记录 日期+金额+名称+币种 相同）；"
+                "确认仍要导入请传 on_duplicate=skip（跳过重复）",
+                "duplicates": dup_rows,
+            },
+            status_code=409,
+        )
+    skipped_duplicates = dup_rows
+    if on_dup == "skip":
+        cleaned = kept
+
     try:
         out = await db.add_transactions_batch(cleaned)
     except ValueError as e:
@@ -120,7 +223,31 @@ async def import_csv_commit(payload: dict) -> dict:
         return JSONResponse({"ok": False, "error": f"导入失败，已整批取消：{e}"}, status_code=400)
     except Exception as e:  # noqa: BLE001 — 批量写入失败整批回滚
         return JSONResponse({"ok": False, "error": f"写入失败，已回滚：{e}"}, status_code=500)
-    return {"ok": True, "imported": out, "failed": []}
+    return {"ok": True, "imported": out, "failed": [], "skipped_duplicates": skipped_duplicates}
+
+
+@router.get("/api/import/presets")
+async def list_import_presets() -> dict:
+    """CSV 列映射预设列表（B-02）。"""
+    return {"presets": await db.import_presets.list_presets()}
+
+
+@router.post("/api/import/presets")
+async def save_import_preset(payload: dict) -> dict:
+    """保存/覆盖列映射预设：{name, payload:{mapping, delimiter}} 或 {name, mapping, delimiter}。"""
+    p = payload or {}
+    body = p.get("payload")
+    if not isinstance(body, dict):
+        body = {"mapping": p.get("mapping") or {}, "delimiter": p.get("delimiter") or ""}
+    try:
+        return await db.import_presets.save_preset(str(p.get("name") or ""), body)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@router.delete("/api/import/presets/{preset_id}")
+async def remove_import_preset(preset_id: int) -> dict:
+    return await db.import_presets.delete_preset(preset_id)
 
 
 @router.get("/api/evaluate")

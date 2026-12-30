@@ -9,8 +9,16 @@ from __future__ import annotations
 
 from .schema_currency import SCHEMA_CURRENCY  # noqa: F401
 from .schema_enterprise import SCHEMA_ENTERPRISE  # noqa: F401
+from .schema_import_presets import SCHEMA_IMPORT_PRESETS  # noqa: F401
 from .schema_invest import SCHEMA_INVEST  # noqa: F401
 from .schema_personal import SCHEMA_PERSONAL  # noqa: F401
 from .schema_remote import SCHEMA_REMOTE  # noqa: F401
 
-SCHEMA = SCHEMA_PERSONAL + SCHEMA_INVEST + SCHEMA_ENTERPRISE + SCHEMA_REMOTE + SCHEMA_CURRENCY
+SCHEMA = (
+    SCHEMA_PERSONAL
+    + SCHEMA_INVEST
+    + SCHEMA_ENTERPRISE
+    + SCHEMA_REMOTE
+    + SCHEMA_CURRENCY
+    + SCHEMA_IMPORT_PRESETS
+)

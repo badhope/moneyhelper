@@ -2,6 +2,28 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-30（轨 B · B-02 对标 firefly-iii/data-importer：CSV 列映射预设与重复检测）
+
+### 新增
+
+- **CSV 解析增强**（`app/csvimport.py`，对标 data-importer 的列角色识别与预处理）：
+  - 分隔符自动嗅探（`,` `;` `\t` `|`，`csv.Sniffer`；切出单列回落逗号重切），`parse_csv` 返回 `delimiter`；
+  - `detect_mapping` 扩到 7 列位：`date / amount / type / desc / debit / credit / currency`；中文表头优先 + 英文表头兜底（Posting Date / Amount / Description / Currency / Type…）；先认类型列再认借/贷列，避免「收入/支出」类型列被误当金额列；
+  - 借贷分列：金额列空/无金额列时回退 `debit`→支出、`credit`→收入；
+  - 币种列：单元格是 ISO 代码或「美元/人民币/欧元…」→ 行带 `currency`（提交导入即按 B-01 汇率折算基准币）；
+  - 文件内重复行：默认去重并在 skip 原因写明「文件内重复行（同第 N 行）」，可 `drop_duplicate_lines=false` 关闭。
+- **疑似重复标记与提交去重**（对标 `ignore_duplicate_transactions` / `error_if_duplicate_hash`）：
+  - `/api/import/generic`：返回 `delimiter`、`skip_reasons`、`duplicates`，每行带 `duplicate: true/false`（对比库内已有流水 + 同批重复；外币行按原始金额比对）；支持 `mapping` 入参覆盖自动识别；
+  - `/api/import/commit`：新增 `on_duplicate`（`skip` 默认 / `error`）；`skip` 跳过重复并返回 `skipped_duplicates`；`error` 遇重复 409 + 可读原因；非法值 400；外币行按换算后基准币金额与币种去重。
+- **列映射预设**：`import_presets` 表（按用户 + 名称唯一）+ `app/db/import_presets.py` + `GET/POST/DELETE /api/import/presets`（同名覆盖，payload 存 `{mapping, delimiter}`）。
+- **前端记账页导入面板**：映射预设下拉（有预设时可选「自动识别列」或某个预设来解析）、预览显示「疑似重复 n 条（确认导入时自动跳过）」+ 行内「重复」标签 + 外币代码、预览后输入名称「存为预设」。
+- `docs/reference/firefly-iii-data-importer.md` 对标笔记；`docs/openapi-routes.snapshot.json` 469 → 472 条。
+
+### 测试
+
+- 新增 `tests/test_import_presets.py` 7 条：分隔符嗅探（; Tab | ,）、借贷分列+币种列+类型列防误认、英文表头、文件内重复行（含关闭开关）、手动映射覆盖 + 重复标记/提交跳过/409/非法值 400、既有库行判重 + 文件去重、预设 CRUD/同名覆盖/套用/删除。
+- 前端 `tsc --noEmit` / `npm run build` / `vitest` 262（i18n 中英 parity 通过）；截图 `out/shots/import-preview.png` 目检正常（重复计数、行内「重复」、预设下拉、存为预设）。
+
 ## [未发布] - 2026-12-30（轨 B · B-01d 多币种报表口径、备份与前端展示）
 
 ### 修复（真 bug）

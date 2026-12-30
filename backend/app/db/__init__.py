@@ -5,7 +5,7 @@
 被 routes/main/tools 使用，故一并在门面重导出。
 """
 
-from . import connect_deep, currency, paper, statements  # noqa: F401 — 子模块属性访问
+from . import connect_deep, currency, import_presets, paper, statements  # noqa: F401 — 子模块属性访问
 from ._core import (
     _ACTIVE_KEY,
     DB_PATH,

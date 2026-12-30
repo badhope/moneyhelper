@@ -16,7 +16,7 @@ import { store as appStore, useDashboard } from "@/lib/store";
 import { fmtMoney } from "@/lib/format";
 import { GoalsPanel, GoalsList } from "@/components/GoalsPanel";
 import { KIND_OPTIONS, CATEGORY_OPTIONS, KIND_LABEL_KEYS, CAT_LABEL_KEYS } from "@/lib/kinds";
-import { inputCls, labelCls } from "@/components/ui/field";
+import { inputCls, inputClsCompact, labelCls } from "@/components/ui/field";
 
 // 选项与显示名与「改持仓」对话框共用一份，见 lib/kinds.ts
 
@@ -380,14 +380,35 @@ function NlForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+interface ImportMapping {
+  date: number;
+  amount: number;
+  type: number;
+  desc: number;
+  debit?: number;
+  credit?: number;
+  currency?: number;
+}
+interface ImportRow {
+  date: string;
+  item: string;
+  category: string;
+  amount: number;
+  currency?: string;
+  duplicate?: boolean;
+}
 interface ImportPreview {
   columns: string[];
-  mapping: { date: number; amount: number; type: number; desc: number };
-  preview: { date: string; item: string; category: string; amount: number }[];
-  rows: { date: string; item: string; category: string; amount: number }[];
+  delimiter?: string;
+  mapping: ImportMapping;
+  preview: ImportRow[];
+  rows: ImportRow[];
   total: number;
   skipped: number;
+  skip_reasons?: string[];
+  duplicates?: number;
 }
+type ImportPreset = { id: number; name: string; payload: { mapping?: ImportMapping; delimiter?: string } };
 
 /** 账单 CSV 导入：粘贴 → 解析预览（自动识别列/分类）→ 确认批量入账。 */
 function ImportPanel({ onDone }: { onDone: () => void }) {
@@ -396,6 +417,37 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
   const [content, setContent] = useState("");
   const [parsed, setParsed] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [presets, setPresets] = useState<ImportPreset[]>([]);
+  const [presetId, setPresetId] = useState("");
+  const [presetName, setPresetName] = useState("");
+
+  const loadPresets = () =>
+    api<{ presets: ImportPreset[] }>("/api/import/presets")
+      .then((d) => setPresets(d.presets ?? []))
+      .catch(() => {
+        /* 取不到预设置不影响导入 */
+      });
+  useEffect(() => {
+    void loadPresets();
+  }, []);
+
+  const savePreset = async () => {
+    if (!parsed || !presetName.trim()) return;
+    try {
+      await api("/api/import/presets", {
+        method: "POST",
+        body: JSON.stringify({
+          name: presetName.trim(),
+          payload: { mapping: parsed.mapping, delimiter: parsed.delimiter ?? "," },
+        }),
+      });
+      toast(tt("entry.presetSaved"), "ok");
+      setPresetName("");
+      await loadPresets();
+    } catch (e) {
+      toast(errMsg(e), "error");
+    }
+  };
 
   const doCommit = useMutate<ImportPreview, { imported: number; failed: string[] }>({
     fn: (rows) =>
@@ -418,9 +470,12 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
     if (!content.trim()) return;
     setBusy(true);
     try {
+      const preset = presets.find((x) => String(x.id) === presetId);
+      const body: Record<string, unknown> = { content };
+      if (preset?.payload?.mapping) body.mapping = preset.payload.mapping;
       const r = await api<ImportPreview>("/api/import/generic", {
         method: "POST",
-        body: JSON.stringify({ content }),
+        body: JSON.stringify(body),
       });
       setParsed(r);
     } catch (e) {
@@ -460,6 +515,24 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
         onChange={(e) => setContent(e.target.value)}
         placeholder={tt("entry.csvPh")}
       />
+      {presets.length > 0 && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground shrink-0">{tt("entry.preset")}</span>
+          <select
+            className={`${inputClsCompact} w-44 text-xs`}
+            value={presetId}
+            onChange={(e) => setPresetId(e.target.value)}
+            aria-label={tt("entry.preset")}
+          >
+            <option value="">{tt("entry.presetNone")}</option>
+            {presets.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="mt-2 flex gap-2">
         <Button size="sm" variant="outline" onClick={() => void parse()} disabled={busy || !content.trim()}>
           {busy ? tt("entry.parsing") : tt("entry.preview")}
@@ -484,6 +557,9 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
           <div className="text-xs mb-2">
             {tt("entry.recognized", { n: parsed.total })}
             {parsed.skipped > 0 && <span className="text-muted-foreground">{tt("entry.skipped", { n: parsed.skipped })}</span>}
+            {parsed.duplicates ? (
+              <span className="text-amber-600"> · {tt("entry.dupHint", { n: parsed.duplicates })}</span>
+            ) : null}
           </div>
           <div className="overflow-x-auto scroll-thin">
             <Table size="xs">
@@ -499,7 +575,17 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
                 {parsed.preview.map((p, i) => (
                   <tr key={i} className="border-t border-border/40">
                     <td className="py-1 pr-3 tabular-nums">{p.date}</td>
-                    <td className="py-1 pr-3 truncate max-w-32">{p.item}</td>
+                    <td className="py-1 pr-3 truncate max-w-32">
+                      {p.item}
+                      {p.currency && p.currency !== "CNY" ? (
+                        <span className="ml-1 text-[10px] text-muted-foreground">{p.currency}</span>
+                      ) : null}
+                      {p.duplicate ? (
+                        <span className="ml-1 rounded bg-amber-500/15 px-1 text-[10px] text-amber-600">
+                          {tt("entry.dupTag")}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="py-1 pr-3">{p.category}</td>
                     <td className={`py-1 text-right tabular-nums ${p.amount > 0 ? "text-up" : "text-down"}`}>{fmtMoney(p.amount, true)}</td>
                   </tr>
@@ -507,13 +593,25 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
               </tbody>
             </Table>
           </div>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={commit} disabled={doCommit.isPending || parsed.total === 0}>
               {doCommit.isPending ? tt("entry.importing") : tt("entry.confirmImport", { n: parsed.total })}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setParsed(null)}>
               {tt("entry.cancel")}
             </Button>
+            <span className="ml-auto inline-flex items-center gap-1">
+              <input
+                className={`${inputClsCompact} w-36 text-xs`}
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                placeholder={tt("entry.presetNamePh")}
+                aria-label={tt("entry.presetNamePh")}
+              />
+              <Button size="sm" variant="outline" onClick={() => void savePreset()} disabled={!presetName.trim()}>
+                {tt("entry.presetSave")}
+              </Button>
+            </span>
           </div>
         </div>
       )}
