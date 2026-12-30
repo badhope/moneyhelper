@@ -2,6 +2,21 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（轨 D · D-04 回测费用/滑点模型（对标 QuantConnect Lean））
+
+### 新增
+
+- **`backend/app/calculations/backtest_costs.py`**（D-04，对标 QuantConnect Lean 的 FeeModel / SlippageModel，补足现有回测单一固定 `cost` 的不足）：
+  - `commission(value, model, **params)`：`percent`（rate + min_fee + 可选 max_fee 封顶）、`fixed`（每笔固定）、`zero`。
+  - `slippage_price(price, side, model, ...)`：`constant`（比例，买上滑/卖下滑）、`volume_share`（Lean VolumeShareSlippageModel 口径：冲击 = price_impact × (qty/volume)²）、`spread`（半个买卖价差）、`none`；滑点比例 ≥100% 报错。
+  - `execution_fill(...)`：单笔委托 → `{ref_price, fill_price, gross_value, commission, slippage_cost, total_cost, cash_flow}`（买现金流为负、卖为正）。
+  - `cost_summary(fills)`：笔数/买卖笔数、换手成交额、手续费、滑点成本、总成本、成本 bps。
+- **路由** `POST /api/calculations/execution-cost`（body `orders + commission? + slippage?`，缺省 0.03% 最低 5 元佣金 + 0.1% 滑点；返回 fills、summary 与可用模型列表；非法 400）。
+
+### 测试
+
+- 新增 `tests/test_backtest_costs.py` 4 条：手续费三模型与最低/最高封顶、非法值与负值；滑点四模型（constant 买 10.01/卖 9.99、spread ±0.05、volume_share 100/1000→10.01 与 500/1000→10.25 平方放大、none）、side/模型/volume/正价/滑点过大校验；单笔买卖成交与现金流（-1006 / +995 / 999）及汇总（换手 2001、成本 11、54.97 bps）；路由（401、两笔委托 turnover 2000/成本 12/60bps、缺省参数 100100×0.03%=30.03、4 类非法 400）。
+
 ## [未发布] - 2026-12-31（轨 D · D-03 组合优化（对标 PyPortfolioOpt / skfolio））
 
 ### 新增

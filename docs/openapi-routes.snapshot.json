@@ -1,5 +1,5 @@
 {
- "count": 502,
+ "count": 503,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -286,6 +286,7 @@
   "POST /api/budgets/rollover",
   "POST /api/budgets/suggest",
   "POST /api/calculations/efficient-frontier",
+  "POST /api/calculations/execution-cost",
   "POST /api/calculations/net-worth/snapshot",
   "POST /api/calculations/optimize",
   "POST /api/calculations/performance",
