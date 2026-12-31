@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { CheckCircle2, FileBarChart2, LineChart, ShieldCheck } from "lucide-react";
+import { Calculator, CheckCircle2, FileBarChart2, Globe2, LineChart, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { FormulaReportPanel } from "@/components/FormulaReportPanel";
+import { FxExposurePanel } from "@/components/FxExposurePanel";
 import { getGlIntegrity, type GlIntegrity } from "@/lib/api/gl";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -25,6 +27,7 @@ export function ReportHub({ onGoGlTab, onGoWorkspaceTab, checkIntegrity }: Repor
   const [integrity, setIntegrity] = useState<GlIntegrity | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [panel, setPanel] = useState<"none" | "formula" | "fx">("none");
 
   const runCheck = async () => {
     setBusy(true);
@@ -125,6 +128,39 @@ export function ReportHub({ onGoGlTab, onGoWorkspaceTab, checkIntegrity }: Repor
           </button>
         </div>
       </Card>
+
+      <Card className="p-[var(--card-pad)]">
+        <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+          <Calculator className="h-4 w-4 text-muted-foreground" />
+          {t("rpt.groupCustom")}
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            className={cn(itemCls, panel === "formula" && "border-primary/60 bg-primary/5")}
+            aria-expanded={panel === "formula"}
+            onClick={() => setPanel((v) => (v === "formula" ? "none" : "formula"))}
+          >
+            <span className="text-sm font-medium">{t("rpt.formula")}</span>
+            <span className="text-xs text-muted-foreground">{t("rpt.formulaDesc")}</span>
+          </button>
+          <button
+            type="button"
+            className={cn(itemCls, panel === "fx" && "border-primary/60 bg-primary/5")}
+            aria-expanded={panel === "fx"}
+            onClick={() => setPanel((v) => (v === "fx" ? "none" : "fx"))}
+          >
+            <span className="flex items-center gap-1.5 text-sm font-medium">
+              <Globe2 className="h-3.5 w-3.5" />
+              {t("rpt.fxExposure")}
+            </span>
+            <span className="text-xs text-muted-foreground">{t("rpt.fxExposureDesc")}</span>
+          </button>
+        </div>
+      </Card>
+
+      {panel === "formula" ? <FormulaReportPanel /> : null}
+      {panel === "fx" ? <FxExposurePanel /> : null}
     </div>
   );
 }

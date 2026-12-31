@@ -110,6 +110,7 @@ export const WORKSPACE_HOME: Partial<Record<DataKind, DataKind>> = {
   budget: "statements",
   external: "statements",
   procurement: "expenses",
+  sales: "expenses",
   strategy: "research",
 };
 

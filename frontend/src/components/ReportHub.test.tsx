@@ -55,6 +55,27 @@ describe("ReportHub 报表入口分层", () => {
     expect(onGoWorkspaceTab.mock.calls.map((c) => c[0]).slice(-2)).toEqual(["review", "tax"]);
   });
 
+  it("进阶报表按需展开：初始不发请求，点公式报表后才加载模板", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.includes("/api/reports/formulas")
+        ? { reports: [] }
+        : { as_of: "2026-12-31", base_currency: "CNY", invoices: [], by_currency: [], totals: { carrying_cents: 0, revalued_base_cents: 0, unrealized_gain_cents: 0, missing_rate_count: 0 } };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      renderHub();
+      expect(fetchMock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: /公式报表设计器/ }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(String(fetchMock.mock.calls[0][0])).toContain("/api/reports/formulas");
+      expect(await screen.findByText(/还没有公式报表模板/)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("凭证借贷校验：通过 / 不平 / 失败三种反馈", async () => {
     const checkIntegrity = vi
       .fn<() => Promise<GlIntegrity>>()

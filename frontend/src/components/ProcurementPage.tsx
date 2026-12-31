@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Boxes, Plus, RefreshCw, Truck } from "lucide-react";
+import { Boxes, ClipboardCheck, PackageCheck, Plus, RefreshCw, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PillTabs } from "@/components/ui/pill-tabs";
@@ -9,6 +9,7 @@ import {
   createPayable,
   createPurchaseOrder,
   createVendor,
+  getPurchaseOrder,
   listPayables,
   listPurchaseOrders,
   listVendors,
@@ -18,6 +19,7 @@ import {
   type GlAccount,
   type Payable,
   type PurchaseOrder,
+  type PurchaseOrderLine,
   type Vendor,
 } from "@/lib/api";
 import { fmtDay, fmtMoney } from "@/lib/format";
@@ -28,6 +30,15 @@ import { useToast } from "@/lib/toast";
 import { useCapabilities } from "@/lib/use-capabilities";
 import { cn, errMsg } from "@/lib/utils";
 import { inputCls, labelCls } from "@/components/ui/field";
+import {
+  OrderLinesEditor,
+  PayableLinesEditor,
+  type OrderLineDraft,
+  type PayableLineDraft,
+} from "@/components/procurement/LineEditors";
+import { PurchaseReceiptPanel } from "@/components/procurement/PurchaseReceiptPanel";
+import { PayableMatchPanel } from "@/components/procurement/PayableMatchPanel";
+import { EMPTY_ORDER_LINE } from "@/components/procurement/lineDefaults";
 
 
 const STATUS_KEYS: Record<string, string> = {
@@ -77,6 +88,12 @@ export function ProcurementPage() {
   const [newPayableOpen, setNewPayableOpen] = useState(false);
   const [payingId, setPayingId] = useState<number | null>(null);
   const [payBank, setPayBank] = useState("");
+  const [orderLines, setOrderLines] = useState<OrderLineDraft[]>([{ ...EMPTY_ORDER_LINE }]);
+  const [receiptPoId, setReceiptPoId] = useState<number | null>(null);
+  const [matchPayableId, setMatchPayableId] = useState<number | null>(null);
+  const [payableLines, setPayableLines] = useState<PayableLineDraft[]>([]);
+  const [payablePoLines, setPayablePoLines] = useState<PurchaseOrderLine[]>([]);
+  const [payablePoLoading, setPayablePoLoading] = useState(false);
 
   const [vendorForm, setVendorForm] = useState({
     code: "",
@@ -164,16 +181,30 @@ export function ProcurementPage() {
   };
 
   const doOrder = async () => {
-    if (!orderForm.vendor_id || !orderForm.order_date || !orderForm.amount) return;
+    if (!orderForm.vendor_id || !orderForm.order_date) return;
+    const lines = orderLines
+      .filter((l) => Number(l.quantity) > 0 && l.unit_price.trim() !== "")
+      .map((l) => ({
+        description: l.description.trim(),
+        quantity: Number(l.quantity),
+        unit_price: Number(l.unit_price),
+      }));
+    if (!orderForm.amount && lines.length === 0) {
+      toast(t("procurement.orderNeedAmountOrLines"), "error");
+      return;
+    }
     try {
       await createPurchaseOrder({
         vendor_id: Number(orderForm.vendor_id),
         order_date: orderForm.order_date,
         expected_date: orderForm.expected_date,
-        amount: Number(orderForm.amount),
+        amount: orderForm.amount ? Number(orderForm.amount) : undefined,
         description: orderForm.description,
+        lines: lines.length > 0 ? lines : undefined,
       });
       setOrderForm({ ...orderForm, amount: "", description: "" });
+      setOrderLines([{ ...EMPTY_ORDER_LINE }]);
+      setNewOrderOpen(false);
       toast(t("procurement.orderCreated"), "ok");
       await load();
     } catch (e) {
@@ -205,10 +236,21 @@ export function ProcurementPage() {
     if (
       !payableForm.vendor_id ||
       !payableForm.invoice_date ||
-      !payableForm.amount ||
       !payableForm.expense_account_id ||
       !payableForm.payable_account_id
     ) {
+      return;
+    }
+    const lines = payableLines
+      .filter((l) => l.po_line_id && Number(l.quantity) > 0)
+      .map((l) => ({
+        po_line_id: l.po_line_id,
+        quantity: Number(l.quantity),
+        unit_price: l.unit_price.trim() === "" ? undefined : Number(l.unit_price),
+        description: l.description,
+      }));
+    if (!payableForm.amount && lines.length === 0) {
+      toast(t("procurement.payableNeedAmountOrLines"), "error");
       return;
     }
     try {
@@ -218,16 +260,39 @@ export function ProcurementPage() {
         invoice_no: payableForm.invoice_no,
         invoice_date: payableForm.invoice_date,
         due_date: payableForm.due_date,
-        amount: Number(payableForm.amount),
+        amount: payableForm.amount ? Number(payableForm.amount) : undefined,
         tax: payableForm.tax ? Number(payableForm.tax) : 0,
         expense_account_id: Number(payableForm.expense_account_id),
         payable_account_id: Number(payableForm.payable_account_id),
+        lines: lines.length > 0 ? lines : undefined,
       });
-      setPayableForm({ ...payableForm, invoice_no: "", amount: "", tax: "" });
+      setPayableForm({ ...payableForm, invoice_no: "", amount: "", tax: "", po_id: "" });
+      setPayableLines([]);
+      setPayablePoLines([]);
+      setNewPayableOpen(false);
       toast(t("procurement.payableCreated"), "ok");
       await load();
     } catch (e) {
       toast(errMsg(e), "error");
+    }
+  };
+
+  const onPayablePoChange = async (poId: string) => {
+    setPayableForm((f) => ({ ...f, po_id: poId }));
+    setPayableLines([]);
+    setPayablePoLines([]);
+    if (!poId) {
+      setPayablePoLoading(false);
+      return;
+    }
+    setPayablePoLoading(true);
+    try {
+      const detail = await getPurchaseOrder(Number(poId));
+      setPayablePoLines(detail.lines || []);
+    } catch (e) {
+      toast(errMsg(e), "error");
+    } finally {
+      setPayablePoLoading(false);
     }
   };
 
@@ -405,6 +470,7 @@ export function ProcurementPage() {
               </span>
             </button>
             {newOrderOpen && (
+            <>
             <div className="mt-2 flex flex-wrap items-end gap-2">
               <div className="w-52">
                 <label className={labelCls} htmlFor="proc-vendor-6">{t("procurement.vendor")}</label>
@@ -465,6 +531,8 @@ export function ProcurementPage() {
                 {t("procurement.createOrder")}
               </Button>
             </div>
+            <OrderLinesEditor rows={orderLines} onChange={setOrderLines} />
+            </>
             )}
           </Card>
           <Card className="p-[var(--card-pad)]">
@@ -478,32 +546,52 @@ export function ProcurementPage() {
                 {orders.map((o) => (
                   <div
                     key={o.id}
-                    className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border/70 px-3 py-2"
+                    className="rounded-lg border border-border/70 px-3 py-2"
                   >
-                    <div className="min-w-0">
-                      <div className="font-mono text-xs text-muted-foreground">{o.po_no}</div>
-                      <div className="text-sm font-medium">
-                        {o.vendor_name || t("org.none")} · {fmtMoney(o.amount)}
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs text-muted-foreground">{o.po_no}</div>
+                        <div className="text-sm font-medium">
+                          {o.vendor_name || t("org.none")} · {fmtMoney(o.amount)}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {fmtDay(o.order_date)}
+                          {o.expected_date ? ` → ${fmtDay(o.expected_date)}` : ""}
+                          {o.description ? ` · ${o.description}` : ""}
+                        </div>
                       </div>
-                      <div className="text-xs text-muted-foreground">
-                        {fmtDay(o.order_date)}
-                        {o.expected_date ? ` → ${fmtDay(o.expected_date)}` : ""}
-                        {o.description ? ` · ${o.description}` : ""}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge status={o.status} />
+                        {o.status === "draft" && canWrite && (
+                          <Button size="sm" onClick={() => void doSubmitOrder(o.id)}>
+                            {t("expenses.submit")}
+                          </Button>
+                        )}
+                        {o.status === "submitted" && canApprove && (
+                          <Button size="sm" onClick={() => void doApproveOrder(o.id)}>
+                            {t("expenses.approve")}
+                          </Button>
+                        )}
+                        {o.status === "approved" && canWrite && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-expanded={receiptPoId === o.id}
+                            onClick={() => setReceiptPoId(receiptPoId === o.id ? null : o.id)}
+                          >
+                            <PackageCheck className="mr-1 h-3.5 w-3.5" />
+                            {t("procurement.receipts")}
+                          </Button>
+                        )}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge status={o.status} />
-                      {o.status === "draft" && canWrite && (
-                        <Button size="sm" onClick={() => void doSubmitOrder(o.id)}>
-                          {t("expenses.submit")}
-                        </Button>
-                      )}
-                      {o.status === "submitted" && canApprove && (
-                        <Button size="sm" onClick={() => void doApproveOrder(o.id)}>
-                          {t("expenses.approve")}
-                        </Button>
-                      )}
-                    </div>
+                    {receiptPoId === o.id ? (
+                      <PurchaseReceiptPanel
+                        po={o}
+                        onClose={() => setReceiptPoId(null)}
+                        onDone={load}
+                      />
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -537,9 +625,11 @@ export function ProcurementPage() {
                 <select id="proc-vendor-11"
                   className={inputCls}
                   value={payableForm.vendor_id}
-                  onChange={(e) =>
-                    setPayableForm({ ...payableForm, vendor_id: e.target.value, po_id: "" })
-                  }
+                  onChange={(e) => {
+                    setPayableForm({ ...payableForm, vendor_id: e.target.value, po_id: "" });
+                    setPayableLines([]);
+                    setPayablePoLines([]);
+                  }}
                 >
                   <option value="">{t("procurement.selectVendor")}</option>
                   {vendors.map((v) => (
@@ -554,7 +644,7 @@ export function ProcurementPage() {
                 <select id="proc-po-12"
                   className={inputCls}
                   value={payableForm.po_id}
-                  onChange={(e) => setPayableForm({ ...payableForm, po_id: e.target.value })}
+                  onChange={(e) => void onPayablePoChange(e.target.value)}
                 >
                   <option value="">{t("procurement.noPo")}</option>
                   {approvedOrders
@@ -647,6 +737,17 @@ export function ProcurementPage() {
                 {t("procurement.createPayable")}
               </Button>
             </div>
+            {payableForm.po_id ? (
+              payablePoLoading ? (
+                <div className="mt-2 h-14 animate-pulse rounded-lg bg-muted/25" />
+              ) : (
+                <PayableLinesEditor
+                  poLines={payablePoLines}
+                  rows={payableLines}
+                  onChange={setPayableLines}
+                />
+              )
+            ) : null}
             </>
             )}
           </Card>
@@ -715,8 +816,22 @@ export function ProcurementPage() {
                             {t("procurement.pay")}
                           </Button>
                         )}
+                        {p.po_id ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-expanded={matchPayableId === p.id}
+                            onClick={() => setMatchPayableId(matchPayableId === p.id ? null : p.id)}
+                          >
+                            <ClipboardCheck className="mr-1 h-3.5 w-3.5" />
+                            {t("procurement.threeWayMatch")}
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
+                    {matchPayableId === p.id ? (
+                      <PayableMatchPanel payable={p} onClose={() => setMatchPayableId(null)} />
+                    ) : null}
                     {payingId === p.id && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <select

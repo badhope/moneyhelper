@@ -38,6 +38,9 @@ const ExpensesBody = lazy(() =>
 const ProcurementBody = lazy(() =>
   import("@/components/ProcurementPage").then((m) => ({ default: m.ProcurementPage })),
 );
+const SalesInvoicesBody = lazy(() =>
+  import("@/components/SalesInvoicesPage").then((m) => ({ default: m.SalesInvoicesPage })),
+);
 const ResearchBody = lazy(() =>
   import("@/components/ResearchPage").then((m) => ({ default: m.ResearchPage })),
 );
@@ -94,8 +97,8 @@ export function LedgerWorkspace({ initial }: { initial: "gl" | "statements" | "t
   );
 }
 
-/** 单据：报销 / 采购应付 */
-export function BillsWorkspace({ initial }: { initial: "expenses" | "procurement" }) {
+/** 单据：报销 / 采购应付 / 销售发票 */
+export function BillsWorkspace({ initial }: { initial: "expenses" | "procurement" | "sales" }) {
   const { t } = useI18n();
   return (
     <Frame
@@ -103,8 +106,9 @@ export function BillsWorkspace({ initial }: { initial: "expenses" | "procurement
       tabs={[
         { value: "expenses", label: t("nav.expenses") },
         { value: "procurement", label: t("nav.procurement") },
+        { value: "sales", label: t("nav.sales") },
       ]}
-      bodies={{ expenses: <ExpensesBody />, procurement: <ProcurementBody /> }}
+      bodies={{ expenses: <ExpensesBody />, procurement: <ProcurementBody />, sales: <SalesInvoicesBody /> }}
     />
   );
 }
