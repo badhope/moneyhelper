@@ -158,3 +158,16 @@
 
 - **四轮验收（2026-12-31）**：后端全量 pytest **2319 passed**（1 warning，458.99s，较三轮 +2 条）；autopilot 22 passed、external_delivery 3 passed；ruff 0.17.3 CI 同款检查全绿；前端未改动（沿用三轮基线 `tsc --noEmit` 0 错 / `vitest run` 42 文件 267 passed / build 成功）。
 - **后续质量候选（仅记录、非本轮缺口）**：`backend/app/longtask_runner.py`（约 670 行）、`backend/app/db/sales_invoice.py`（约 748 行）、前端 `ExternalPacketPanel.tsx`（约 1308 行）等大文件可按同方式继续拆；F 批新后端能力（公式报表/三单匹配/外币敞口）暂无前端操作界面与 API client 封装。
+
+## 五轮：模块化续篇与 F 批前端 API 客户端（2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| R5-01 | `longtask_runner.py`（670 行）拆包 `app/longtask_runner/{state,stage,flow,__init__}.py`，保留 `start_task`/`run_task`/`is_active`/`rollback_task`/`cancel_task` 与兼容导出 | ✅ | `backend/app/longtask_runner/`；`tests/test_longtask.py`、`test_longtask_recovery.py`、`test_capability_depth.py` 25 passed |
+| R5-02 | `db/sales_invoice.py`（748 行）拆包 `app/db/sales_invoice/{common,create,payment,lifecycle,reports,__init__}.py`，导入门面不变 | ✅ | `backend/app/db/sales_invoice/`；销售/外币/账龄测试 12 passed |
+| R5-03 | `ExternalPacketPanel.tsx`（1308 行）拆为入口 255 行 + `external/{ExternalPacketShared,TaxCard,PaymentCard,ConsolidationCard,HandoffLedger}.tsx` | ✅ | `frontend/src/components/ExternalPacketPanel.tsx`、`frontend/src/components/external/`；面板测试 2 passed、`tsc --noEmit` 0 错、`npm run build` 成功 |
+| R5-04 | F 批前端 API 客户端补齐：`formulaReports.ts`（公式报表 CRUD/预览/求值）、`salesInvoice.ts`（销售发票全流程+AR/AP）、`currency.ts`（外币敞口）、`procurement.ts`（明细/收货/三单匹配与容差，`lines` 字段，清尾注释）；`api.ts` 汇总导出 | ✅ | `frontend/src/lib/api/`；`api/erp.test.ts` +4 passed |
+| R5-05 | 验收与文档：后端全量 pytest **2319 passed**（1 warning，455.30s）；受影响后端定向 68 passed；ruff 0.17.3 app+tests 全绿；前端 `tsc --noEmit` 0 错、`vitest run` **43 文件 271 passed**、`npm run build` 成功；CHANGELOG/本文件同步 | ✅ | `/tmp/pytest_full_r5.log`；`CHANGELOG.md`、`docs/reference/PROGRESS.md` |
+
+- **五轮验收（2026-12-31）**：后端全量 2319 passed；前端 43 文件 271 passed（+4 API 客户端单测）；ruff 全绿；`npm run build` 成功。
+- **后续质量候选（仅记录、本轮不宣称完成）**：F 批与销售发票的前端**操作界面**仍待接入（公式报表设计器面板、采购收货/三单匹配界面、外币敞口卡片、销售发票页面）；其余大文件（如 `backend/app/routes/attribution.py` 约 423 行、前端 `ConnectPage.tsx` 约 1094 行）可按同方式继续拆。
