@@ -49,6 +49,7 @@ from .routes import (
     external_router,
     family_router,
     finance_tax_router,
+    formula_reports_router,
     gl_router,
     goals_router,
     import_router,
@@ -136,6 +137,7 @@ app.include_router(plan_router)
 app.include_router(external_router)
 app.include_router(autopilot_router)
 app.include_router(finance_tax_router)
+app.include_router(formula_reports_router)
 app.include_router(tax_router)
 app.include_router(document_ai_router)
 app.include_router(attribution_router)

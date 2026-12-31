@@ -83,6 +83,16 @@ async def _migrate_add_columns() -> None:
             "customer_id": "INTEGER",
             "credited_cents": "INTEGER NOT NULL DEFAULT 0",
             "sales_order_id": "INTEGER",
+            "currency": "TEXT NOT NULL DEFAULT ''",
+            "fx_rate": "REAL NOT NULL DEFAULT 1",
+            "orig_amount_cents": "INTEGER NOT NULL DEFAULT 0",
+            "orig_tax_cents": "INTEGER NOT NULL DEFAULT 0",
+        },
+        "sales_invoice_payments": {
+            "orig_amount_cents": "INTEGER NOT NULL DEFAULT 0",
+            "fx_rate": "REAL NOT NULL DEFAULT 1",
+            "fx_gain_cents": "INTEGER NOT NULL DEFAULT 0",
+            "fx_gain_loss_account_id": "INTEGER",
         },
         # 4.19.0：归因规则增加商户、金额区间与成员维度；0 表示不限
         "attribution_rules": {

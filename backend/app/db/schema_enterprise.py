@@ -15,8 +15,10 @@ from .schema_enterprise_org import SQL as _org
 from .schema_enterprise_proc import SQL as _proc
 from .schema_enterprise_sales import SQL as _sales
 from .schema_external import SQL as _external
+from .schema_formula_reports import SQL as _formula_reports
 from .schema_ledger_rules import SQL as _ledger_rules
 from .schema_plan import SQL as _plan
+from .schema_procurement_match import SQL as _proc_match
 from .schema_webhook import SQL as _webhook
 
 SCHEMA_ENTERPRISE = (
@@ -34,4 +36,6 @@ SCHEMA_ENTERPRISE = (
     + _ecommerce
     + _ledger_rules
     + _webhook
+    + _formula_reports
+    + _proc_match
 )

@@ -26,27 +26,71 @@ async def payable_create(
     tax: Any,
     expense_account_id: int,
     payable_account_id: int,
+    lines: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     await _assert_vendor(tenant_id, vendor_id)
     invoice_day = _parse_date(invoice_date, "发票日期")
     due = _parse_date(due_date, "到期日") if due_date else ""
-    amount_cents = to_cents(amount)
     tax_cents = to_cents(tax or 0)
+    poi = None
+    po_lines_map: dict[int, dict[str, Any]] = {}
+    if po_id not in (None, ""):
+        poi = await po_get(tenant_id, int(po_id))
+        if poi is None:
+            raise ValueError("采购单不存在")
+        if poi["status"] != "approved":
+            raise ValueError("只有已审核采购单可以生成应付")
+        if int(poi["vendor_id"]) != int(vendor_id):
+            raise ValueError("采购单供应商与应付单不一致")
+        po_id = int(po_id)
+        po_lines_map = {int(x["id"]): x for x in (poi.get("lines") or [])}
+    else:
+        po_id = None
+    norm_lines: list[dict[str, Any]] = []
+    if lines is not None:
+        if not po_id:
+            raise ValueError("录入应付明细行必须关联采购单")
+        if not isinstance(lines, list) or not lines:
+            raise ValueError("应付明细 lines 至少需要一行")
+        for i, item in enumerate(lines):
+            if not isinstance(item, dict):
+                raise ValueError(f"应付第 {i + 1} 行格式错误")
+            try:
+                plid = int(item.get("po_line_id") or 0)
+            except (TypeError, ValueError):
+                raise ValueError(f"应付第 {i + 1} 行 po_line_id 不合法") from None
+            pol = po_lines_map.get(plid)
+            if pol is None:
+                raise ValueError(f"应付第 {i + 1} 行采购明细不存在")
+            try:
+                qty = float(item.get("quantity"))
+            except (TypeError, ValueError):
+                raise ValueError(f"应付第 {i + 1} 行数量不合法") from None
+            if qty <= 0:
+                raise ValueError(f"应付第 {i + 1} 行数量必须大于 0")
+            up_raw = item.get("unit_price")
+            unit_cents = (
+                int(pol["unit_price_cents"]) if up_raw in (None, "") else to_cents(up_raw)
+            )
+            if unit_cents < 0:
+                raise ValueError(f"应付第 {i + 1} 行单价不能为负")
+            norm_lines.append(
+                {
+                    "po_line_id": plid,
+                    "description": str(item.get("description") or pol.get("description") or "")[:300],
+                    "quantity": qty,
+                    "unit_price_cents": unit_cents,
+                    "amount_cents": round(qty * unit_cents),
+                }
+            )
+        derived = sum(int(x["amount_cents"]) for x in norm_lines)
+        amount_cents = derived if amount in (None, "") else to_cents(amount)
+    else:
+        amount_cents = to_cents(amount)
     if amount_cents <= 0:
         raise ValueError("应付金额必须大于 0")
     if tax_cents > amount_cents:
         raise ValueError("税额不能大于价税合计")
-    if po_id not in (None, ""):
-        po = await po_get(tenant_id, int(po_id))
-        if po is None:
-            raise ValueError("采购单不存在")
-        if po["status"] != "approved":
-            raise ValueError("只有已审核采购单可以生成应付")
-        if int(po["vendor_id"]) != int(vendor_id):
-            raise ValueError("采购单供应商与应付单不一致")
-        po_id = int(po_id)
-    else:
-        po_id = None
     await _assert_payable_accounts(tenant_id, expense_account_id, payable_account_id)
     month = datetime.now().strftime("%Y%m")
     conn = await _conn()
@@ -82,6 +126,22 @@ async def payable_create(
                     _now(),
                 ),
             )
+            payable_id = int(cur.lastrowid)
+            for ln in norm_lines:
+                await conn.execute(
+                    "INSERT INTO payable_lines(tenant_id,payable_id,po_line_id,description,"
+                    "quantity,unit_price_cents,amount_cents,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                    (
+                        int(tenant_id),
+                        payable_id,
+                        int(ln["po_line_id"]),
+                        ln["description"],
+                        float(ln["quantity"]),
+                        int(ln["unit_price_cents"]),
+                        int(ln["amount_cents"]),
+                        _now(),
+                    ),
+                )
             await conn.execute("COMMIT")
         except sqlite3.IntegrityError as exc:
             await conn.execute("ROLLBACK")

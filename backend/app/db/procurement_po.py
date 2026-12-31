@@ -21,12 +21,63 @@ _PO_SELECT = (
 )
 
 
+async def po_lines_list(tenant_id: int, po_id: int) -> list[dict[str, Any]]:
+    rows = await fetch_all(
+        "SELECT id,po_id,line_no,description,quantity,unit_price_cents,amount_cents"
+        " FROM purchase_order_lines WHERE tenant_id=? AND po_id=? ORDER BY line_no,id",
+        (int(tenant_id), int(po_id)),
+    )
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        d["line_id"] = int(d["id"])
+        d["quantity"] = float(d.get("quantity") or 0)
+        d["unit_price"] = round(int(d.get("unit_price_cents") or 0) / 100, 2)
+        d["amount"] = round(int(d.get("amount_cents") or 0) / 100, 2)
+        out.append(d)
+    return out
+
+
 async def po_get(tenant_id: int, po_id: int) -> dict[str, Any] | None:
     row = await fetch_one(
         _PO_SELECT + " WHERE po.tenant_id=? AND po.id=?",
         (int(tenant_id), int(po_id)),
     )
-    return _amount(row) if row is not None else None
+    if row is None:
+        return None
+    po = _amount(row)
+    po["lines"] = await po_lines_list(tenant_id, po_id)
+    return po
+
+
+def normalize_po_lines(lines: Any) -> list[dict[str, Any]]:
+    """校验采购单明细行：数量 > 0、单价 >= 0，返回落库结构（金额分）。"""
+    if not isinstance(lines, list) or not lines:
+        raise ValueError("采购单明细 lines 至少需要一行")
+    out: list[dict[str, Any]] = []
+    for i, item in enumerate(lines):
+        if not isinstance(item, dict):
+            raise ValueError(f"采购单第 {i + 1} 行格式错误")
+        try:
+            qty = float(item.get("quantity"))
+        except (TypeError, ValueError):
+            raise ValueError(f"采购单第 {i + 1} 行数量不合法") from None
+        if qty <= 0:
+            raise ValueError(f"采购单第 {i + 1} 行数量必须大于 0")
+        unit_cents = to_cents(item.get("unit_price"))
+        if unit_cents < 0:
+            raise ValueError(f"采购单第 {i + 1} 行单价不能为负")
+        amount_cents = round(qty * unit_cents)
+        out.append(
+            {
+                "line_no": i + 1,
+                "description": str(item.get("description") or "").strip()[:300],
+                "quantity": qty,
+                "unit_price_cents": unit_cents,
+                "amount_cents": amount_cents,
+            }
+        )
+    return out
 
 
 async def po_list(tenant_id: int) -> list[dict[str, Any]]:
@@ -46,11 +97,23 @@ async def po_create(
     expected_date: str,
     amount: Any,
     description: str = "",
+    lines: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     await _assert_vendor(tenant_id, vendor_id)
     order_day = _parse_date(order_date, "采购日期")
     expected = _parse_date(expected_date, "预计到货日期") if expected_date else ""
-    amount_cents = to_cents(amount)
+    norm_lines: list[dict[str, Any]] = []
+    if lines is not None:
+        norm_lines = normalize_po_lines(lines)
+        derived = sum(int(x["amount_cents"]) for x in norm_lines)
+        if amount in (None, ""):
+            amount_cents = derived
+        else:
+            amount_cents = to_cents(amount)
+            if amount_cents != derived:
+                raise ValueError("采购单金额与明细合计不一致")
+    else:
+        amount_cents = to_cents(amount)
     if amount_cents <= 0:
         raise ValueError("采购金额必须大于 0")
     month = datetime.now().strftime("%Y%m")
@@ -83,6 +146,22 @@ async def po_create(
                     _now(),
                 ),
             )
+            po_id = int(cur.lastrowid)
+            for ln in norm_lines:
+                await conn.execute(
+                    "INSERT INTO purchase_order_lines(tenant_id,po_id,line_no,description,"
+                    "quantity,unit_price_cents,amount_cents,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                    (
+                        int(tenant_id),
+                        po_id,
+                        int(ln["line_no"]),
+                        ln["description"],
+                        float(ln["quantity"]),
+                        int(ln["unit_price_cents"]),
+                        int(ln["amount_cents"]),
+                        _now(),
+                    ),
+                )
             await conn.execute("COMMIT")
         except sqlite3.IntegrityError as exc:
             await conn.execute("ROLLBACK")

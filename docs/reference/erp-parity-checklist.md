@@ -11,15 +11,15 @@
 | 1 | 总账 | 会计科目表（资产/负债/收入/费用/权益，启用停用） | ERPNext Account、Odoo account.account、Akaunting accounts | 有科目 CRUD、类型与启用校验 | ✅ | `GET/POST /api/gl/accounts`、`calculations/gl.py` |
 | 2 | 总账 | 会计期间 + 月结关闭 | 五家都有期间锁定，Odoo 有 lock date | 有期间创建与关闭 | ✅ | `/api/gl/periods`、`/api/gl/periods/{id}/close` |
 | 3 | 总账 | 凭证录入 / 过账 / 冲销 / 查询过滤 | 均有 journal entry + reverse | status/q 过滤、借贷平衡校验、反向冲销、试算平衡 | ✅ | `C2-02`：`/api/gl/entries?status=&q=`、`/api/gl/entries/{id}/reverse`、`/api/gl/trial-balance` |
-| 4 | 总账 | 科目余额表 / 多口径报表 | ERPNext 报表体系、Odoo 财务报表 | 报表中心（ReportHub 分层入口）+ 报表生成 | 🟡 | `C2-04` ReportHub、`/api/reports/generate`、`/api/export/report`；缺「同比/环比公式报表设计器」 |
+| 4 | 总账 | 科目余额表 / 多口径报表 | ERPNext 报表体系、Odoo 财务报表 | 报表中心 + 报表生成 + **公式报表设计器**（安全公式求值、模板 CRUD、按总账期间取数、同比/环比 mom/qoq/yoy） | ✅ | `C2-04` ReportHub；`/api/reports/formulas*`、`calculations/formula_report.py`、`db/formula_report.py`；`test_formula_reports.py` |
 | 5 | 总账 | 总账完整性校验（借贷/断号/异常余额） | 五家有账套健康检查或审计日志 | `GET /api/gl/integrity` + 审计哈希链 | ✅ | `app/calculations/gl.py`、`/api/audit/verify` |
 | 6 | 总账 | 双式记账导入导出（Beancount） | 无（多为 CSV/OFX） | 额外支持 Beancount 导出/导入 | ✅（超出） | `/api/gl/beancount/export`、`/api/gl/beancount/import` |
 | 7 | 总账 | 会计科目/凭证附件 | 五家均支持附件归档 | 附件上传/OCR 队列/自动标签 | ✅ | `/api/attachments*`、D-05 `auto_tags.py` |
 | 8 | 采购 | 供应商主数据 | 五家都有 vendor/supplier | 供应商列表 + 新建（含税号/联系人扩展位） | ✅ | `/api/procurement/vendors` |
 | 9 | 采购 | 采购订单（PO）提交 → 审核 | PO 有 draft/submit/approve 状态机 | 已具备（提交/审核分离，禁自审的权限点） | ✅ | `/api/procurement/orders*`、`routes/authz.py` |
-| 10 | 采购 | 采购收货单（GRN）/ 库存联动 | ERPNext/Odoo/Dolibarr 有收货与库存 | 无库存模块、无收货单 | ⬜ | 非记账范围（本项目以个人/小团队财务为主），暂不引入库存台账 |
+| 10 | 采购 | 采购收货单（GRN）/ 库存联动 | ERPNext/Odoo/Dolibarr 有收货与库存 | **有收货单 GRN + 收货行 + 超收校验**（可部分收货、按行累计不超过采购数量、生成 `GR-YYYYMM-NNNN` 单号与收货金额），不引入库存台账 | 🟡 | `goods_receipts`/`goods_receipt_lines`、`/api/procurement/orders/{po_id}/receipts`、`/api/procurement/receipts/{grn_id}`、`db/procurement_match.py`；库存台账明确范围外 |
 | 11 | 采购 | 应付单（供应商发票）→ 审批 → 付款 | 五家都有 vendor bill + payment | 应付单创建/提交/审批/付款，生成 GL 凭证 | ✅ | `/api/procurement/payables*` |
-| 12 | 采购 | 三单匹配（PO/GRN/发票） | ERPNext/Odoo 强项 | 应付单可挂 PO 号，但无数量/单价自动匹配 | 🟡 | `payables.po_id`；缺明细行级匹配（无库存明细行） |
+| 12 | 采购 | 三单匹配（PO/GRN/发票） | ERPNext/Odoo 强项 | **明细行级三单匹配**：采购单明细行、收货单累计数量、应付单明细行逐行核对数量/加权单价，支持数量/单价容差，输出差异码（NO_PO/NO_RECEIPT/NO_PAYABLE_LINES/QTY_MISMATCH/PRICE_MISMATCH/OVER_BILLED/AMOUNT_MISMATCH）与合计对比 | ✅ | `purchase_order_lines`/`payable_lines`、`/api/procurement/orders*` 明细、`/api/procurement/receipts*`、`GET /api/procurement/payables/{id}/match`、`db/procurement_match.py`；`test_erp_three_way_match.py` |
 | 13 | 销售 | 销售发票 + 收入确认 + 部分收款 + 作废红冲 | 五家都有 Sales Invoice + Payment | draft→submitted→open→partial→paid→void，确认即过账、收款冲应收、未收款红冲 | ✅ | `C2-03`：`/api/sales-invoices*`、`db/sales_invoice.py` |
 | 14 | 销售 | 应收/应付汇总（余额、逾期） | 五家有 AR/AP 汇总或 dashboard | `/api/ar-ap/summary` | ✅ | `db/sales_invoice.py::ar_ap_summary` |
 | 15 | 销售 | 账龄表（current/1-30/31-60/61-90/90+） | ERPNext/Odoo/Akaunting 都有 AR/AP Aging | **本轮补齐**：分桶 + 往来单位汇总 + 明细排序 | ✅ | `calculations/aging.py`、`GET /api/ar-ap/aging?as_of=` |
@@ -31,11 +31,11 @@
 | 21 | 税务 | 增值税/企业所得税/个税/工资税计算与声明参数 | ERPNext/Odoo 有税表模板 | 四税种 + YAML 参数化 + 变量 DAG + 边界用例 | ✅（超出） | `C4-02~04`：`/api/tax/*`、`/api/finance/tax/*` |
 | 22 | 税务 | 发票文本/版式解析与入账 | Invoice Ninja/Akaunting 有 OCR 导入 | 模板化文本抽取 + 表格/小票版式解析 + 附件 OCR 队列 | ✅（超出） | `D-06 invoice_templates.py`、`D-07 text_tables.py` |
 | 23 | 平台 | 多租户 + RBAC + 审计 | 五家均有（部分需插件） | 租户隔离、权限点、哈希链审计日志 | ✅ | `/api/org/tenants`、`/api/authz/*`、`/api/audit` |
-| 24 | 平台 | 多币种 | Odoo/ERPNext 有本位币折算 | 币种表 + 汇率刷新 + 本位币 | 🟡 | `/api/currency*`；缺发票级多币种与汇兑损益 |
+| 24 | 平台 | 多币种 | Odoo/ERPNext 有本位币折算 | 币种表 + 汇率刷新 + 本位币 + **销售发票级多币种**（入账汇率/原币金额/本位币金额）+ 收款结算汇兑损益（支持指定损益科目与结算汇率）+ 外币应收敞口期末重估预览 | ✅ | `/api/currency*`、`GET /api/currency/fx-exposure`、`db/sales_invoice.py`（currency/fx_rate/orig_amount_cents/fx_gain_*）、`db/fx_exposure.py`；`test_fx_invoices.py` |
 | 25 | 平台 | 报表导出 CSV/报告 | 五家均支持 | `/api/export/csv`、`/api/export/report`、Beancount | ✅ | `routes/export.py` |
 | 26 | 平台 | 库存/生产/HR 全模块 | ERPNext/Odoo/Dolibarr 全模块 | 不做 | ⬜（范围外） | 明确定位为轻量财务 + 税务 + 投资，不做库存/生产/HR |
 
-统计（2026-12-31 二轮补齐后）：✅ 21 项（含 3 项超出参考）、🟡 3 项（#4 同比/环比公式报表设计器、#12 三单匹配明细、#24 发票级多币种与汇兑损益）、⬜ 2 项（#10 库存/收货、#26 库存/生产/HR，均为明确范围外）。
+统计（2026-12-31 三轮补齐后）：✅ 24 项（含 3 项超出参考）、🟡 1 项（#10 收货单 GRN 已具备、库存台账范围外）、⬜ 1 项（#26 库存/生产/HR，明确范围外）。
 
 ## 二、本轮补齐（D-08 代码改动）
 
@@ -53,7 +53,13 @@
 4. **循环发票（#19）**：`recurring_invoices` 表 + `db/recurring_invoice.py`；周/月/季/年 + 1–12 间隔、结束日、账期、`auto_confirm`；`next_run_date` 月末收敛（1/31 → 2/28），抢占 `last_run_date` 防重跑；`run-due` 批量补跑到指定日、单条失败只进 `errors`；`scheduler_background.py::_run_recurring_invoices` 每日 03:00 扫描到期租户自动生成。
 5. **路由与契约**：新增 29 条端点（`/api/sales/customers*`、`/api/sales/quotes*`、`/api/sales/orders*`、`/api/credit-notes*`、`/api/sales-invoices/{id}/credit-notes`、`/api/recurring-invoices*`），路由快照 516 → 545；新测试 `tests/test_erp_sales_extensions.py` 5 条覆盖信用额度/红字 GL/报价转单开票/循环收敛/后台调度。
 
-## 四、仍未补齐（明确范围外或成本过高）
+## 四、三轮补齐（F 批，2026-12-31：公式报表 / 三单匹配 / 发票多币种）
 
-- **三单匹配（#12）**、**同比/环比公式报表设计器（#4）**、**发票级多币种与汇兑损益（#24）**：保持 🟡 部分具备，未在本轮宣称完成；三单匹配需库存明细行，多币种发票需汇兑损益重估，报表设计器需公式引擎，后续如做单独立项。
-- **库存 / 收货单 / 生产 / HR（#10、#26）**：明确范围外（本项目定位轻量财务 + 税务 + 投资，不做库存/生产/HR 台账）。
+1. **同比/环比公式报表设计器（#4）**：`calculations/formula_report.py` 安全公式引擎（只允许数字/标识符/`+ - * / ( )`，无 `eval`，Decimal 递归下降求值；非法字符、括号不配对、未知变量、除零均报可读错误）；`formula_reports` 表 + `db/formula_report.py` 模板 CRUD、按总账期间取三表变量、前一行结果按 key 供后续行引用、`compare=mom/qoq/yoy` 给出 previous/delta/pct（上期为 0 时 pct 为 null）；路由 `/api/reports/formulas*`（列表/新建/预览/变量/详情/修改/删除/评估）。
+2. **采购三单匹配（#12）**：`schema_procurement_match.py` 建 `purchase_order_lines` / `goods_receipts` / `goods_receipt_lines` / `payable_lines`；`procurement_po.py` 采购单可带明细行（金额缺省取明细合计，不一致拒绝），`procurement_payable_*.py` 应付单可带明细行（校验行属于关联采购单、单价缺省取采购单价）；`db/procurement_match.py::grn_create` 收货单（仅已审核 PO、累计收货不超过订购数量、`GR-YYYYMM-NNNN`）；`match_payable` 逐行核对数量（容差 `qty_tolerance_pct`）、加权单价（容差 `price_tolerance_pct`，默认 2%）、超量开票与应付总额一致性。路由：`GET /api/procurement/orders/{po_id}`、`POST/GET /api/procurement/orders/{po_id}/receipts`、`GET /api/procurement/receipts/{grn_id}`、`GET /api/procurement/payables/{payable_id}/match`。
+3. **发票级多币种与汇兑损益（#24）**：`sales_invoices` 增 `currency/fx_rate/orig_amount_cents/orig_tax_cents`，`sales_invoice_payments` 增 `orig_amount_cents/fx_rate/fx_gain_cents/fx_gain_loss_account_id`（旧库 `migrate_columns.py` 补列）；创建发票可传 `currency` 与 `fx_rate`（缺省按发票日取汇率，缺汇率拒绝，基准币发票保持原语义）；收款按发票币种金额入账，按入账汇率冲应收、按结算汇率折算银行入账，差额计入用户指定的收入/费用科目（借损失/贷收益），GL 自动平衡；`db/fx_exposure.py` + `GET /api/currency/fx-exposure?as_of=` 输出未收外币原币、账面本位币、期末汇率、重估收益/损失及按币种汇总；贷项通知单同步按比例缩减原币未收金额。
+
+## 五、仍未补齐（明确范围外）
+
+- **库存台账（#10 的库存联动部分）**：收货单 GRN 与超收校验已具备，但明确不引入库存余额/成本核算台账（定位轻量财务 + 税务 + 投资）。
+- **生产 / HR（#26）**：明确范围外。

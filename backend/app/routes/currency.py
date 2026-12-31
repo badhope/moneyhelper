@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from .. import db
 from ..db.currency import RateNotFound
+from ..db.tenant import current_tenant_id
 from ..tz import today_cn
 
 router = APIRouter()
@@ -89,6 +90,16 @@ async def create_rate(payload: dict) -> dict:
         )
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@router.get("/api/currency/fx-exposure")
+async def get_fx_exposure(as_of: str = "") -> JSONResponse:
+    scope = current_tenant_id()
+    try:
+        out = await db.fx_exposure(scope, as_of)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse(out)
 
 
 @router.delete("/api/currency/rates/{rate_id}")

@@ -172,14 +172,23 @@ async def credit_note_create(
             try:
                 fresh = await (
                     await conn.execute(
-                        "SELECT amount_cents,paid_cents,credited_cents FROM sales_invoices"
+                        "SELECT amount_cents,paid_cents,credited_cents,orig_amount_cents"
+                        " FROM sales_invoices"
                         " WHERE tenant_id=? AND id=?",
                         (int(tenant_id), int(invoice_id)),
                     )
                 ).fetchone()
                 if fresh is None:
                     raise ValueError("销售发票不存在")
-                new_amount = int(fresh["amount_cents"]) - amt_cents
+                old_amount = int(fresh["amount_cents"])
+                new_amount = old_amount - amt_cents
+                old_orig = int(fresh["orig_amount_cents"] or 0)
+                if new_amount <= 0:
+                    new_orig = 0
+                elif old_orig > 0 and old_amount > 0:
+                    new_orig = round(old_orig * new_amount / old_amount)
+                else:
+                    new_orig = old_orig
                 paid = int(fresh["paid_cents"])
                 if new_amount < paid:
                     raise ValueError("贷项金额超过未收余额")
@@ -212,10 +221,11 @@ async def credit_note_create(
                 )
                 await conn.execute(
                     "UPDATE sales_invoices SET amount_cents=?,credited_cents=credited_cents+?,"
-                    "status=?,updated_at=? WHERE tenant_id=? AND id=?",
+                    "orig_amount_cents=?,status=?,updated_at=? WHERE tenant_id=? AND id=?",
                     (
                         new_amount,
                         amt_cents,
+                        new_orig,
                         new_status,
                         _now(),
                         int(tenant_id),
