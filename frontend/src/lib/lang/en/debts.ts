@@ -242,6 +242,8 @@ export const en_debts: Record<string, string> = {
 "returns.cumulative": "Cumulative Returns",
 "returns.monthsUnit": "mo",
 "returns.txCount": "Transactions",
+  "returns.positionCount": "Positions",
+  "returns.basisNote": "Based on position cost/market value; ordinary ledger flows excluded",
 "returns.loadFail": "Failed to load returns data",
   "goals.title": "Financial Goals",
   "goalsCard.empty": "No goals yet. Go to the Ledger page to add one.",

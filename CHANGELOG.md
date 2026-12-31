@@ -2,6 +2,35 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（九轮收尾：XLSX 导入 / 收益率口径 / 月结共享持久化 / 无障碍与拆包）
+
+### 新增
+
+- **XLSX 账单导入**：新增 `backend/app/import_parsers/xlsx.py`（`openpyxl` 3.1.5，`read_only+data_only`；上限 10MB 文件 / 2000 zip 条目 / 100MB 解压 / 50000 行 / 200 列，拒绝损坏 zip，可指定 sheet），新增 `POST /api/import/xlsx`（base64；错误 400；转 CSV 复用 `import_csv_parse`，返回增加 `source_format`/`sheet`）；前端记账「导入账单」支持 `.xlsx` 选择、base64 预览与「Excel · sheet」标识；依赖加入 `openpyxl>=3.1,<4`。
+- **月结共享持久化**：新增 `month_end_progress` 表（`schema_month_end.py` + `db/month_end.py`，按租户/月份/清单项唯一主键，接入 `schema_enterprise.py` 与 `db/__init__.py`）；`GET /api/finance/month-end/{month}` 读服务端进度并兼容 `completed` 参数，新增 `PUT /api/finance/month-end/{month}/items/{item_id}`（校验 `done` 布尔，落库后返回清单；由全局审计中间件写 `audit_logs`）；备份导出/恢复包含该表；前端去掉 localStorage 进度，改为 mutation 调接口，多人可见、刷新保留，`aria-pressed` + 错误 toast。
+- **无障碍与键盘可达性**：新增 `lib/chat-a11y.ts`，流式回答正文 `aria-live="polite"` / `aria-atomic="false"` / `aria-busy`，空文本占位 `role="status"` 并加 helper 单测；命令面板关闭时不渲染节点（根除透明节点在 Tab 序列）、打开时 `role="dialog" aria-modal="true"`、记录并归还触发元素焦点，新增 `CommandPalette.test.tsx` 覆盖关闭/打开/Esc/焦点归还。
+
+### 修复
+
+- **收益率计算口径**：`GET /api/calculations/returns` 不再把普通记账流水当投资现金流；简单收益率改为 `(持仓市值-持仓成本)/持仓成本`，XIRR 按每只持仓 `buy_date`（缺失/未来回落窗口起点）投入成本、今天按市值退出；返回 `position_count` / `basis:"positions_cost"` / `note`；`ReturnsCard` 展示持仓数与口径说明。
+- **并发首次提问 checkpoint 初始化竞态（全量测试实测暴露）**：`agent_checkpoint.py` 的 `_acquire_saver` / `_acquire_exec_graph` 在并发首问时会同时建两个 aiosqlite 连接并各自执行 `PRAGMA journal_mode=WAL` / `setup()`，报 `database is locked`，落败连接还被覆盖泄漏（进程退出挂住）。改为事件循环级互斥锁（saver / graph 各一把，双重检查）+ `timeout=30` + `busy_timeout=30000` + 初始化失败关闭连接；并发 8 路初始化回归测试验证只建一个 saver/图。
+- **企业域工具时区口径**：`tool_get_payables_summary` 逾期判断由服务器本地 `time.strftime` 改为 `app.tz.today_cn().isoformat()` 北京时间；其余 4 个企业只读工具复核无新问题。
+
+### 重构（大文件拆包）
+
+- **`EntryView.tsx` 1174 → 446 行**：拆出 `components/entry/{Section,PositionForm,EditTransactionForm,NlForm,ImportPanel,DebtForm,SubscriptionForm}.tsx`，去除重复 preset 展示，清理未用导入。
+- **`AutopilotPage.tsx` 957 → 329 行**：拆出 `components/autopilot/{types.ts,ActionCard.tsx}`（529 行），类型/常量/helper 导出，清理未用图标与导入。
+
+### 文档与契约
+
+- OpenAPI 路由快照 `docs/openapi-routes.snapshot.json` 由 559 更新为 561（新增 `POST /api/import/xlsx`、`PUT /api/finance/month-end/{month}/items/{item_id}`），无删除，契约测试通过。
+- 更新 `docs/DEPENDENCY-REPLACEMENT.md` §7（五项真实缺口处置）、`docs/SELF-CHECK.md`、`docs/agent-tools-audit.md`、`docs/REVIEW-FINDINGS.md`、`docs/FUNCTION-AUDIT-4.16.46.md`、`docs/VERIFY-local-model.md`、`docs/ENTERPRISE-ROADMAP.md`，明确历史项与不宣称边界。
+
+### 测试与验收
+
+- 后端定向 42 passed；全量 pytest **2328 passed（1 warning，516.41s）**（新增 5 条九轮回归 + 1 条并发初始化回归；首轮全量实际暴露并修复 checkpoint 并发竞态）；`ruff 0.17.3` 全仓 `All checks passed!`；`pip-audit -r backend/requirements.txt` 0 漏洞。
+- 前端 `tsc --noEmit` 0 错；`vitest run` **49 文件 289 passed**；`npm run build` 成功；真实浏览器 E2E `pages-all.spec.ts` + `round9-finish.spec.ts` **2 passed**（XLSX 预览真实文件、命令面板焦点/Tab 根除、月结勾选刷新保留与还原）；截图 `/tmp/moneyhelper-r9-shots/01..03` 已人工查看布局正常。
+
 ## [未发布] - 2026-12-31（八轮：全仓缺陷扫描、依赖安全升级与手写实现替换）
 
 ### 修复（安全 / 稳定性）

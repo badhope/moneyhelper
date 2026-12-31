@@ -209,3 +209,21 @@
 | R8-07 | 验收：后端全量 pytest **2322 passed**（2 warnings，467.67s）；前端 tsc 0 错、vitest 47 文件 285 passed、build 成功、`pages-all.spec.ts` 真实浏览器 1 passed | ✅ | `/tmp/pytest_full_audit.log`、`/tmp/fe_vitest_audit2.log`、`/tmp/fe_build_audit.log`、`/tmp/e2e_pages_audit.log` |
 
 - **八轮验收（2026-12-31）**：后端全量 pytest **2322 passed（2 warnings，467.67s）**；前端 `tsc --noEmit` 0 错、`vitest run` **47 文件 285 passed**、`npm run build` 成功、`pages-all.spec.ts` 1 passed；ruff 0.17.3 全绿；`pip-audit`（requirements + 升级依赖目录）0 漏洞、`npm audit` 0 漏洞；bandit HIGH 0。
+
+## 九轮：未完成清单收尾、展开设计与一次性完成（2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| R9-01 | XLSX 导入：`import_parsers/xlsx.py`（openpyxl 只读/安全上限/损坏 zip 拒绝/sheet 指定）+ `POST /api/import/xlsx`（base64、转 CSV 复用解析）+ 前端记账导入支持 `.xlsx` 预览与 sheet 标识 | ✅ | `backend/app/import_parsers/xlsx.py`、`routes/ledger_imports.py`、`frontend/src/components/entry/ImportPanel.tsx`；`tests/test_round9_finish.py` 2 条；E2E 真实 xlsx 夹具 |
+| R9-02 | 收益率口径：普通流水不再充当投资现金流；简单收益率按持仓成本/市值，XIRR 按每只持仓 `buy_date` 投入、今日市值退出；返回 `position_count`/`basis`/`note`；前端卡片展示持仓数与口径 | ✅ | `routes/calculations_returns.py`、`ReturnsCard.tsx` + `.test.tsx`；`tests/test_round9_finish.py` 1 条 |
+| R9-03 | 月结共享持久化：`month_end_progress` 表（租户/月份/清单项）、GET/PUT 接口、全局审计链自动落 `audit_logs`、备份导出恢复包含、前端去 localStorage 改服务端 mutation + `aria-pressed` + 错误 toast | ✅ | `db/schema_month_end.py`、`db/month_end.py`、`routes/tax.py`、`db/backup*.py`、`TaxPage.tsx`、`use-finance-tax.ts`；回归 2 条（共享+审计、租户隔离）；E2E 刷新保留 |
+| R9-04 | 聊天流无障碍：`aria-live="polite"`/`aria-busy`/空文本 `role=status`；新增 helper 与单测 | ✅ | `frontend/src/lib/chat-a11y.ts` + `.test.ts`、`ChatMessageBubble.tsx` |
+| R9-05 | 命令面板：关闭不渲染（根除 Tab 透明节点）、`role="dialog" aria-modal="true"`、关闭后焦点归还触发元素；新增组件测试 | ✅ | `CommandPalette.tsx` + `CommandPalette.test.tsx`；E2E 验证 Esc 后 DOM 无残留 |
+| R9-06 | `EntryView.tsx` 1174 → 446 行，拆出 `components/entry/` 7 个子组件；清理未用导入/重复 preset | ✅ | `frontend/src/components/EntryView.tsx`、`components/entry/`；`tsc` 0 错、build 成功 |
+| R9-07 | `AutopilotPage.tsx` 957 → 329 行，拆出 `components/autopilot/{types.ts,ActionCard.tsx}`（529 行）；清理未用图标 | ✅ | `frontend/src/components/AutopilotPage.tsx`、`components/autopilot/`；`tsc` 0 错、build 成功 |
+| R9-08 | 企业域 5 个只读工具复核；修 `get_payables_summary` 逾期判断用服务器本地时区 → 北京时间；其余 4 个无问题 | ✅ | `backend/app/tools_enterprise.py`、`docs/agent-tools-audit.md`；`tests/test_round9_finish.py` 时区回归 |
+| R9-09 | 并发首次提问 checkpoint 初始化竞态（全量测试实测暴露）：WAL/setup 并发 `database is locked` + 连接泄漏；加 loop 级互斥锁 + timeout/busy_timeout + 失败清理，新增 8 路并发初始化回归 | ✅ | `backend/app/agent_checkpoint.py`、`tests/test_concurrency_audit.py` 新增 1 条；旧进程泄漏复现、修复后全量干净退出 |
+| R9-10 | 契约/文档收口：OpenAPI 559→561；备份完整性；历史文档九轮状态与明确边界表；CHANGELOG/PROGRESS/计划书 §15 | ✅ | `docs/openapi-routes.snapshot.json`、`docs/DEPENDENCY-REPLACEMENT.md` §7、`docs/SELF-CHECK.md`、`docs/REVIEW-FINDINGS.md` 等 |
+
+- **九轮验收（2026-12-31）**：后端定向 42 passed；全量 pytest **2328 passed（1 warning，516.41s）**；ruff 0.17.3 全绿；`pip-audit -r backend/requirements.txt` 0 漏洞；前端 `tsc --noEmit` 0 错、`vitest run` **49 文件 289 passed**、`npm run build` 成功；真实浏览器 `pages-all.spec.ts` + `round9-finish.spec.ts` **2 passed**；截图 `/tmp/moneyhelper-r9-shots/01..03` 已查看。
+- **明确边界（不宣称完成）**：ERP #10 库存台账 / #26 库存生产 HR（范围外）、税局直连申报/缴款、银行/券商资金划转、集团法定合并、五社区代发布、Windows Authenticode / macOS 公证 / .deb 签名、第三方安全审计报告与审计链外部 WORM 锚点、本地 2B ranked 40 题全量（算力/环境）、长期路线图法人/账套模型/差异自动调整凭证、长消息列表虚拟化（评估后不做）；详见计划书 §15.4。

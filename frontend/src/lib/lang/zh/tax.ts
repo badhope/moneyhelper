@@ -49,7 +49,7 @@ export const zh_tax: Record<string, string> = {
   "tax.employerCost": "企业总成本",
   "tax.payrollNote": "社保/公积金比例按通用城镇职工默认值，各地差异大，请按本地口径调整。",
   "tax.monthEndTitle": "月度结账清单",
-  "tax.monthEndDesc": "通用流程模板，勾选后记录进度；具体科目与申报口径以主管税务机关及企业会计政策为准。",
+  "tax.monthEndDesc": "通用流程模板；勾选进度按租户保存在服务端，多人可见并写入审计。具体科目与申报口径以主管税务机关及企业会计政策为准。",
   "tax.progress": "已完成 {d}/{t}（{p}%）",
   "tax.forecastTitle": "现金流预测",
   "tax.forecastDesc": "按最近几个月真实收支分布外推，给出悲观/中性/乐观三档余额。",

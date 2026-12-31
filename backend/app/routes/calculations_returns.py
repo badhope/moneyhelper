@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from .. import db
 from ..auth import get_current_user
 from ..calculations import calculate_simple_return, calculate_twr, calculate_xirr
+from ..tz import today_cn
 from .calculations_networth_past import _parse_date
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -17,11 +18,14 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 
 @router.get("/api/calculations/returns")
 async def returns_endpoint(months: int = Query(default=6, ge=1, le=120)) -> dict[str, Any]:
-    """收益率：XIRR / TWR / 简单收益率。
+    """持仓收益：XIRR / TWR / 简单收益率（只吃持仓成本与市值，不用普通流水代理）。
 
-    取最近 N 个月的交易数据，基于快照价计算各指标。
+    口径（R9-02 修正）：
+    - 简单收益率 = (期末持仓市值 - 持仓成本) / 持仓成本；普通收支流水不进入分母/分子；
+    - XIRR：每只持仓按买入日（缺失时回落到窗口起点）投入成本、今天按市值退出；
+    - TWR：仍要求至少 2 个真实估值快照，不足时显式降级。
     """
-    txns = await db.list_transactions()
+    today = today_cn()
     positions = await db.list_positions()
     live: dict[str, float] = {}
     for p in positions:
@@ -29,66 +33,56 @@ async def returns_endpoint(months: int = Query(default=6, ge=1, le=120)) -> dict
         if sym:
             live[sym] = float(p.get("last", 0))
 
-    # 过滤最近 N 个月交易
-    cutoff = date.today() - timedelta(days=months * 31)
-    recent_txns = [
-        t for t in txns
-        if _parse_date(t.get("date", "")) and _parse_date(t["date"]) >= cutoff
-    ]
-
+    total_mv = sum(float(p.get("shares", 0)) * float(p.get("last", 0)) for p in positions)
+    total_cost = sum(float(p.get("shares", 0)) * float(p.get("cost", 0)) for p in positions)
     result: dict[str, Any] = {
         "period_months": months,
-        "transaction_count": len(recent_txns),
+        "position_count": len(positions),
+        "basis": "positions_cost",
+        "note": "收益口径只使用持仓成本/市值与买入日；普通收支流水不计入投资现金流。",
     }
 
-    # --- 简单收益率 ---
-    if positions:
-        total_mv = sum(float(p.get("shares", 0)) * float(p.get("last", 0)) for p in positions)
-        total_cost = sum(float(p.get("shares", 0)) * float(p.get("cost", 0)) for p in positions)
+    # --- 简单收益率（持仓成本口径，不含普通流水） ---
+    if positions and total_cost > 0:
+        simple_r = calculate_simple_return(total_cost, total_mv, 0.0)
+        result["simple_return"] = {
+            "value": simple_r,
+            "pct": round(simple_r * 100, 2),
+            "start_value": round(total_cost, 2),
+            "end_value": round(total_mv, 2),
+            "net_inflows": 0.0,
+            "basis": "positions_cost",
+        }
 
-        # 期间净投入只算"非工资性"的现金流入：工资是收入，不是追加本金。
-        # 把工资算进来会系统性压低收益率（分母变大、分子没变）。
-        income_categories = {"收入", "工资", "salary", "income"}
-        net_inflows = sum(
-            float(t.get("amount", 0))
-            for t in recent_txns
-            if float(t.get("amount", 0)) > 0
-            and str(t.get("category") or "").strip() not in income_categories
-        )
-
-        if total_cost > 0:
-            simple_r = calculate_simple_return(total_cost, total_mv, net_inflows)
-            result["simple_return"] = {
-                "value": simple_r,
-                "pct": round(simple_r * 100, 2),
-                "start_value": round(total_cost, 2),
-                "end_value": round(total_mv, 2),
-                "net_inflows": round(net_inflows, 2),
-            }
-
-    # --- XIRR (基于持仓成本与当前市值) ---
-    # 口径：期初按成本价一次性投入（现金流为负），期末市值（为正）。
-    # 不把账本问答/工资流水混进投资现金流——那会把生活收入算成投资收益。
-    if positions:
-        today = date.today()
-        total_mv = sum(float(p.get("shares", 0)) * float(p.get("last", 0)) for p in positions)
-        total_cost = sum(float(p.get("shares", 0)) * float(p.get("cost", 0)) for p in positions)
-        if total_mv > 0 and total_cost > 0:
-            start = today - timedelta(days=max(1, months * 31))
-            cashflows: list[tuple[date, float]] = [
-                (start, -total_cost),
-                (today, total_mv),
-            ]
+    # --- XIRR（持仓买入日 → 今天的真实投入/市值） ---
+    if positions and total_mv > 0 and total_cost > 0:
+        start = today - timedelta(days=max(1, months * 31))
+        cashflows: list[tuple[date, float]] = []
+        for p in positions:
+            cost = float(p.get("shares", 0)) * float(p.get("cost", 0))
+            if cost <= 0:
+                continue
+            buy = _parse_date(str(p.get("buy_date") or ""))
+            # 买入日缺失/在未来时不能编日期：统一回落到窗口起点
+            if buy is None or buy > today:
+                buy = start
+            cashflows.append((buy, -cost))
+        cashflows.append((today, total_mv))
+        if any(d < today for d, _ in cashflows):
             try:
                 xirr_val = calculate_xirr(cashflows)
                 result["xirr"] = {
                     "value": xirr_val,
                     "pct": round(xirr_val * 100, 2),
+                    "basis": "positions_buy_date",
+                    "cashflow_count": len(cashflows),
                 }
             except ValueError as e:
                 result["xirr"] = {"error": str(e)}
+        else:
+            result["xirr"] = {"error": "持仓均在今日买入，至少需要跨日现金流才能计算 XIRR"}
 
-    # --- TWR（时间加权收益率）---
+    # --- TWR（时间加权收益率） ---
     # 必须有真实的历史估值点才能算：TWR 的定义是「每个子区间收益率连乘」，
     # 缺了历史估值就只能用当前市值反推期初，那样
     # curr_val/(prev_val+flow)-1 恒等于 0——比不显示更糟（会误导用户和 AI）。

@@ -4,6 +4,7 @@ export const zh_settings: Record<string, string> = {
   "cmd.placeholder": "输入命令或搜索…",
   "cmd.empty": "无匹配结果",
   "cmd.nav": "导航",
+  "cmd.title": "命令面板",
   "cmd.goChat": "去问答",
   "cmd.goOverview": "去总览",
   "cmd.goHoldings": "去持仓",

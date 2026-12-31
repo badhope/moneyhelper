@@ -9,14 +9,20 @@ import { useReturns, type ReturnMetric } from "@/lib/use-calculations";
 
 /** 指标可能整体缺失：空账本/无持仓时后端不返回 xirr 与 twr 键，
  *  旧实现直接 `"error" in m` 会对 undefined 做 in 运算并整页崩溃（总览白屏）。 */
-function metricPct(m: ReturnMetric | { error: string } | undefined | null): number | null {
-  if (!m || "error" in m) return null;
-  return m.pct;
+type AnyMetric = ReturnMetric | { error: string } | { available: false; reason?: string } | undefined | null;
+
+function isUnavailable(m: AnyMetric): boolean {
+  return !m || "error" in m || ("available" in m && m.available === false);
 }
 
-function metricValue(m: ReturnMetric | { error: string } | undefined | null): string {
-  if (!m || "error" in m) return "—";
-  return fmtPct(m.pct, true);
+function metricPct(m: AnyMetric): number | null {
+  if (isUnavailable(m)) return null;
+  return (m as ReturnMetric).pct;
+}
+
+function metricValue(m: AnyMetric): string {
+  if (isUnavailable(m)) return "—";
+  return fmtPct((m as ReturnMetric).pct, true);
 }
 
 export function ReturnsCard({ months = 6 }: { months?: number }) {
@@ -71,8 +77,11 @@ export function ReturnsCard({ months = 6 }: { months?: number }) {
         />
       </div>
 
-      <div className="mt-2 text-[11px] text-muted-foreground tabular-nums">
-        {tr("returns.txCount")}: {data.transaction_count}
+      <div className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground tabular-nums">
+        <span>{tr("returns.positionCount")}: {data.position_count}</span>
+        {data.basis === "positions_cost" ? (
+          <span>· {tr("returns.basisNote")}</span>
+        ) : null}
       </div>
     </Card>
   );

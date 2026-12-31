@@ -68,7 +68,26 @@ async def test_concurrent_questions_events_do_not_cross_talk(temp_db) -> None:  
     assert ev1[0]["type"] == "start" and ev1[0]["question"] == "你好"
     assert ev2[0]["type"] == "start" and ev2[0]["question"] == "帮我写一首诗"
     # 各自只收到自己那条问题的 start 事件（ContextVar 按任务隔离）
-    assert all(e.get("question") != "帮我写一首诗" for e in ev1 if e.get("type") == "start")
+    assert all(
+        e.get("question") != "帮我写一首诗" for e in ev1 if e.get("type") == "start"
+    )
     assert all(e.get("question") != "你好" for e in ev2 if e.get("type") == "start")
     assert out1["route"] == "general" and out2["route"] == "general"
     assert out1["answer"].strip() and out2["answer"].strip()
+
+
+async def test_concurrent_checkpoint_init_single_instance(temp_db) -> None:  # noqa: ARG001
+    """并发首问同时初始化 checkpoint 只能建一个 saver/一张执行图，且不抛 database is locked。"""
+    from app import agent_checkpoint, agent_graph
+
+    await agent_checkpoint.close_checkpoints()
+    savers = await asyncio.gather(
+        *(agent_checkpoint._acquire_saver() for _ in range(8))
+    )
+    graphs = await asyncio.gather(
+        *(agent_checkpoint._acquire_exec_graph() for _ in range(8))
+    )
+    assert len({id(s) for s in savers}) == 1
+    assert len({id(g) for g in graphs}) == 1
+    assert list(agent_graph._savers.keys()) == [asyncio.get_running_loop()]
+    await agent_checkpoint.close_checkpoints()

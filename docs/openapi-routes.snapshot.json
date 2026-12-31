@@ -1,5 +1,5 @@
 {
- "count": 559,
+ "count": 561,
  "routes": [
   "DELETE /api/attachments/{att_id}",
   "DELETE /api/authz/shadow",
@@ -415,6 +415,7 @@
   "POST /api/import/csv/confirm",
   "POST /api/import/generic",
   "POST /api/import/presets",
+  "POST /api/import/xlsx",
   "POST /api/ledger-rules",
   "POST /api/ledger-rules/preview",
   "POST /api/ledger-rules/{rule_id}/test",
@@ -545,6 +546,7 @@
   "PUT /api/execute/brokers/{name}/credentials",
   "PUT /api/external/channels/{channel_id}",
   "PUT /api/finance/attribution/rules/{rule_id}",
+  "PUT /api/finance/month-end/{month}/items/{item_id}",
   "PUT /api/goals/{name}",
   "PUT /api/ledger-rules/{rule_id}",
   "PUT /api/mcp/servers",

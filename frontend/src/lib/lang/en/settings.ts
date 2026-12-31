@@ -4,6 +4,7 @@ export const en_settings: Record<string, string> = {
   "cmd.placeholder": "Type a command or search…",
   "cmd.empty": "No results",
   "cmd.nav": "Navigate",
+  "cmd.title": "Command palette",
   "cmd.goChat": "Go to Chat",
   "cmd.goOverview": "Go to Overview",
   "cmd.goHoldings": "Go to Holdings",

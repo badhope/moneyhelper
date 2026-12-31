@@ -73,6 +73,8 @@ export interface MonthEndResult {
   total: number;
   progress_pct: number;
   disclaimer: string;
+  persisted?: boolean;
+  updated?: { item_id: string; done: number; updated_by?: number; updated_at?: string }[];
 }
 
 export interface ForecastScenario {
@@ -316,6 +318,19 @@ export function useMonthEnd(month: string) {
   });
 }
 
+/** 月结清单项勾选：写服务端（租户共享 + 审计），成功后刷新该月清单。 */
+export function useSetMonthEndItem(month: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, done }: { itemId: string; done: boolean }) =>
+      put<MonthEndResult & { ok: boolean }>(
+        `/api/finance/month-end/${encodeURIComponent(month)}/items/${encodeURIComponent(itemId)}`,
+        { done },
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["/api/finance/month-end", month] }),
+  });
+}
+
 export function useForecast(monthsAhead = 3) {
   return useQuery({
     queryKey: ["/api/finance/cashflow/forecast", monthsAhead],
@@ -476,27 +491,4 @@ export function useTestAttributionRule() {
         body,
       ),
   });
-}
-
-/** 月结勾选状态保存在本机（清单是模板，进度按人本地维护）。 */
-export function useMonthEndProgress(month: string) {
-  const key = `mh.monthEnd.${month}`;
-  const qc = useQueryClient();
-  const read = (): string[] => {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [];
-    }
-  };
-  const write = (ids: string[]) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(ids));
-    } catch {
-      /* ignore */
-    }
-    void qc.invalidateQueries({ queryKey: ["/api/finance/month-end", month] });
-  };
-  return { read, write };
 }

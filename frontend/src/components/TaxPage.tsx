@@ -3,7 +3,7 @@
  * 信息架构按「财务人员的一天」排：
  *   1. 顶部：现金流三档预测（先看有没有钱）
  *   2. 税负测算（增值税 / 企业所得税 / 个税 / 工资）四个页签
- *   3. 月结清单（模板 + 本地勾选进度）
+ *   3. 月结清单（模板 + 服务端共享勾选进度 + 审计）
  *   4. 订阅与异常扣款（个人侧，但同一套流水）
  *
  * 所有结果都标口径与免责；不显示「看起来合理」的假数字。
@@ -27,6 +27,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { Segmented } from "@/components/ui/segmented";
 import { useI18n } from "@/lib/i18n";
+import { useToast } from "@/lib/toast";
+import { errMsg } from "@/lib/utils";
 import { fmtMoney, fmtPct, pnlClass } from "@/lib/format";
 import { StatTile } from "@/components/ui/stat";
 import { TaxTimelinePanel } from "@/components/TaxTimelinePanel";
@@ -41,7 +43,7 @@ import {
   useDetectedSubscriptions,
   useForecast,
   useMonthEnd,
-  useMonthEndProgress,
+  useSetMonthEndItem,
   type CitResult,
   type IitResult,
   type PayrollResult,
@@ -420,17 +422,18 @@ function MonthEndPanel() {
   const { t } = useI18n();
   const month = new Date().toISOString().slice(0, 7);
   const q = useMonthEnd(month);
-  const progress = useMonthEndProgress(month);
-  const [done, setDone] = useState<string[]>(() => progress.read());
-  const toggle = (id: string) => {
-    const next = done.includes(id) ? done.filter((x) => x !== id) : [...done, id];
-    setDone(next);
-    progress.write(next);
+  const setItem = useSetMonthEndItem(month);
+  const { toast } = useToast();
+  const toggle = (id: string, current: boolean) => {
+    setItem.mutate(
+      { itemId: id, done: !current },
+      { onError: (e) => toast(errMsg(e), "error") },
+    );
   };
   if (q.isPending) return <Skeleton className="h-40 w-full" />;
   const d = q.data;
   if (!d) return <EmptyState mode="compact" text={t("tax.monthEndTitle")} />;
-  const doneCount = d.items.filter((i) => done.includes(i.id)).length;
+  const doneCount = d.items.filter((i) => i.done).length;
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -442,13 +445,15 @@ function MonthEndPanel() {
       <p className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground">{t("tax.monthEndDesc")}</p>
       <div className="mt-2 space-y-1">
         {d.items.map((item) => {
-          const checked = done.includes(item.id);
+          const checked = item.done;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => toggle(item.id)}
-              className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
+              aria-pressed={checked}
+              disabled={setItem.isPending}
+              onClick={() => toggle(item.id, checked)}
+              className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-60"
             >
               {checked ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />

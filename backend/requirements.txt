@@ -12,6 +12,7 @@ aiosqlite>=0.22,<0.23           # 异步 SQLite，不阻塞事件循环
 cryptography>=50,<51            # 本地加密备份（PBKDF2 + Fernet）
 pypdf>=7.2,<8                   # PDF 文本层：附件正文检索与知识库入库
 defusedxml>=0.7,<1              # OFD 发票 XML 安全解析（禁 DTD / 外部实体）
+openpyxl>=3.1,<4                # XLSX 账单导入（openpyxl 读取表格，不手写 OOXML）
 
 # --- 编排与模型 ---
 langgraph>=1.0,<2               # 多智能体图（supervisor + 专项节点）

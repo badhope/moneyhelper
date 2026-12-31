@@ -141,6 +141,28 @@ async def _import_backup_locked(
                     conn, data, tenant_id, account_map, period_map
                 )
             )
+        if "month_end_progress" in data:
+            raw_progress = data.get("month_end_progress") or []
+            if not isinstance(raw_progress, list):
+                raise ValueError("month_end_progress 备份格式不正确")
+            await conn.execute("DELETE FROM month_end_progress WHERE tenant_id=?", (int(tenant_id),))
+            for row in raw_progress:
+                if not isinstance(row, dict):
+                    continue
+                await conn.execute(
+                    "INSERT INTO month_end_progress(tenant_id,month,item_id,done,updated_by,updated_at)"
+                    " VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,month,item_id) DO UPDATE SET"
+                    " done=excluded.done, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
+                    (
+                        int(tenant_id),
+                        str(row.get("month") or ""),
+                        str(row.get("item_id") or ""),
+                        1 if row.get("done") else 0,
+                        int(row.get("updated_by") or 0),
+                        str(row.get("updated_at") or ""),
+                    ),
+                )
+            counts["month_end_progress"] = len(raw_progress)
 
         await _restore_mcp_servers(data, counts)
         await _restore_settings(conn, data, counts, uid)

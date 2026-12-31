@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import math
 import re
 from datetime import datetime
@@ -104,7 +106,41 @@ async def import_csv_parse(payload: dict) -> dict:
         "skipped": len(skips),
         "skip_reasons": skips[:20],
         "duplicates": dups,
+        "source_format": "xlsx" if p.get("source_format") == "xlsx" else "csv",
+        "sheet": p.get("sheet") if p.get("source_format") == "xlsx" else None,
     }
+
+
+@router.post("/api/import/xlsx")
+async def import_xlsx_parse(payload: dict) -> dict:
+    """解析 XLSX 账单（base64）→ 复用通用导入的列识别/预览/去重。
+
+    入参：{content_base64, sheet?: string, mapping?, drop_duplicate_lines?}。
+    只支持 .xlsx（openpyxl 读取），不执行宏；限制见 import_parsers/xlsx.py。
+    """
+    from ..import_parsers.xlsx import XlsxError, xlsx_to_csv
+
+    p = payload or {}
+    b64 = str(p.get("content_base64") or "").strip()
+    if not b64:
+        return JSONResponse({"error": "请上传 XLSX 文件内容"}, status_code=400)
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except (binascii.Error, ValueError):
+        return JSONResponse({"error": "XLSX 内容不是有效的 base64"}, status_code=400)
+    try:
+        csv_text, sheet_name = xlsx_to_csv(raw, str(p.get("sheet") or "") or None)
+    except XlsxError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return await import_csv_parse(
+        {
+            **p,
+            "content": csv_text,
+            "source_format": "xlsx",
+            "sheet": sheet_name,
+            "content_base64": None,
+        }
+    )
 
 
 @router.post("/api/import/commit")
