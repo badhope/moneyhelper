@@ -3,7 +3,7 @@
 中国电子发票三类载体：
 - **OFD**：本质是 zip，正文在 `Doc_0/Doc_1.xml` 之类的 XML 里，字段是
   `发票代码 / 发票号码 / 开票日期 / 价税合计 / 购买方名称 / 销售方名称` 等文本节点。
-  用标准库 zipfile + ElementTree 就能读，不引入第三方依赖。
+  解析用 defusedxml 安全读取 XML（禁止 DTD / 外部实体），并限制单文件与总解压体量。
 - **PDF**：需要文本层。装了 pypdf 才能解析；没装时明确报「不可解析」，
   而不是把二进制当文本塞进知识库。
 - **图片**：本机没有 OCR 引擎，因此返回结构化「待人工录入」条目（票面字段留空），
@@ -19,9 +19,15 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 from typing import Any
-from xml.etree import ElementTree
+
+from defusedxml import ElementTree as SafeElementTree
+from defusedxml.common import DefusedXmlException
 
 MAX_BYTES = 20 * 1024 * 1024
+# OFD 正常发票 XML 通常只有几十 KB；限制单文件、总解压体量与文件数，防止 zip 炸弹。
+MAX_XML_ENTRY_BYTES = 4 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
+MAX_XML_ENTRIES = 500
 
 # 发票常见字段：标签 → 归一字段名
 _FIELD_ALIASES: tuple[tuple[str, str], ...] = (
@@ -187,13 +193,41 @@ def parse_ofd(raw: bytes) -> Invoice:
     except zipfile.BadZipFile:
         return Invoice(source_format="ofd", warnings=["不是合法的 OFD（zip）文件"])
     chunks: list[str] = []
+    skipped_unsafe = False
+    xml_entries = 0
+    total_uncompressed = 0
     try:
-        for name in zf.namelist():
-            if not name.lower().endswith(".xml"):
+        for info in zf.infolist():
+            if not info.filename.lower().endswith(".xml"):
                 continue
+            xml_entries += 1
+            if xml_entries > MAX_XML_ENTRIES:
+                return Invoice(
+                    source_format="ofd",
+                    warnings=["OFD 内 XML 文件数量异常，已拒绝解析"],
+                )
+            # 以实际读取字节数为准（central directory 的 file_size 可被伪造）
             try:
-                root = ElementTree.fromstring(zf.read(name))
-            except ElementTree.ParseError:
+                with zf.open(info) as fh:
+                    raw_xml = fh.read(MAX_XML_ENTRY_BYTES + 1)
+            except (OSError, RuntimeError, zipfile.BadZipFile, NotImplementedError):
+                skipped_unsafe = True
+                continue
+            if len(raw_xml) > MAX_XML_ENTRY_BYTES:
+                return Invoice(
+                    source_format="ofd",
+                    warnings=["OFD 解压体量异常，已拒绝解析"],
+                )
+            total_uncompressed += len(raw_xml)
+            if total_uncompressed > MAX_UNCOMPRESSED_BYTES:
+                return Invoice(
+                    source_format="ofd",
+                    warnings=["OFD 解压体量异常，已拒绝解析"],
+                )
+            try:
+                root = SafeElementTree.fromstring(raw_xml)
+            except (SafeElementTree.ParseError, DefusedXmlException):
+                skipped_unsafe = True
                 continue
             # 文本节点 + 属性值都要，发票字段有时放在属性里
             texts = [el.text.strip() for el in root.iter() if el.text and el.text.strip()]
@@ -202,6 +236,11 @@ def parse_ofd(raw: bytes) -> Invoice:
     finally:
         zf.close()
     if not chunks:
+        if skipped_unsafe:
+            return Invoice(
+                source_format="ofd",
+                warnings=["OFD 内含不安全或无法解析的 XML（如外部实体 / DTD），已拒绝解析"],
+            )
         return Invoice(source_format="ofd", warnings=["OFD 内没有可读文本（可能是纯图片版）"])
     inv = parse_invoice_text("\n".join(chunks), source_format="ofd")
     return inv

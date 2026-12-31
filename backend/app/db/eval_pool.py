@@ -17,7 +17,9 @@ from .tenant import current_user_id
 
 
 def _hash(question: str) -> str:
-    return hashlib.sha1(question.strip().lower().encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(
+        question.strip().lower().encode("utf-8"), usedforsecurity=False
+    ).hexdigest()[:16]
 
 
 async def add_candidate(

@@ -150,7 +150,7 @@ def _tool_fn(name: str):
     """
     from app import mcp_server
 
-    return mcp_server.mcp._tool_manager._tools[name].fn
+    return mcp_server.registered_tools()[name].fn
 
 
 async def test_mcp_write_tool_refuses_without_context(temp_db):

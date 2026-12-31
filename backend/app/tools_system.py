@@ -12,6 +12,8 @@ import re
 import secrets
 from typing import Any
 
+import httpx
+
 from . import analysis, backup, db, scheduler
 from .db._core import data_dir
 from .quotes import invalidate_quotes_cache
@@ -169,12 +171,10 @@ def _so_search(q: str, max_results: int = 5) -> list[dict[str, str]]:
     此时换 360 取新闻/资讯结果。返回 title/snippet/url，失败抛异常由调用方兜底。"""
     import html
     import re
-    import urllib.parse
-    import urllib.request
 
-    url = "https://www.so.com/s?q=" + urllib.parse.quote(q)
-    req = urllib.request.Request(
-        url,
+    resp = httpx.get(
+        "https://www.so.com/s",
+        params={"q": q},
         headers={
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -182,9 +182,11 @@ def _so_search(q: str, max_results: int = 5) -> list[dict[str, str]]:
             ),
             "Accept-Language": "zh-CN,zh;q=0.9",
         },
+        timeout=8.0,
+        follow_redirects=True,
     )
-    with urllib.request.urlopen(req, timeout=8) as resp:  # noqa: S310 — 固定 https 域名
-        html_text = resp.read().decode("utf-8", "ignore")
+    resp.raise_for_status()
+    html_text = resp.text
     out: list[dict[str, str]] = []
     starts = [m.start() for m in re.finditer(r'<li class="res-list', html_text)]
     for i, start in enumerate(starts):
@@ -218,14 +220,10 @@ def _bing_search(q: str, max_results: int = 5) -> list[dict[str, str]]:
     """Bing 网页搜索兜底（cn.bing.com 国内可达）。返回 title/snippet/url，失败抛异常由调用方兜底。"""
     import html
     import re
-    import urllib.parse
-    import urllib.request
 
-    url = "https://cn.bing.com/search?" + urllib.parse.urlencode(
-        {"q": q, "setlang": "zh-Hans", "count": max_results}
-    )
-    req = urllib.request.Request(
-        url,
+    resp = httpx.get(
+        "https://cn.bing.com/search",
+        params={"q": q, "setlang": "zh-Hans", "count": max_results},
         headers={
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -233,9 +231,11 @@ def _bing_search(q: str, max_results: int = 5) -> list[dict[str, str]]:
             ),
             "Accept-Language": "zh-CN,zh;q=0.9",
         },
+        timeout=8.0,
+        follow_redirects=True,
     )
-    with urllib.request.urlopen(req, timeout=8) as resp:  # noqa: S310 — 固定 https 域名
-        html_text = resp.read().decode("utf-8", "ignore")
+    resp.raise_for_status()
+    html_text = resp.text
     out: list[dict[str, str]] = []
     for block in re.findall(r'<li class="b_algo".*?</li>', html_text, flags=re.S):
         m = re.search(r'<h2[^>]*>.*?<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', block, flags=re.S)

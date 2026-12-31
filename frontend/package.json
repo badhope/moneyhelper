@@ -52,14 +52,17 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "^5.0.5",
-    "jsdom": "^25.0.1",
+    "jsdom": "^31.3.0",
     "playwright": "^1.63.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "vite": "^7.3.6",
+    "vite": "^7.3.8",
     "vitest": "^5.0.3"
   },
   "allowScripts": {
     "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "semver": "^6.3.2"
   }
 }

@@ -22,8 +22,8 @@ from .mcp_server import mcp
 async def scheduled_outputs_resource() -> str:
     """最近的定时产出（晨报 + 技能触发），供 MCP 客户端主动拉取。
 
-    为什么用 resource 而不是 Tasks：MCP 的 Tasks（长任务推送）在 mcp 1.30 仍属
-    experimental，fastmcp 2.x 未透传，落地要绕开框架直接用 lowlevel server。
+    为什么用 resource 而不是 Tasks：MCP 的 Tasks（长任务推送）在项目锁定的
+    mcp 1.30 仍属 experimental，包装层未透传，落地要绕开框架直接用 lowlevel server。
     而"客户端能拿到定时产出"这个真实需求，用 resource 拉取即可满足——
     客户端按自己的节奏刷新，服务端由既有 APScheduler 负责生成。
     """

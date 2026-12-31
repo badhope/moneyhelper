@@ -179,6 +179,34 @@ async def test_web_search_missing_query() -> None:
     assert "缺少搜索关键词" in out
 
 
+def test_web_search_fallback_uses_httpx_and_parses(monkeypatch) -> None:
+    """Bing/360 兜底走 httpx 固定 https 入口，并能解析出标题/链接。"""
+    import app.tools_system as ts
+
+    calls: list[tuple[str, dict]] = []
+
+    class _Resp:
+        text = (
+            '<li class="b_algo"><h2><a href="https://example.com/a">测试标题</a></h2>'
+            "<p>摘要内容</p></li>"
+        )
+
+        def raise_for_status(self) -> None:
+            return None
+
+    def _fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        return _Resp()
+
+    monkeypatch.setattr(ts.httpx, "get", _fake_get)
+    rows = ts._bing_search("测试", max_results=3)
+    assert rows == [
+        {"title": "测试标题", "snippet": "摘要内容", "url": "https://example.com/a"}
+    ]
+    assert calls[0][0] == "https://cn.bing.com/search"
+    assert calls[0][1]["follow_redirects"] is True
+
+
 async def test_web_search_fallback_on_search_failure(monkeypatch) -> None:
     """搜索库抛错必须兜底（返回提示），绝不抛错拖垮对话；不依赖真实网络。"""
     ddgs_module = tools._load_ddgs()
