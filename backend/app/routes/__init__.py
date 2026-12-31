@@ -24,6 +24,10 @@ from .expenses import router as expenses_router
 from .family import router as family_router
 from .external import router as external_router
 from .finance_tax import router as finance_tax_router
+from .tax import router as tax_router
+from .document_ai import router as document_ai_router
+from .attribution import router as attribution_router
+from .automation import router as automation_router
 from .gl import router as gl_router
 from .goals import router as goals_router
 from .import_routes import router as import_router
@@ -69,6 +73,10 @@ __all__ = [
     "family_router",
     "external_router",
     "finance_tax_router",
+    "tax_router",
+    "document_ai_router",
+    "attribution_router",
+    "automation_router",
     "gl_router",
     "goals_router",
     "import_router",

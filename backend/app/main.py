@@ -25,7 +25,9 @@ from .main_lifespan import (  # noqa: F401 — 兼容旧引用
 )
 from .middleware import setup as setup_middleware
 from .routes import (
+    attribution_router,
     authz_router,
+    automation_router,
     autopilot_router,
     banking_router,
     budgets_router,
@@ -37,6 +39,7 @@ from .routes import (
     debt_payoff_router,
     debts_subs_router,
     demo_router,
+    document_ai_router,
     ecommerce_router,
     evaluation_router,
     execute_router,
@@ -69,6 +72,7 @@ from .routes import (
     strategy_router,
     studio_router,
     system_router,
+    tax_router,
     thread_context_router,
     webhooks_router,
 )
@@ -128,6 +132,10 @@ app.include_router(plan_router)
 app.include_router(external_router)
 app.include_router(autopilot_router)
 app.include_router(finance_tax_router)
+app.include_router(tax_router)
+app.include_router(document_ai_router)
+app.include_router(attribution_router)
+app.include_router(automation_router)
 app.include_router(gl_router)
 app.include_router(execute_router)
 app.include_router(expenses_router)
