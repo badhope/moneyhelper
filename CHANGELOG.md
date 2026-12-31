@@ -2,6 +2,27 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（五轮模块化续篇：长任务/销售发票/外部协同前端拆包 + F 批前端 API 客户端补齐）
+
+### 变更（模块化）
+
+- `backend/app/longtask_runner.py`（670 行）拆为包 `backend/app/longtask_runner/`：`state.py`（常量、`_JOBS`、阶段状态/摘要/产物小工具）、`stage.py`（只读工具循环、契约重试、单阶段产物校验）、`flow.py`（多阶段主循环、检查点、下游过期标记）、`__init__.py`（对外入口 `start_task`/`run_task`/`is_active`/`rollback_task`/`cancel_task` 与兼容导出）。
+- `backend/app/db/sales_invoice.py`（748 行）拆为包 `backend/app/db/sales_invoice/`：`common.py`（查询装饰/账户校验/状态机）、`create.py`（创建）、`payment.py`（本币/外币收款与失败冲销）、`lifecycle.py`（确认收入/作废红冲）、`reports.py`（应收应付汇总/账龄）、`__init__.py` 稳定导入门面。
+- `frontend/src/components/ExternalPacketPanel.tsx`（1308 行）拆为入口 + 5 个子模块：`external/ExternalPacketShared.tsx`（下载/状态徽标/检查面板/PacketCard/进度环）、`external/TaxCard.tsx`、`external/PaymentCard.tsx`、`external/ConsolidationCard.tsx`、`external/HandoffLedger.tsx`；入口保留 255 行只做数据编排与总览。
+
+### 新增 / 强化（F 批前端 API 客户端）
+
+- 新增 `frontend/src/lib/api/formulaReports.ts`：公式报表模板列表/详情/创建/更新/删除/预览/变量/按期间求值类型与函数。
+- 新增 `frontend/src/lib/api/salesInvoice.ts`：销售发票列表/详情/创建/提交/确认/收款/作废 + 应收应付汇总/账龄。
+- 新增 `frontend/src/lib/api/currency.ts`：`getFxExposure(asOf?)` 与外币应收敞口类型。
+- 扩展 `frontend/src/lib/api/procurement.ts`：采购单明细/详情、收货单创建/列表/详情、三单匹配与容差参数、`createPurchaseOrder`/`createPayable` 支持 `lines`；清掉尾部遗留的空章节注释。
+- `frontend/src/lib/api.ts` 汇总导出三个新域；新增 `frontend/src/lib/api/erp.test.ts`（4 条）覆盖预览参数、三单匹配容差 query、销售收款汇兑字段、外币敞口 `as_of`。
+
+### 测试
+
+- 后端全量 pytest **2319 passed**（1 warning，455.30s）；受影响定向 68 passed；CI 同版本 ruff 0.17.3 `backend/app`+`backend/tests` 全绿。
+- 前端 `tsc --noEmit` 0 错；`vitest run` **43 文件 271 passed**（较四轮 +1 文件 +4 条）；`npm run build` 成功。
+
 ## [未发布] - 2026-12-31（四轮代码体检：公式引擎防死循环 / 采购收货边界修复 / 双巨石模块化 / 旧内容清理）
 
 ### 修复
