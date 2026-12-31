@@ -31,10 +31,16 @@ export interface SalesInvoice {
   created_by: number | null;
   created_at: string;
   updated_at: string;
+  paid?: number;
+  outstanding?: number;
+  outstanding_cents?: number;
+  overdue?: boolean;
   currency?: string | null;
   fx_rate?: number;
   orig_amount_cents?: number;
   orig_tax_cents?: number;
+  orig_amount?: number;
+  orig_tax?: number;
 }
 
 export interface SalesInvoiceInput {

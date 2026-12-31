@@ -102,7 +102,7 @@ export function FinancePage({
               <LedgerWorkspace initial={kind} />
             )}
 
-            {(kind === "expenses" || kind === "procurement") && (
+            {(kind === "expenses" || kind === "procurement" || kind === "sales") && (
               <BillsWorkspace initial={kind} />
             )}
             {(kind === "research" || kind === "strategy") && <DeskWorkspace initial={kind} />}

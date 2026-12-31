@@ -171,3 +171,16 @@
 
 - **五轮验收（2026-12-31）**：后端全量 2319 passed；前端 43 文件 271 passed（+4 API 客户端单测）；ruff 全绿；`npm run build` 成功。
 - **后续质量候选（仅记录、本轮不宣称完成）**：F 批与销售发票的前端**操作界面**仍待接入（公式报表设计器面板、采购收货/三单匹配界面、外币敞口卡片、销售发票页面）；其余大文件（如 `backend/app/routes/attribution.py` 约 423 行、前端 `ConnectPage.tsx` 约 1094 行）可按同方式继续拆。
+
+## 六轮：F 批前端操作界面接入与真实浏览器 E2E（2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| R6-01 | 公式报表设计器 `FormulaReportPanel`：模板 CRUD、变量 JSON 校验、期间/同比环比预览、结果表与边界说明；接入 `ReportHub`「进阶报表」按需挂载 | ✅ | `frontend/src/components/FormulaReportPanel.tsx` + `.test.tsx`（3 条）、`ReportHub.tsx` + `ReportHub.test.tsx` |
+| R6-02 | 外币应收敞口 `FxExposurePanel`：日期查询、汇总卡、缺汇率告警、币种汇总、发票明细；原币金额用 plainAmount + 币种代码展示 | ✅ | `frontend/src/components/FxExposurePanel.tsx` + `.test.tsx`（2 条） |
+| R6-03 | 采购界面：采购单明细行、应付单关联 PO 明细行、已审核 PO 收货面板与历史 GRN、三单匹配容差/结论/差异/明细（差异码中英文映射，保存后表单自动收起） | ✅ | `frontend/src/components/ProcurementPage.tsx`、`procurement/{LineEditors,PurchaseReceiptPanel,PayableMatchPanel,lineDefaults}.tsx`；`ProcurementPage.test.tsx`（4 条） |
+| R6-04 | 销售发票完整页面：应收应付汇总、发票列表筛选、新建草稿、提交/确认收入/收款（外币原币+结算汇率+汇兑损益）/作废、AR/AP 账龄；接入单据工作区「销售发票」页签与 `sales` 深链 | ✅ | `frontend/src/components/SalesInvoicesPage.tsx` + `.test.tsx`（4 条）、`workspaces.tsx`、`FinancePage.tsx`、`lib/{views,nav}.ts` |
+| R6-05 | i18n 与 API 类型补齐：`lib/lang/{zh,en}/erp.ts`、`currency.ts` 币种总览、`salesInvoice.ts` 已收/未收/逾期/原币字段 | ✅ | `frontend/src/lib/lang/{zh,en}/erp.ts`、`lib/api/{currency,salesInvoice}.ts` |
+| R6-06 | 真实浏览器 E2E 与截图验收：`e2e/erp-advanced.spec.ts` 全链路；截图 01–06 逐张人工查看后修正公式面板窄容器布局、匹配结论文案/差异码、保存后自动收起表单并重跑 | ✅ | `frontend/e2e/erp-advanced.spec.ts` 1 passed；截图 `/tmp/moneyhelper-r6-shots/01..06`；日志 `/tmp/e2e_r6.log`、`/tmp/frontend_r6.log` |
+
+- **六轮验收（2026-12-31）**：前端 `tsc --noEmit` 0 错、`vitest run` **47 文件 285 passed**、`npm run build` 成功；真实浏览器 E2E **1 passed**；后端无改动，ruff 0.17.3 `backend/app` + `backend/tests` + `moneyhelper` 全绿；后端全量 pytest **2319 passed**（1 warning，847.99s，本轮后端无改动）；ruff 0.17.3 全绿。

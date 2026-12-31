@@ -32,6 +32,7 @@ export const DATA_KINDS = [
   "gl",
   "expenses",
   "procurement",
+  "sales",
   "longtask",
   "ecommerce",
   "bank",

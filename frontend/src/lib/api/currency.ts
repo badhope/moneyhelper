@@ -47,5 +47,23 @@ export interface FxExposure {
   };
 }
 
+export interface CurrencyInfo {
+  code: string;
+  name?: string;
+  symbol?: string;
+  minor_unit?: number;
+  enabled?: number | boolean;
+}
+
+export interface CurrencyOverview {
+  base: string;
+  currencies: CurrencyInfo[];
+  latest_rates?: Record<string, unknown>;
+  rates?: unknown[];
+}
+
+/** 基准币种 + 币种字典（销售发票等外币单据选择用）。 */
+export const getCurrencyOverview = () => api<CurrencyOverview>("/api/currency");
+
 export const getFxExposure = (asOf?: string) =>
   api<FxExposure>(`/api/currency/fx-exposure${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`);
