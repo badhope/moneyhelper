@@ -46,8 +46,9 @@ describe("apiDownload", () => {
     const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
       const h = new Headers(init.headers);
       expect(h.get("Authorization")).toBe("Bearer tk-123");
-      return new Response(new Blob(["<html>report</html>"], { type: "text/html" }), {
+      return new Response(new TextEncoder().encode("<html>report</html>"), {
         status: 200,
+        headers: { "Content-Type": "text/html" },
       });
     });
     vi.stubGlobal("fetch", fetchMock);

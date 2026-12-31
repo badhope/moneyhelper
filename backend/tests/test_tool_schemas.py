@@ -74,8 +74,7 @@ def test_mcp_schemas_match_function_schemas() -> None:
     missing = mcp_server._apply_shared_schemas()
     assert missing == [], f"以下 MCP 工具未在 tool_schemas.py 登记：{missing}"
 
-    manager = mcp_server.mcp._tool_manager
-    mcp_tools = dict(getattr(manager, "_tools", {}) or {})
+    mcp_tools = mcp_server.registered_tools()
     assert mcp_tools, "MCP 工具未注册"
 
     fc_by_name = {

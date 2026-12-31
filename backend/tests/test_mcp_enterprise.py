@@ -15,10 +15,9 @@ import app.mcp_server as _srv
 import pytest
 from app import db, tool_policy
 
-# fastmcp 的 @mcp.tool() 返回 FunctionTool；真正可 await 的原始函数在 .fn。
 # 工具对象验证「注册成功」，.fn 验证「实现正确」，两者都覆盖。
 TOOLS = {
-    name: getattr(_srv, name).fn
+    name: _srv.registered_tools()[name].fn
     for name in (
         "gl_accounts", "gl_periods", "gl_entries", "gl_trial_balance",
         "vendors", "purchase_orders", "payables", "expense_claims",
@@ -201,15 +200,7 @@ async def test_enterprise_tools_registered_in_mcp() -> None:
     """14 个企业域工具必须真的注册进 MCP（外部客户端能看到名字）。"""
     import app.mcp_server as srv
 
-    names = set()
-    for attr in ("_tool_manager", "_tools", "_component_manager"):
-        mgr = getattr(srv.mcp, attr, None)
-        if mgr is not None and hasattr(mgr, "_tools"):
-            names |= set(mgr._tools.keys())
-    if not names:
-        # fastmcp 版本差异：退化为检查模块属性存在
-        for name in READ_TOOLS + WRITE_TOOLS:
-            assert hasattr(srv, name), name
-        return
+    names = set(srv.registered_tools().keys())
+    assert names, "MCP 工具未注册"
     for name in READ_TOOLS + WRITE_TOOLS:
         assert name in names, f"{name} 未注册进 MCP"

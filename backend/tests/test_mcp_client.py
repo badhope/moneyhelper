@@ -271,7 +271,7 @@ async def test_scheduled_outputs_resource_lists_runs(temp_db) -> None:
     from app import mcp_server
 
     await db.save_run("cron", "晨报问题", "晨报回答", "已生成", skip_session=True)
-    out = await mcp_server.scheduled_outputs_resource.fn()
+    out = await mcp_server.wrapper_fn("scheduled_outputs_resource")()
     payload = json.loads(out)
     assert payload["count"] >= 1
     assert any(i["thread_id"] == "cron" for i in payload["items"])
@@ -281,7 +281,7 @@ async def test_scheduled_outputs_resource_lists_runs(temp_db) -> None:
 async def test_scheduler_status_resource_reports_state(temp_db) -> None:
     from app import mcp_server
 
-    out = await mcp_server.scheduler_status_resource.fn()
+    out = await mcp_server.wrapper_fn("scheduler_status_resource")()
     payload = json.loads(out)
     assert "report_time" in payload and "enabled" in payload
     assert "skill_jobs" in payload

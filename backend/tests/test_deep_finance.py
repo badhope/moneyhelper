@@ -495,6 +495,39 @@ def test_parse_invoice_rejects_bad_zip() -> None:
     assert out.warnings
 
 
+def test_parse_ofd_rejects_xxe() -> None:
+    """OFD 内 XML 若带外部实体 / DTD，必须被 defusedxml 拒绝而不是读本机文件。"""
+    from app.import_parsers.invoice import parse_ofd
+
+    payload = (
+        '<!DOCTYPE root [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+        "<root><t>发票号码 &xxe;</t></root>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("Doc_0/Doc_1.xml", payload)
+    out = parse_ofd(buf.getvalue())
+    assert out.invoice_number == ""
+    assert out.total_amount is None
+    assert out.warnings and "不安全" in out.warnings[0]
+
+
+def test_parse_ofd_rejects_zip_bomb_member() -> None:
+    """单条 XML 解压后超过上限（zip 炸弹）必须拒绝，不能把整个文件读进内存。"""
+    from app.import_parsers.invoice import MAX_XML_ENTRY_BYTES, parse_ofd
+
+    payload = "<root><t>" + ("A" * (MAX_XML_ENTRY_BYTES + 100)) + "</t></root>"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("Doc_0/Doc_1.xml", payload)
+    raw = buf.getvalue()
+    assert len(raw) < 100_000  # 压缩后很小，确认不是靠外层 20MB 限制拦截
+    out = parse_ofd(raw)
+    assert out.invoice_number == ""
+    assert out.total_amount is None
+    assert out.warnings and "体量异常" in out.warnings[0]
+
+
 # ---------------------------------------------------------------------------
 # DB：发票幂等 / 条件单 / 风控设置
 # ---------------------------------------------------------------------------

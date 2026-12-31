@@ -2,6 +2,30 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（八轮：全仓缺陷扫描、依赖安全升级与手写实现替换）
+
+### 修复（安全 / 稳定性）
+
+- **OFD 发票 XML 安全解析**：`import_parsers/invoice.py::parse_ofd` 不再用标准库 `ElementTree.fromstring` 直接解析 zip 内不可信 XML，改用 `defusedxml.ElementTree` 禁止 DTD / 外部实体（修复 XXE）；同时增加 zip 炸弹防护：单条 XML 实际解压上限 4MB、总量 32MB、最多 500 个 XML 条目，读取时以 `MAX+1` 截断而不是信任 zip 目录声明的大小；被拒绝时返回明确 warning（`tests/test_deep_finance.py` +2：XXE 外部实体拒绝、压缩炸弹拒绝）。
+- **评测候选哈希告警**：`db/eval_pool.py::_hash` 为去重 SHA1 显式标记 `usedforsecurity=False`，保留既有 `qhash` 值兼容旧数据，消除 bandit HIGH（B324）。
+- **联网搜索兜底替换手写 urllib**：`tools_system.py::_bing_search/_so_search` 从手写 `urllib.request.Request + urlopen` 改为项目已有依赖 `httpx.get`（固定 HTTPS 域名、8s 超时、跟随重定向、`raise_for_status()`），消除 B310 告警并统一 HTTP 客户端；`tests/test_tools.py` +1 覆盖解析与 HTTPS 入口。
+- **MCP Server 兼容 fastmcp 3**：`mcp_server.py` 新增 `registered_tools()` / `wrapper_fn()` 适配 fastmcp 3.x 的 `LocalProvider._components` 注册表（同时兼容 2.x 的 `_tool_manager`），`mcp_shared_schemas.py` 与相关 MCP 测试改用统一自省入口；清理 `mcp_server.py` 重复注释与 `mcp_resources.py` 旧版 fastmcp 2.x 说明。
+
+### 依赖安全升级（审计清零）
+
+- **后端 `pyproject.toml` / `backend/requirements.txt`**：`fastapi>=0.143,<0.144`、`uvicorn[standard]>=0.54,<0.55`、`cryptography>=50,<51`、`pypdf>=7.2,<8`、`defusedxml>=0.7,<1`、`fastmcp>=3.2.4,<4`、`authlib>=1.9.1,<2`、`python-multipart>=0.0.26,<1`。`pip-audit -r backend/requirements.txt` 解析 144 个依赖 **0 漏洞**（修复前 cryptography 44.0.3 / pypdf 5.9.0 / fastmcp 2.12.4 / starlette 0.46.2 / authlib 1.6.12 共 5 个有漏洞包）；升级依赖目录 `pip-audit --path /tmp/mhupg` 70 个依赖同样 0 漏洞。
+- **前端 `frontend/package.json` + lockfile**：`vite ^7.3.8`（修 critical 远程代码执行）、`jsdom ^31.3.0`（修 high parse5 DoS，同时移除旧 ws 依赖）、`overrides.semver ^6.3.2`（修 moderate ReDoS）；`npm audit` **0 vulnerabilities**。`api-download.test.ts` 的 Response body 改为 `TextEncoder` 字节（jsdom 31 的 Blob 无 stream()，仅测试环境兼容调整）。
+
+### 扫描与检查结论
+
+- Bandit 全量扫 `backend/app`：HIGH **1 → 0**；MEDIUM **47 → 44**（剩余 40 条 B608 已逐条审查：表名/列名均来自模块常量、白名单或硬编码元组，值全部参数化占位符；4 条 B104 为字符串列表误报与远程中继显式监听 0.0.0.0 的预期部署）；B314 / B324 / B310 已清零；LOW 143 为 assert / try-except-pass 等测试与防御式写法。
+- Vulture 80% 仅剩 `db/gl_query.py` 的 SQL 字符串变量误报；`git grep TODO/FIXME/HACK` 无真实遗留标记；ruff 0.17.3 全仓 `All checks passed!`。
+
+### 测试与验收
+
+- 后端全量 pytest（升级依赖环境 fastmcp 3.4.18 / pypdf 7.4.2 / authlib 1.10.0 / defusedxml 0.7.1）**2322 passed（2 warnings，467.67s）**；新增 3 条回归测试（OFD XXE、OFD zip 炸弹、搜索兜底 httpx 解析）。
+- 前端 `tsc --noEmit` 0 错；`vitest run` **47 文件 285 passed**（jsdom 31.3.0）；`npm run build` 成功；真实浏览器 `e2e/pages-all.spec.ts` **1 passed**（vite 7.3.8）。
+
 ## [未发布] - 2026-12-31（七轮：归因路由与连接中心拆包，全页 E2E 纳入销售发票）
 
 ### 变更（模块化）

@@ -20,12 +20,9 @@ def _apply_shared_schemas() -> list[str]:
     新增 MCP 工具时若忘记在 tool_schemas.py 里登记，这里会明确报出来。
     """
     from . import tool_schemas as ts
-    from .mcp_server import mcp
+    from .mcp_server import registered_tools
 
-    manager = getattr(mcp, "_tool_manager", None)
-    if manager is None:  # pragma: no cover — 假 MCP（fastmcp 不可用）
-        return []
-    registered: dict[str, Any] = getattr(manager, "_tools", {}) or {}
+    registered: dict[str, Any] = registered_tools()
     missing: list[str] = []
     for name, tool in registered.items():
         try:

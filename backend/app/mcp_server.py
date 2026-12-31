@@ -16,6 +16,7 @@ MCP 协议接入后，Claude Code / Cursor 等 IDE 可以直接对 Moneyhelper �
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from . import tool_policy as _policy
 from . import tools as xtools
@@ -27,9 +28,6 @@ log = get_logger(__name__)
 try:
     from fastmcp import FastMCP
 
-    # instructions：MCP 客户端（Claude Desktop / Cline / Continue 等）会把它
-    # 作为系统提示注入给模型，告诉模型「这个服务器是干什么的、什么时候该用」。
-    # 不设的话模型只能从 63 个工具名里猜，容易该调不调或乱调。
     # instructions：MCP 客户端（Claude Desktop / Cline / Continue 等）会把它
     # 作为系统提示注入给模型，告诉模型「这个服务器是干什么的、什么时候该用」。
     # 不设的话模型只能从 63 个工具名里猜，容易该调不调或乱调。
@@ -63,6 +61,34 @@ except Exception as e:  # pragma: no cover
             raise RuntimeError("MCP unavailable")
     mcp = _FakeMCP()
     MCP_AVAILABLE = False
+
+
+def registered_tools() -> dict[str, Any]:
+    """返回已注册的 MCP 工具（name → FunctionTool）。
+
+    fastmcp 3.x 把工具放在 LocalProvider._components（键形如 ``tool:<name>@``）；
+    2.x 放在 ``_tool_manager._tools``。这里统一适配，供 schema 对齐与测试自省。
+    """
+    if not MCP_AVAILABLE:
+        return {}
+    local = getattr(mcp, "_local_provider", None)
+    components = getattr(local, "_components", None)
+    if isinstance(components, dict):
+        out: dict[str, Any] = {}
+        for key, comp in components.items():
+            if isinstance(key, str) and key.startswith("tool:"):
+                name = getattr(comp, "name", "")
+                if name:
+                    out[name] = comp
+        return out
+    manager = getattr(mcp, "_tool_manager", None)
+    return dict(getattr(manager, "_tools", {}) or {})
+
+
+def wrapper_fn(name: str) -> Any:
+    """返回工具 / 资源包装器对应的原始实现函数（兼容 fastmcp 2/3）。"""
+    obj = globals().get(name)
+    return getattr(obj, "fn", obj)
 
 
 def _tool():

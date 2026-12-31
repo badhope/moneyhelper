@@ -130,10 +130,10 @@ def _mcp_registered() -> dict[str, dict]:
     """
     from app import mcp_server
 
-    manager = getattr(mcp_server.mcp, "_tool_manager", None)
-    if manager is None:  # pragma: no cover — fastmcp 不可用的假 MCP
+    tools_map = mcp_server.registered_tools()
+    if not tools_map:  # pragma: no cover — fastmcp 不可用的假 MCP
         pytest.skip("fastmcp 不可用")
-    return dict(getattr(manager, "_tools", {}) or {})
+    return dict(tools_map)
 
 
 def mcp_wrapper_sources() -> list[Path]:

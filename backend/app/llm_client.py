@@ -95,8 +95,8 @@ class _CompatCompletions:
             litellm_kwargs["tool_choice"] = tool_choice
             # LiteLLM 1.106 在"带 tools"时会无条件导入它自己的 MCP 网关
             # （litellm.proxy._experimental.mcp_server），该模块引用 mcp>=2 才有的
-            # CacheableResult；而本项目必须锁 mcp 1.30（fastmcp 2.x 要求 <2.0，
-            # mcp 2.x 又会把 starlette 拉到 1.x 顶掉 fastapi 0.115）。
+            # CacheableResult；而本项目仍锁 mcp 1.30（fastmcp 3.x 目前也要求
+            # mcp<2.0，mcp 2.x 会改变 MCP 客户端 API）。
             # 两条依赖无法同时满足，因此显式跳过这条我们根本不用的分支——
             # 否则任何 function calling 调用都会 ImportError，工具链路整体失效。
             litellm_kwargs["_skip_mcp_handler"] = True

@@ -195,3 +195,17 @@
 | R7-03 | 全页可达 E2E 单据内层补「销售发票」（visited 18），连接中心 7 页签真实浏览器冒烟 + 截图验收 | ✅ | `frontend/e2e/pages-all.spec.ts` 1 passed；临时连接页签 E2E 1 passed；`out/shots/connect.png` |
 
 - **七轮验收（2026-12-31）**：后端定向 34 passed，全量 pytest **2319 passed（1 warning，855.21s）**；前端 `tsc --noEmit` 0 错、`vitest run` **47 文件 285 passed**、`npm run build` 成功；ruff 0.17.3 全绿；`pages-all.spec.ts` 与连接中心 7 页签冒烟均通过。
+
+## 八轮：全仓缺陷扫描、依赖安全升级与手写实现替换（2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| R8-01 | OFD 发票 XML 改用 `defusedxml` 禁止 DTD/外部实体（修 XXE），并加 zip 炸弹上限（单条 4MB / 总量 32MB / 500 条目，实际读取 MAX+1 截断）；被拒返回明确 warning | ✅ | `backend/app/import_parsers/invoice.py`；`tests/test_deep_finance.py` +2（XXE、zip 炸弹） |
+| R8-02 | `db/eval_pool.py::_hash` SHA1 显式 `usedforsecurity=False`（保留 qhash 兼容）消除 bandit HIGH；`tools_system.py` Bing/360 兜底从手写 urllib 改为 `httpx.get`（固定 HTTPS、超时、重定向、raise_for_status） | ✅ | `backend/app/db/eval_pool.py`、`backend/app/tools_system.py`；`tests/test_tools.py` +1；bandit HIGH 1→0、B310 清零 |
+| R8-03 | fastmcp 2.12.4 → 3.4.18 升级适配：`mcp_server.py` 新增 `registered_tools()`/`wrapper_fn()` 兼容 LocalProvider 注册表；`mcp_shared_schemas.py` 与 MCP 测试改用统一入口；清理旧版注释 | ✅ | `backend/app/mcp_server.py`、`mcp_shared_schemas.py`；相关 MCP 测试随全量通过（升级环境 fastmcp 3.4.18） |
+| R8-04 | 后端依赖安全升级：fastapi 0.143.x、uvicorn 0.54.x、cryptography 50.x、pypdf 7.2+、defusedxml、fastmcp>=3.2.4<4、authlib>=1.9.1、python-multipart>=0.0.26；`pip-audit -r` 144 依赖 0 漏洞 | ✅ | `pyproject.toml`、`backend/requirements.txt`；`/tmp/pip_audit_req2.json`、`/tmp/pip_audit_mhupg.json` |
+| R8-05 | 前端依赖升级：vite ^7.3.8、jsdom ^31.3.0、overrides semver ^6.3.2；`npm audit` 0 漏洞；修正 jsdom 31 下 Response/Blob 单测构造 | ✅ | `frontend/package.json`、`package-lock.json`、`src/lib/api-download.test.ts`；`/tmp/npm_audit_final.json` |
+| R8-06 | 全仓静态扫描复核：bandit HIGH 0 / MEDIUM 44（40 条 SQL 标识符 B608 与 4 条 B104 已逐条判定为无注入面/预期部署）；vulture 仅 1 处误报；ruff 0.17.3 全绿；无真实 TODO/FIXME 遗留 | ✅ | `/tmp/bandit3.json`；ruff `All checks passed!` |
+| R8-07 | 验收：后端全量 pytest **2322 passed**（2 warnings，467.67s）；前端 tsc 0 错、vitest 47 文件 285 passed、build 成功、`pages-all.spec.ts` 真实浏览器 1 passed | ✅ | `/tmp/pytest_full_audit.log`、`/tmp/fe_vitest_audit2.log`、`/tmp/fe_build_audit.log`、`/tmp/e2e_pages_audit.log` |
+
+- **八轮验收（2026-12-31）**：后端全量 pytest **2322 passed（2 warnings，467.67s）**；前端 `tsc --noEmit` 0 错、`vitest run` **47 文件 285 passed**、`npm run build` 成功、`pages-all.spec.ts` 1 passed；ruff 0.17.3 全绿；`pip-audit`（requirements + 升级依赖目录）0 漏洞、`npm audit` 0 漏洞；bandit HIGH 0。

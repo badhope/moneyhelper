@@ -33,8 +33,8 @@ classifiers = [
   "Operating System :: OS Independent",
 ]
 dependencies = [
-  "fastapi>=0.115,<0.116",
-  "uvicorn[standard]>=0.32,<0.33",
+  "fastapi>=0.143,<0.144",
+  "uvicorn[standard]>=0.54,<0.55",
   "aiosqlite>=0.22,<0.23",
   "httpx>=0.28,<0.29",
   "litellm>=1.77,<2",
@@ -43,15 +43,16 @@ dependencies = [
   "cn2an>=0.5.24,<0.6",
   "python-dotenv>=1.0,<2",
   "apscheduler>=3.10,<4",
-  "cryptography>=44,<45",
+  "cryptography>=50,<51",
   "pydantic>=2.14,<2.15",
   "pyjwt>=2.9,<3",
   "bcrypt>=4,<6",
   "charset-normalizer>=3.3,<4",
   "pyxirr>=0.10,<1",
-  "python-multipart>=0.0.9,<1",
+  "python-multipart>=0.0.26,<1",
   "qrcode>=7.4,<9",  # 远程控制二维码（SVG，不依赖 pillow）
-  "pypdf>=4.0,<6",  # PDF 文本层：附件正文检索与知识库入库
+  "pypdf>=7.2,<8",  # PDF 文本层：附件正文检索与知识库入库
+  "defusedxml>=0.7,<1",  # OFD 发票 XML 安全解析（禁 DTD / 外部实体）
   "PyYAML>=6.0,<7",  # 税算参数 YAML（C4-02，对标 OpenFisca 参数文件）
 ]
 
@@ -61,7 +62,8 @@ full = [
   "langgraph>=1.0,<2",
   "langgraph-checkpoint-sqlite>=3,<4",
   "mcp>=1.30,<2",
-  "fastmcp>=2.0,<3",
+  "fastmcp>=3.2.4,<4",
+  "authlib>=1.9.1,<2",  # fastmcp 的 OAuth 传递依赖，锁到已修复版本
   "rank-bm25>=0.2,<1",
   "cachetools>=5.0,<6",
   "duckduckgo_search>=6.0,<7",
