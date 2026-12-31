@@ -2,6 +2,20 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（七轮：归因路由与连接中心拆包，全页 E2E 纳入销售发票）
+
+### 变更（模块化）
+
+- `backend/app/routes/attribution.py`（423 行）拆为包 `backend/app/routes/attribution/`：`rules.py`（候选推荐、自定义规则 CRUD、规则试算）、`confirm.py`（确认、批量确认、回滚、统计）、`__init__.py`（登录依赖与路由聚合）；`routes/__init__.py` 导入路径不变，接口 URL 与 OpenAPI 契约保持不变。
+- `frontend/src/components/ConnectPage.tsx`（1094 行）拆为入口 426 行 + 8 个 `components/connect/` 子模块：`useConnectPage.ts`（查询/mutation/弹窗与配对流程编排，269 行）、`ConnectShared.tsx`（图标映射与状态/控制级别样式）、`ConnectorCard.tsx`、`AccountGatewayCard.tsx`、`IntentRow.tsx`、`MoverBars.tsx`、`SourcesTab.tsx`、`OrdersTab.tsx`；页面 DOM、文案与交互保持不变。
+
+### 测试与验收
+
+- `frontend/e2e/pages-all.spec.ts` 单据工作区内层新增「销售发票」页签可达断言（`visited` 17 → 18），真实浏览器 **1 passed**。
+- 连接中心拆包后用临时 E2E 逐一点击 7 个页签（行情直连/接入目录/账单收件箱/交易指令/投研深化/交易风控/发票与对账）无 JS 异常、**1 passed**（临时 spec 已删除）；`SHOTS=1 SHOTS_ONLY=connect` 截图 `out/shots/connect.png` 人工查看正常。
+- 归因路由拆分后定向 `test_finance_timeline.py` + `test_autopilot.py` + `test_api_contract.py` **34 passed**（含 OpenAPI 路由快照 559 条不变）。
+- 前端 `tsc --noEmit` 0 错、`vitest run` **47 文件 285 passed**、`npm run build` 成功；CI 同版本 ruff 0.17.3 `backend/app` + `backend/tests` + `moneyhelper` 全绿；后端全量 pytest **2319 passed（1 warning，855.21s）**。
+
 ## [未发布] - 2026-12-31（六轮：F 批前端操作界面接入与真实浏览器 E2E）
 
 ### 新增（前端操作界面补齐）
