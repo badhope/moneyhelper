@@ -207,6 +207,10 @@ async def export_data() -> dict[str, Any]:
             "SELECT * FROM bank_reconciliations WHERE tenant_id=? ORDER BY id",
             (current_tenant_id(),),
         ),
+        "month_end_progress": await fetch_all(
+            "SELECT * FROM month_end_progress WHERE tenant_id=? ORDER BY month, item_id",
+            (current_tenant_id(),),
+        ),
     }
 
 

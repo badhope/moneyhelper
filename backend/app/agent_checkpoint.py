@@ -15,33 +15,69 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from . import agent_graph as _facade
 
-_facade._savers: weakref.WeakKeyDictionary[Any, AsyncSqliteSaver] = weakref.WeakKeyDictionary()
+_facade._savers: weakref.WeakKeyDictionary[Any, AsyncSqliteSaver] = (
+    weakref.WeakKeyDictionary()
+)
 _facade._exec_graphs: weakref.WeakKeyDictionary[Any, Any] = weakref.WeakKeyDictionary()
+_saver_locks: weakref.WeakKeyDictionary[Any, asyncio.Lock] = weakref.WeakKeyDictionary()
+_graph_locks: weakref.WeakKeyDictionary[Any, asyncio.Lock] = weakref.WeakKeyDictionary()
+
+
+def _loop_lock(
+    table: weakref.WeakKeyDictionary[Any, asyncio.Lock], loop: Any
+) -> asyncio.Lock:
+    """取当前 loop 专属的初始化锁；单线程事件循环里 check-then-set 无 await，不会竞态。"""
+    lock = table.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        table[loop] = lock
+    return lock
 
 
 async def _acquire_saver() -> AsyncSqliteSaver:
-    """按当前 event loop 惰性构建磁盘 AsyncSqliteSaver（WAL + setup）。"""
+    """按当前 event loop 惰性构建磁盘 AsyncSqliteSaver（WAL + setup）。
+
+    并发首问时多协程同时到达这里：初始化全过程用 loop 级锁串行化，避免两个连接
+    同时 `PRAGMA journal_mode=WAL` / `setup()` 触发 `database is locked`，也避免
+    落败连接被覆盖后泄漏线程。
+    """
     loop = asyncio.get_running_loop()
-    key = loop
-    if key not in _facade._savers:
+    saver = _facade._savers.get(loop)
+    if saver is not None:
+        return saver
+    async with _loop_lock(_saver_locks, loop):
+        saver = _facade._savers.get(loop)
+        if saver is not None:
+            return saver
         _facade._CHECKPOINT_DB.parent.mkdir(parents=True, exist_ok=True)
-        conn = await aiosqlite.connect(str(_facade._CHECKPOINT_DB))
-        conn.row_factory = aiosqlite.Row
-        await conn.execute("PRAGMA journal_mode=WAL")
-        saver = AsyncSqliteSaver(conn)
-        await saver.setup()
-        _facade._savers[key] = saver
-    return _facade._savers[key]
+        conn = await aiosqlite.connect(str(_facade._CHECKPOINT_DB), timeout=30)
+        try:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute("PRAGMA busy_timeout=30000")
+            await conn.execute("PRAGMA journal_mode=WAL")
+            saver = AsyncSqliteSaver(conn)
+            await saver.setup()
+        except BaseException:
+            await conn.close()
+            raise
+        _facade._savers[loop] = saver
+        return saver
 
 
 async def _acquire_exec_graph() -> Any:
     """按当前 event loop 惰性编译「带磁盘 checkpoint 的执行图」（供 run_graph / resume 使用）。"""
     loop = asyncio.get_running_loop()
-    key = loop
-    if key not in _facade._exec_graphs:
+    graph = _facade._exec_graphs.get(loop)
+    if graph is not None:
+        return graph
+    async with _loop_lock(_graph_locks, loop):
+        graph = _facade._exec_graphs.get(loop)
+        if graph is not None:
+            return graph
         saver = await _acquire_saver()
-        _facade._exec_graphs[key] = _facade._build_graph().compile(checkpointer=saver)
-    return _facade._exec_graphs[key]
+        graph = _facade._build_graph().compile(checkpointer=saver)
+        _facade._exec_graphs[loop] = graph
+        return graph
 
 
 async def close_checkpoints() -> None:

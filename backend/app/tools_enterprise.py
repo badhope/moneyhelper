@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from . import db
+from .tz import today_cn
 
 # ---------------------------------------------------------------------------
 # 企业域只读工具（切片 12）：让应用内对话 agent 也能回答企业财务问题
@@ -99,7 +100,7 @@ async def tool_get_payables_summary(_args: dict[str, Any]) -> str:
                     {"payable_no": p.get("payable_no"), "due_date": p.get("due_date"),
                      "amount": p.get("amount")}
                     for p in unpaid
-                    if p.get("due_date") and str(p["due_date"]) < __import__("time").strftime("%Y-%m-%d")
+                    if p.get("due_date") and str(p["due_date"]) < today_cn().isoformat()
                 ][:20],
             },
         },

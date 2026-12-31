@@ -29,6 +29,7 @@ import { useSpeech } from "@/lib/use-speech";
 import { useTheme } from "@/lib/theme";
 import type { AgentToolStep, AgentPlanStep, AnswerMeta, AnswerSource, RunAttachment } from "@/lib/types";
 import { OPEN_URL_EVENT, requestOpenAttachment } from "@/lib/workbench";
+import { streamingBodyProps, streamingStatusProps } from "@/lib/chat-a11y";
 
 // 注册常用语言（PrismLight 按需，控制包体积）
 SyntaxHighlighter.registerLanguage("javascript", javascript);
@@ -495,11 +496,18 @@ function BubbleInner({
             )}
 
             {m.text === "" ? (
-              <div className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
+              <div
+                className="flex items-center gap-2 py-1 text-sm text-muted-foreground"
+                role="status"
+                {...streamingStatusProps(streaming)}
+              >
                 <Loader2 className="h-4 w-4 animate-spin" /> {tr("chat.analyzing")}
               </div>
             ) : (
-              <div className="md-body text-foreground">
+              <div
+                className="md-body text-foreground"
+                {...streamingBodyProps(streaming)}
+              >
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   rehypePlugins={[

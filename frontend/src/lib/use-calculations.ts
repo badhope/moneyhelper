@@ -39,9 +39,11 @@ export interface ReturnMetric {
 /** GET /api/calculations/returns 响应 */
 export interface ReturnsResult {
   period_months: number;
-  transaction_count: number;
+  position_count: number;
+  basis?: string;
+  note?: string;
   xirr: ReturnMetric | { error: string };
-  twr: ReturnMetric | { error: string };
+  twr: ReturnMetric | { error: string } | { available: false; reason?: string };
   simple_return: ReturnMetric | { error: string } | null;
 }
 

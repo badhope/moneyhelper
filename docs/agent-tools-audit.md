@@ -63,5 +63,16 @@
 
 ## 仍需后续（不在本轮范围）
 
-- 深水区：逐个复核「口径」（金额是否含税/含转账、日期窗口是否含边界）——已抽查 `views/portfolio` 主力工具，其余（企业域 5 个）依赖租户上下文，空库路径已通过。
 - 联网类工具（kline/quote/search/research_*/market_breadth/stock_profile/connect_fund_nav）在沙箱里全部走到各自「行情源不可用」的优雅提示，未抛出异常。
+
+## 九轮收尾：企业域 5 个工具口径复核（2026-12-31）
+
+已逐个复核企业域只读工具（`get_gl_summary` / `get_payables_summary` / `get_expense_queue` / `get_org_overview` / `list_longtasks`）：
+
+- 发现并修复 **`get_payables_summary` 逾期判断用服务器本地时间**（`time.strftime("%Y-%m-%d")`）：
+  改为 `app.tz.today_cn().isoformat()` 北京时间，与其余只读工具及调度器口径一致；
+  已付（`paid`）应付单不计入未付/逾期。
+- 回归测试：`backend/tests/test_round9_finish.py::test_payables_overdue_uses_beijing_today`
+  以 `2026-01-15` 为北京“今天”断言仅 `2026-01-10` 到期单逾期，`2026-01-20` 未逾期、`paid` 不计入未付。
+- 其余 4 个工具：`get_expense_queue` 仅统计 `submitted/approving` 待审；`get_gl_summary` 最新期间试算借贷平衡取真实 `gl_trial_balance`；
+  `get_org_overview` 按当前租户统计部门/岗位/成员；`list_longtasks` 只读最近 20 个任务，无写操作面。

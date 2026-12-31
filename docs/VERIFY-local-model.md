@@ -477,3 +477,5 @@ Studio 货架新增两条只读 MCP，任何用户打开「市场」都能看到
 - 浏览器页：输入 quote.eastmoney.com 能在右栏加载东方财富；finance.sina.com.cn 也能加载。站点自身弹窗广告会盖住 iframe 内容，属目标站行为，不是右栏故障。
 - 回答内链接触发 `moneyhelper:open-url`：右栏收起时也能自动展开并切到浏览器页。
 - 截图：`docs/screenshots/76-workbench-preview.png`、`77-workbench-browser.png`。
+
+> **2026-12-31 状态**：ranked 全量 40 题仍未在 2B 本地模型上跑完（每题约 10 分钟、4h+ 环境/算力问题，非产品代码缺口）；抽样与单测覆盖已保留。全量行为验证需换云端模型或调低 `MAX_TURNS` 单独执行，见计划书 §15 边界表。

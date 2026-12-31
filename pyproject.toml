@@ -53,6 +53,7 @@ dependencies = [
   "qrcode>=7.4,<9",  # 远程控制二维码（SVG，不依赖 pillow）
   "pypdf>=7.2,<8",  # PDF 文本层：附件正文检索与知识库入库
   "defusedxml>=0.7,<1",  # OFD 发票 XML 安全解析（禁 DTD / 外部实体）
+  "openpyxl>=3.1,<4",  # XLSX 账单表格导入（成熟 OOXML 解析，不手写 ZIP/XML）
   "PyYAML>=6.0,<7",  # 税算参数 YAML（C4-02，对标 OpenFisca 参数文件）
 ]
 

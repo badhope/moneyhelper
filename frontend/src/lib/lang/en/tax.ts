@@ -49,7 +49,7 @@ export const en_tax: Record<string, string> = {
   "tax.employerCost": "Total employer cost",
   "tax.payrollNote": "Social insurance and housing-fund rates use generic urban-employee defaults; adjust to your local rules.",
   "tax.monthEndTitle": "Month-end close checklist",
-  "tax.monthEndDesc": "A generic workflow template. Tick items to track progress; actual accounts and filing rules follow your tax authority and accounting policy.",
+  "tax.monthEndDesc": "A generic workflow template. Progress is stored server-side per tenant, shared across users and written to the audit log. Actual accounts and filing rules follow your tax authority and accounting policy.",
   "tax.progress": "{d}/{t} done ({p}%)",
   "tax.forecastTitle": "Cash-flow forecast",
   "tax.forecastDesc": "Extrapolated from recent monthly net cash flow, in pessimistic / base / optimistic bands.",

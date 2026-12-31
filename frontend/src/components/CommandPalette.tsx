@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Command } from "cmdk";
 import {
   BarChart3, Bot, CandlestickChart, CreditCard, FileText, Languages, LayoutDashboard, MessageCircle, MessageSquare, Moon, ShoppingBag, Users,
@@ -41,10 +41,21 @@ export function CommandPalette({
   const { toast } = useToast();
   const [q, setQ] = useState("");
   const [undos, setUndos] = useState<UndoableItem[]>([]);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
 
   // 关闭时清空搜索词
   useEffect(() => {
     if (!open) setQ("");
+  }, [open]);
+
+  // 打开时记住触发元素，关闭后归还焦点（键盘用户不会掉到 body/顶端）
+  useEffect(() => {
+    if (!open) return;
+    restoreFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      restoreFocusRef.current?.focus?.();
+    };
   }, [open]);
 
   // 每次打开时拉取最近可撤销操作
@@ -97,22 +108,28 @@ export function CommandPalette({
     }
   };
 
+  // 关闭时整棵面板不渲染：旧实现保留透明节点，内部输入框/命令项仍在 Tab 序列里，
+  // 键盘用户会“Tab 进一个看不见的面板”。条件渲染从根上消除这个陷阱。
+  if (!open) return null;
+
   return (
-    <div className={`fixed inset-0 z-[60] ${open ? "" : "pointer-events-none"}`}>
+    <div className="fixed inset-0 z-[60]">
       {/* 遮罩 */}
       <div
-        className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-150 ${open ? "opacity-100" : "opacity-0"}`}
+        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+        aria-hidden="true"
         onClick={() => onOpenChange(false)}
       />
       {/* 面板 */}
       <div
-        className={`absolute left-1/2 top-[7vh] w-[min(92vw,38rem)] -translate-x-1/2 transition-all duration-150 ${
-          open ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-95 pointer-events-none"
-        }`}
+        className="absolute left-1/2 top-[7vh] w-[min(92vw,38rem)] -translate-x-1/2"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("cmd.title")}
       >
         <Command
           className="flex max-h-[calc(100dvh-16vh)] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-xl"
-          label="Command"
+          label={t("cmd.title")}
         >
           <Command.Input
             value={q}

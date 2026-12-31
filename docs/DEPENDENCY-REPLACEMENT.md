@@ -113,3 +113,15 @@
 `backend/MIGRATION.md` 已标注为历史路线图，避免继续按过时的 mem0/Langfuse 建议改造。
 
 这些应进入产品/技术待办，不要用“已有相关代码”代替验收。
+
+## 7. 九轮收尾结果（2026-12-31）
+
+§6 列出的 5 项真实缺口已全部关闭，新依赖只引入成熟库 `openpyxl`（XLSX 解析）：
+
+| 原缺口 | 处置 | 代码 / 测试 |
+|---|---|---|
+| 后端无 XLSX 解析 | `import_parsers/xlsx.py` 用 `openpyxl`（`read_only + data_only`）把工作表转 CSV，复用通用导入；限制 10MB / 2000 条目 / 100MB 解压 / 50000 行 / 200 列，公式只读缓存值，不执行宏 | `backend/app/routes/ledger_imports.py`（`POST /api/import/xlsx`）、`frontend/src/components/entry/ImportPanel.tsx`；`tests/test_round9_finish.py::test_xlsx_import_preview_and_reject_bad_file` |
+| 收益率接口用普通流水代理投资现金流 | 简单收益率改为 `(持仓市值 - 持仓成本) / 持仓成本`；XIRR 按各持仓 `buy_date` 投入成本、今日按市值退出；`net_inflows` 恒为 0 并返回 `basis: positions_cost` / `note`，普通收支流水不再影响收益 | `backend/app/routes/calculations_returns.py`；`tests/test_round9_finish.py::test_returns_ignore_ordinary_transactions`；`ReturnsCard.tsx` 文案改为持仓数与口径说明 |
+| 月结勾选只在 localStorage | 新增 `month_end_progress` 表（租户+月份+清单项，主键），`GET/PUT /api/finance/month-end/...` 服务端读写，写操作走全局审计哈希链；备份导出/恢复纳入该表；前端改用 `useSetMonthEndItem` mutation | `backend/app/db/schema_month_end.py`、`db/month_end.py`、`routes/tax.py`、`db/backup_export.py`、`db/backup.py`；`TaxPage.tsx`、`use-finance-tax.ts`；`tests/test_round9_finish.py`（共享、校验、审计链、租户隔离） |
+| 聊天流无 `aria-live` | 流式正文容器加 `aria-live="polite"` / `aria-atomic="false"` / `aria-busy`；空文本占位 `role="status"`；非流式不残留 live 属性 | `frontend/src/lib/chat-a11y.ts`、`ChatMessageBubble.tsx`；`chat-a11y.test.ts` |
+| 命令面板关闭后仍在 Tab 序列 | 关闭时整棵面板条件渲染为 `null`（透明节点不再留在 DOM/Tab 序列）；打开时 `role="dialog" aria-modal="true"`，记录触发元素并在关闭后归还焦点 | `frontend/src/components/CommandPalette.tsx`；`CommandPalette.test.tsx`（关闭无节点、Esc 关闭并归还焦点） |

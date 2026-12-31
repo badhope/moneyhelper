@@ -8,7 +8,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 
+from .. import db
 from ..auth import get_current_user
 from ..calculations import (
     corporate_income_tax,
@@ -185,8 +187,40 @@ async def calc_tax_summary(payload: dict[str, Any]) -> Any:
 
 @router.get("/api/finance/month-end/{month}")
 async def get_month_end(month: str, completed: str = "") -> Any:
-    """月度结账清单；completed 传逗号分隔的已完成项 id。"""
+    """月度结账清单：已完成项从服务端读取（按当前租户共享），可附加 completed 查询参数兼容旧调用。"""
+    from ..db.tenant import current_tenant_id
+
     try:
-        return month_end_checklist(month, completed=[c for c in completed.split(",") if c])
+        # 先校验月份格式：非法月份不查库
+        month_end_checklist(month)
+        saved = await db.month_end.get_completed(current_tenant_id(), month)
+        extra = [c for c in completed.split(",") if c]
+        merged = list(dict.fromkeys([*saved, *extra]))
+        data = month_end_checklist(month, completed=merged)
+        data["persisted"] = True
+        data["updated"] = await db.month_end.get_progress_rows(current_tenant_id(), month)
+        return data
     except ValueError as exc:
         return _bad(str(exc))
+
+
+@router.put("/api/finance/month-end/{month}/items/{item_id}")
+async def set_month_end_item(month: str, item_id: str, payload: dict[str, Any] | None = None) -> Any:
+    """勾选/取消月结清单项：落库到当前租户并写审计（多人共享，换设备可见）。"""
+    from ..db.tenant import current_tenant_id, current_user_id
+
+    valid_ids = {item["id"] for item in month_end_checklist(month)["items"]}
+    if item_id not in valid_ids:
+        return JSONResponse({"error": f"未知月结清单项：{item_id}"}, status_code=400)
+    body = payload or {}
+    if "done" not in body or not isinstance(body.get("done"), bool):
+        return JSONResponse({"error": "done 字段必须是布尔值"}, status_code=400)
+    done = bool(body["done"])
+    tid = current_tenant_id()
+    uid = current_user_id()
+    await db.month_end.set_item(tid, month, item_id, done, uid)
+    saved = await db.month_end.get_completed(tid, month)
+    data = month_end_checklist(month, completed=saved)
+    data["persisted"] = True
+    data["updated"] = await db.month_end.get_progress_rows(tid, month)
+    return {"ok": True, **data}

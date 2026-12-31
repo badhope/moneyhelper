@@ -1,4 +1,4 @@
-/** 空账本回归：后端 /api/calculations/returns 在没有持仓时只返回 {period_months, transaction_count}，
+/** 空账本回归：后端 /api/calculations/returns 在没有持仓时只返回 {period_months, position_count}，
  *  xirr/twr 键整体缺失。旧实现 `"error" in undefined` 抛 TypeError，导致总览整页白屏。 */
 
 import { describe, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import { ReturnsCard } from "./ReturnsCard";
 
 vi.mock("@/lib/use-calculations", () => ({
   useReturns: () => ({
-    data: { period_months: 6, transaction_count: 0 },
+    data: { period_months: 6, position_count: 0 },
     isLoading: false,
     isError: false,
   }),

@@ -242,6 +242,8 @@ export const zh_debts: Record<string, string> = {
   "returns.cumulative": "累计收益趋势",
   "returns.monthsUnit": "个月",
   "returns.txCount": "交易笔数",
+  "returns.positionCount": "持仓数",
+  "returns.basisNote": "按持仓成本/市值口径，不含普通收支流水",
   "returns.loadFail": "收益数据加载失败",
   "goals.title": "财务目标",
   "goalsCard.empty": "还没有财务目标，去「记账」页添加一个吧。",

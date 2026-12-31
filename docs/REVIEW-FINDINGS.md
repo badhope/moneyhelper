@@ -1,4 +1,6 @@
 # M0 逐行通读发现（持续更新）
+
+> **状态说明（2026-12-31）**：本文是 2026-10 的 M0 阶段历史审查记录，顶部“待补”是当时覆盖度说明，不是当前待办。后续七~九轮已完成大文件拆包（db/agent_graph/ConnectPage/EntryView/AutopilotPage 等）、全仓静态扫描与全量验收；当前未完成清单与边界以 `MoneyHelper-开源对标改造计划.md` §15 为准。
 > 2026-10-17 · 已全文精读：main/agent_graph/service/llm/agent/tools/analysis/nlparse/scheduler（含 520+ 测试实证）；结构级：db/mcp_server/quotes/前端
 > 待补：db.py 全文、quotes.py、mcp_server.py、前端 16.5k 行（下一批）
 
