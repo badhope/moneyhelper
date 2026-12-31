@@ -18,6 +18,7 @@ from .automation_runner import recover_missed_month_end, run_scheduled_month_end
 from .logging_utils import get_logger
 from .scheduler_background import (  # noqa: F401,E402 — 对外同名导出（含测试直调）
     _month_end_close,
+    _run_recurring_invoices,
     _scan_connect_inbox,
     _sync_connect_sources,
 )
@@ -89,6 +90,12 @@ def _reschedule() -> None:
     _sched.add_job(_process_webhooks_job, trigger="interval", minutes=1, id="webhook_deliver")
     _sched.add_job(_sync_connect_sources, trigger="interval", minutes=60, id="connect_auto_sync")
     _sched.add_job(_scan_connect_inbox, trigger="interval", minutes=10, id="connect_inbox_scan")
+    # 循环发票：每日 03:00 自动生成到期模板（失败单条记录不阻断）
+    _sched.add_job(
+        _run_recurring_invoices,
+        CronTrigger(hour=3, minute=0, timezone=CN_TZ),
+        id="recurring_invoices",
+    )
     # 月末结账：每月 1 日 02:00 把上月草稿过账后关账（用户不需要点任何按钮）
     _sched.add_job(
         run_scheduled_month_end,

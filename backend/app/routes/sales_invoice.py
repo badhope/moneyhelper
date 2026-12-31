@@ -79,6 +79,7 @@ async def create_sales_invoice(
             int(data["tax_payable_account_id"]) if data.get("tax_payable_account_id") not in (None, "") else None,
             str(data.get("invoice_no") or ""),
             current_user_id(),
+            customer_id=int(data["customer_id"]) if data.get("customer_id") else None,
         )
     except (TypeError, ValueError) as exc:
         return _bad(str(exc))

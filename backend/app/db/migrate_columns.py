@@ -78,6 +78,12 @@ async def _migrate_add_columns() -> None:
         "bank_transactions": {"gl_entry_id": "INTEGER"},
         # 4.16.45：会话卡可指向跨会话项目库；旧库补列，旧数据仍按 thread 独立
         "thread_projects": {"project_id": "INTEGER"},
+        # ERP 补齐：销售发票挂客户主数据、累计红字金额、来源销售订单
+        "sales_invoices": {
+            "customer_id": "INTEGER",
+            "credited_cents": "INTEGER NOT NULL DEFAULT 0",
+            "sales_order_id": "INTEGER",
+        },
         # 4.19.0：归因规则增加商户、金额区间与成员维度；0 表示不限
         "attribution_rules": {
             "merchant": "TEXT NOT NULL DEFAULT ''",

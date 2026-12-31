@@ -19,13 +19,14 @@ from ..money import yuan_str as _yuan_str
 from ..timeutil import now_str as _now
 from ..tz import today_cn
 from ._core import _conn, fetch_all, fetch_one, get_write_lock
+from .customer import customer_credit_check, customer_for_sale
 from .gl import gl_create_entry, gl_delete_draft_entry, gl_get_account, gl_post_entry
 from .procurement_common import _parse_date
 
 _SELECT = (
-    "SELECT s.id,s.tenant_id,s.invoice_no,s.customer_name,s.invoice_date,s.due_date,"
-    "s.amount_cents,s.tax_cents,s.paid_cents,s.receivable_account_id,s.income_account_id,"
-    "s.tax_payable_account_id,s.status,s.gl_entry_id,s.void_gl_entry_id,s.confirmed_by,"
+    "SELECT s.id,s.tenant_id,s.invoice_no,s.customer_name,s.customer_id,s.invoice_date,s.due_date,"
+    "s.amount_cents,s.tax_cents,s.paid_cents,s.credited_cents,s.receivable_account_id,s.income_account_id,"
+    "s.tax_payable_account_id,s.sales_order_id,s.status,s.gl_entry_id,s.void_gl_entry_id,s.confirmed_by,"
     "s.confirmed_at,s.created_by,s.created_at,s.updated_at,"
     "ge.entry_no AS gl_entry_no,ge.status AS gl_status"
     " FROM sales_invoices s"
@@ -43,6 +44,8 @@ def _decorate(row: dict[str, Any] | None) -> dict[str, Any] | None:
     d["amount"] = round(amount / 100, 2)
     d["tax"] = round(tax / 100, 2)
     d["paid"] = round(paid / 100, 2)
+    credited = int(d.get("credited_cents") or 0)
+    d["credited"] = round(credited / 100, 2)
     d["outstanding_cents"] = max(0, amount - paid)
     d["outstanding"] = round(max(0, amount - paid) / 100, 2)
     due = str(d.get("due_date") or "")
@@ -78,6 +81,14 @@ async def sales_invoice_get(tenant_id: int, invoice_id: int) -> dict[str, Any] |
             (int(tenant_id), int(invoice_id)),
         )
     ]
+    inv["credit_notes"] = [
+        dict(r)
+        for r in await fetch_all(
+            "SELECT id, credit_no, credit_date, amount_cents, tax_cents, reason, gl_entry_id,"
+            " created_at FROM credit_notes WHERE tenant_id=? AND invoice_id=? ORDER BY id",
+            (int(tenant_id), int(invoice_id)),
+        )
+    ]
     return inv
 
 
@@ -86,7 +97,7 @@ async def sales_invoice_list(
 ) -> list[dict[str, Any]]:
     sql = _SELECT + " WHERE s.tenant_id=?"
     params: list[Any] = [int(tenant_id)]
-    if status in ("draft", "submitted", "open", "partial", "paid", "void"):
+    if status in ("draft", "submitted", "open", "partial", "paid", "void", "credited"):
         sql += " AND s.status=?"
         params.append(status)
     sql += " ORDER BY s.id DESC LIMIT 300"
@@ -105,12 +116,19 @@ async def sales_invoice_create(
     tax_payable_account_id: int | None = None,
     invoice_no: str = "",
     created_by: int | None = None,
+    customer_id: int | None = None,
+    sales_order_id: int | None = None,
 ) -> dict[str, Any]:
-    customer = str(customer_name or "").strip()[:120]
+    cust = await customer_for_sale(tenant_id, customer_id)
+    customer = str(customer_name or "").strip()[:120] or (str(cust["name"]) if cust else "")
     if not customer:
         raise ValueError("客户名称必填")
     inv_day = _parse_date(invoice_date, "开票日期")
     due = _parse_date(due_date, "到期日") if due_date else ""
+    if not due and cust and int(cust.get("payment_terms_days") or 0) > 0:
+        from datetime import date, timedelta
+
+        due = (date.fromisoformat(inv_day) + timedelta(days=int(cust["payment_terms_days"]))).isoformat()
     if due and due < inv_day:
         raise ValueError("到期日不能早于开票日期")
     amount_cents = to_cents(amount)
@@ -119,6 +137,8 @@ async def sales_invoice_create(
         raise ValueError("发票金额必须大于 0")
     if tax_cents > amount_cents:
         raise ValueError("税额不能大于价税合计")
+    if cust is not None:
+        await customer_credit_check(tenant_id, int(cust["id"]), amount_cents)
     await _assert_account(tenant_id, receivable_account_id, ("asset",), "应收科目")
     await _assert_account(tenant_id, income_account_id, ("income",), "收入科目")
     tax_acct = int(tax_payable_account_id or 0)
@@ -145,14 +165,16 @@ async def sales_invoice_create(
                 seq = (int(row["n"]) if row else 0) + 1
                 no = f"SI-{month}-{seq:04d}"
             cur = await conn.execute(
-                "INSERT INTO sales_invoices(tenant_id,invoice_no,customer_name,invoice_date,"
-                "due_date,amount_cents,tax_cents,receivable_account_id,income_account_id,"
-                "tax_payable_account_id,status,created_by,created_at,updated_at)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,'draft',?,?,?)",
+                "INSERT INTO sales_invoices(tenant_id,invoice_no,customer_name,customer_id,"
+                "invoice_date,due_date,amount_cents,tax_cents,receivable_account_id,"
+                "income_account_id,tax_payable_account_id,sales_order_id,status,created_by,"
+                "created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?)",
                 (
                     int(tenant_id),
                     no,
                     customer,
+                    int(cust["id"]) if cust else None,
                     inv_day,
                     due,
                     amount_cents,
@@ -160,6 +182,7 @@ async def sales_invoice_create(
                     int(receivable_account_id),
                     int(income_account_id),
                     tax_acct,
+                    int(sales_order_id) if sales_order_id else None,
                     created_by,
                     _now(),
                     _now(),
@@ -427,6 +450,8 @@ async def sales_invoice_void(
         raise ValueError("销售发票不存在")
     if inv["status"] == "void":
         raise ValueError("销售发票已作废")
+    if inv["status"] == "credited":
+        raise ValueError("已全额红冲的销售发票不能作废")
     if int(inv["paid_cents"] or 0) > 0:
         raise ValueError("已有收款记录的销售发票不能作废")
     conn = await _conn()

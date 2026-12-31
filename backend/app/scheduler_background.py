@@ -106,3 +106,25 @@ async def _scan_connect_inbox() -> dict[str, object]:
     except Exception as exc:  # noqa: BLE001
         log.warning("connect.inbox_scan crashed: %s", exc)
         return {"imported": 0, "error": str(exc)}
+
+
+async def _run_recurring_invoices() -> dict[str, object]:
+    """每日自动生成到期的循环发票（ERP 补齐）。
+
+    逐个租户补跑到今天；单个模板失败只记入 errors，不影响其它模板与其它租户。
+    """
+    try:
+        day = today_cn().isoformat()
+        tenants = await db.recurring_due_tenants(day)
+        generated = 0
+        errors: list[dict[str, object]] = []
+        for tid in tenants:
+            out = await db.run_due_recurring_invoices(tid, day)
+            generated += int(out.get("generated") or 0)
+            errors.extend(out.get("errors") or [])
+        if generated or errors:
+            log.info("recurring_invoices generated=%s errors=%s", generated, len(errors))
+        return {"tenants": len(tenants), "generated": generated, "errors": errors}
+    except Exception as exc:  # noqa: BLE001 — 调度任务失败不能炸服务
+        log.warning("recurring_invoices crashed: %s", exc)
+        return {"tenants": 0, "generated": 0, "errors": [{"error": str(exc)}]}

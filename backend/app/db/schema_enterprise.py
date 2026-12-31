@@ -13,6 +13,7 @@ from .schema_enterprise_fin import SQL as _fin
 from .schema_enterprise_gl import SQL as _gl
 from .schema_enterprise_org import SQL as _org
 from .schema_enterprise_proc import SQL as _proc
+from .schema_enterprise_sales import SQL as _sales
 from .schema_external import SQL as _external
 from .schema_ledger_rules import SQL as _ledger_rules
 from .schema_plan import SQL as _plan
@@ -23,6 +24,7 @@ SCHEMA_ENTERPRISE = (
     + _gl
     + _fin
     + _proc
+    + _sales
     + _attribution
     + _automation
     + _consolidation
