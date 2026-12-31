@@ -184,3 +184,14 @@
 | R6-06 | 真实浏览器 E2E 与截图验收：`e2e/erp-advanced.spec.ts` 全链路；截图 01–06 逐张人工查看后修正公式面板窄容器布局、匹配结论文案/差异码、保存后自动收起表单并重跑 | ✅ | `frontend/e2e/erp-advanced.spec.ts` 1 passed；截图 `/tmp/moneyhelper-r6-shots/01..06`；日志 `/tmp/e2e_r6.log`、`/tmp/frontend_r6.log` |
 
 - **六轮验收（2026-12-31）**：前端 `tsc --noEmit` 0 错、`vitest run` **47 文件 285 passed**、`npm run build` 成功；真实浏览器 E2E **1 passed**；后端无改动，ruff 0.17.3 `backend/app` + `backend/tests` + `moneyhelper` 全绿；后端全量 pytest **2319 passed**（1 warning，847.99s，本轮后端无改动）；ruff 0.17.3 全绿。
+
+
+## 七轮：归因路由与连接中心拆包（2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| R7-01 | `backend/app/routes/attribution.py`（423 行）拆包 `app/routes/attribution/{__init__,rules,confirm}.py`：候选/规则 CRUD/规则试算与确认/批量/回滚/统计分离，路由聚合与鉴权依赖保留；接口路径与 OpenAPI 契约不变 | ✅ | `backend/app/routes/attribution/`；`test_finance_timeline.py` + `test_autopilot.py` + `test_api_contract.py` 34 passed |
+| R7-02 | `frontend/src/components/ConnectPage.tsx`（1094 行）拆为入口 426 行 + `connect/{useConnectPage,ConnectShared,ConnectorCard,AccountGatewayCard,IntentRow,MoverBars,SourcesTab,OrdersTab}`；DOM/文案/交互不变 | ✅ | `frontend/src/components/ConnectPage.tsx`、`frontend/src/components/connect/`；`tsc --noEmit` 0 错、`npm run build` 成功 |
+| R7-03 | 全页可达 E2E 单据内层补「销售发票」（visited 18），连接中心 7 页签真实浏览器冒烟 + 截图验收 | ✅ | `frontend/e2e/pages-all.spec.ts` 1 passed；临时连接页签 E2E 1 passed；`out/shots/connect.png` |
+
+- **七轮验收（2026-12-31）**：后端定向 34 passed，全量 pytest **2319 passed（1 warning，855.21s）**；前端 `tsc --noEmit` 0 错、`vitest run` **47 文件 285 passed**、`npm run build` 成功；ruff 0.17.3 全绿；`pages-all.spec.ts` 与连接中心 7 页签冒烟均通过。

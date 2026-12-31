@@ -19,7 +19,7 @@ const GROUPS: { group: string; tabs: string[]; inner?: Record<string, string[]> 
     tabs: ["行情", "投研与策略", "财务体检"],
     inner: { 投研与策略: ["投研", "投资策略"] },
   },
-  { group: "业务", tabs: ["单据", "长任务"], inner: { 单据: ["报销", "采购应付"] } },
+  { group: "业务", tabs: ["单据", "长任务"], inner: { 单据: ["报销", "采购应付", "销售发票"] } },
   {
     group: "账务",
     tabs: ["账务", "银行对账", "模拟交易"],
@@ -77,7 +77,7 @@ test.describe("财务工作区全量可达", () => {
       }
     }
 
-    expect(visited).toBe(17);
+    expect(visited).toBe(18);
     expect(errors, `页面出现异常：\n${errors.join("\n")}`).toEqual([]);
   });
 });
