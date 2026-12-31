@@ -6,7 +6,15 @@
 
 from __future__ import annotations
 
-from ..timeutil import now_str as _now  # noqa: F401,E402 — 时钟策略守卫要求门面暴露 _now
+from ..timeutil import (
+    now_str as _now,  # noqa: F401,E402 — 时钟策略守卫要求门面暴露 _now
+)
+from .procurement_match import (  # noqa: F401,E402
+    grn_create,
+    grn_get,
+    grn_list_by_po,
+    match_payable,
+)
 from .procurement_payable import (  # noqa: F401,E402
     payable_approve,
     payable_create,

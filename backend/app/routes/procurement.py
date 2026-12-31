@@ -128,10 +128,54 @@ async def create_order(
             str(data.get("expected_date") or ""),
             data.get("amount"),
             str(data.get("description") or ""),
+            data.get("lines"),
         )
     except (TypeError, ValueError) as exc:
         return _bad(str(exc))
     return {"ok": True, "order": po}
+
+
+@router.get("/api/procurement/orders/{po_id}")
+async def get_order(po_id: int, scope: int = Depends(_read_scope)) -> Any:
+    po = await db.po_get(scope, po_id)
+    if po is None:
+        return _bad("采购单不存在", 404)
+    return po
+
+
+@router.post("/api/procurement/orders/{po_id}/receipts")
+async def create_receipt(
+    po_id: int, payload: dict[str, Any], scope: int = Depends(_write_scope)
+) -> Any:
+    d = payload or {}
+    try:
+        grn = await db.grn_create(
+            scope,
+            po_id,
+            str(d.get("receipt_date") or ""),
+            d.get("lines"),
+            str(d.get("note") or ""),
+            current_user_id(),
+        )
+    except (TypeError, ValueError) as exc:
+        return _bad(str(exc))
+    return {"ok": True, "receipt": grn}
+
+
+@router.get("/api/procurement/orders/{po_id}/receipts")
+async def list_receipts(po_id: int, scope: int = Depends(_read_scope)) -> Any:
+    po = await db.po_get(scope, po_id)
+    if po is None:
+        return _bad("采购单不存在", 404)
+    return {"receipts": await db.grn_list_by_po(scope, po_id)}
+
+
+@router.get("/api/procurement/receipts/{grn_id}")
+async def get_receipt(grn_id: int, scope: int = Depends(_read_scope)) -> Any:
+    grn = await db.grn_get(scope, grn_id)
+    if grn is None:
+        return _bad("收货单不存在", 404)
+    return grn
 
 
 @router.post("/api/procurement/orders/{po_id}/submit")
@@ -172,6 +216,22 @@ async def get_payable(
     return payable
 
 
+@router.get("/api/procurement/payables/{payable_id}/match")
+async def match_payable(
+    payable_id: int,
+    price_tolerance_pct: float = 2.0,
+    qty_tolerance_pct: float = 0.0,
+    scope: int = Depends(_payable_read_scope),
+) -> Any:
+    try:
+        out = await db.match_payable(scope, payable_id, price_tolerance_pct, qty_tolerance_pct)
+    except ValueError as exc:
+        if str(exc) == "应付单不存在":
+            return _bad(str(exc), 404)
+        return _bad(str(exc))
+    return out
+
+
 @router.post("/api/procurement/payables")
 async def create_payable(
     payload: dict[str, Any], scope: int = Depends(_payable_write_scope)
@@ -190,6 +250,7 @@ async def create_payable(
             data.get("tax") or 0,
             int(data.get("expense_account_id") or 0),
             int(data.get("payable_account_id") or 0),
+            data.get("lines"),
         )
     except (TypeError, ValueError) as exc:
         return _bad(str(exc))

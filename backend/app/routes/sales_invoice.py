@@ -80,6 +80,8 @@ async def create_sales_invoice(
             str(data.get("invoice_no") or ""),
             current_user_id(),
             customer_id=int(data["customer_id"]) if data.get("customer_id") else None,
+            currency=str(data.get("currency") or ""),
+            fx_rate=data.get("fx_rate"),
         )
     except (TypeError, ValueError) as exc:
         return _bad(str(exc))
@@ -120,6 +122,10 @@ async def pay_sales_invoice(
             str(data.get("paid_date") or ""),
             str(data.get("note") or ""),
             current_user_id(),
+            fx_rate=data.get("fx_rate"),
+            fx_gain_loss_account_id=int(data["fx_gain_loss_account_id"])
+            if data.get("fx_gain_loss_account_id") not in (None, "")
+            else None,
         )
     except (TypeError, ValueError) as exc:
         return _bad(str(exc))

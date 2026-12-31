@@ -2,6 +2,18 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（ERP 三轮补齐：公式报表设计器 / 采购三单匹配 / 发票多币种与汇兑损益）
+
+### 新增
+
+- **同比/环比公式报表设计器（ERP #4）**：`calculations/formula_report.py` 安全公式引擎（仅允许数字/标识符/`+ - * / ( )`，无 `eval`，Decimal 递归下降求值，非法字符/括号不配对/未知变量/除零报可读错误）；`formula_reports` 表 + `db/formula_report.py` 模板 CRUD、按总账期间试算平衡取三表变量、前一行结果按 key 供后续行引用、`compare=mom/qoq/yoy` 输出 previous/delta/pct（上期为 0 时 pct 为 null）；路由 `/api/reports/formulas*`（列表/新建/预览/变量/详情/修改/删除/评估 8 个端点）。
+- **采购三单匹配（ERP #12）**：`schema_procurement_match.py` 建 `purchase_order_lines` / `goods_receipts` / `goods_receipt_lines` / `payable_lines`；采购单与应付单可带明细行（采购金额缺省取明细合计，不一致拒绝；应付行校验属于关联采购单、单价缺省取采购单价）；`db/procurement_match.py` 提供收货单 GRN（仅已审核 PO、按行累计不超订购数量、`GR-YYYYMM-NNNN`）与三单匹配（逐行核对累计收货/应付数量、加权单价、超量开票、应付明细合计，支持数量/单价容差，输出 NO_PO/NO_RECEIPT/NO_PAYABLE_LINES/QTY_MISMATCH/PRICE_MISMATCH/OVER_BILLED/AMOUNT_MISMATCH 差异码）；新路由 5 个：采购单详情、收货登记/列表、收货单详情、应付三单匹配。
+- **销售发票级多币种与汇兑损益（ERP #24）**：`sales_invoices` 增 `currency/fx_rate/orig_amount_cents/orig_tax_cents`（旧库 `migrate_columns.py` 补列），创建发票支持 `currency` 与 `fx_rate`（缺省按发票日取汇率，缺汇率拒绝，基准币发票保持原语义）；`sales_invoice_payments` 增 `orig_amount_cents/fx_rate/fx_gain_cents/fx_gain_loss_account_id`，收款按发票币种金额冲应收（入账汇率）、按结算汇率折算银行入账，差额计入指定收入/费用科目并自动平衡 GL；`db/fx_exposure.py` + `GET /api/currency/fx-exposure?as_of=` 输出外币应收敞口、期末重估收益/损失与按币种汇总；贷项通知单同步按比例缩减原币未收金额。
+
+### 测试
+
+- 新增 `tests/test_formula_reports.py` 2 条（安全求值/非法输入/期间变量、模板 CRUD 与 mom 对比）、`tests/test_erp_three_way_match.py` 2 条（PO 明细→GRN 部分收货/超收拒绝→三单一致、差异码与容差/跨租户）、`tests/test_fx_invoices.py` 2 条（外币发票入账/收款汇兑收益与损失 GL、校验与期末敞口重估）；OpenAPI 路由快照 545 → 559。
+
 ## [未发布] - 2026-12-31（代码体检 · 路由模块化）
 
 ### 变更

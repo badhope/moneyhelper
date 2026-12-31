@@ -131,3 +131,15 @@
 
 - **二轮全量验收（2026-12-31）**：后端 pytest **2311 passed**（1 warning，428.99s；+5 条新测试）；前端 `tsc --noEmit` 0 错、`vitest run` 42 文件 **267 passed**、`npm run build` 成功；OpenAPI 路由快照 **545** 条；新增/修改文件 ruff 全过。
 - **代码体检结论**：后端 594 个 py 模块均被引用（vulture 80% 置信度仅 SQL 字符串变量误报）；前端 282 个 ts/tsx 除声明/测试 setup 外均有引用；`components/ui/*` 全部被引用；无 `datetime.utcnow` / `on_event` / 弃用 pydantic `class Config`；历史文档与旧兼容字段均仍被测试/运行时引用，未误删。
+
+
+## 三轮：ERP 收口（公式报表 / 三单匹配 / 发票多币种与汇兑损益，2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| F-01 | 公式报表设计器（ERP #4）：`calculations/formula_report.py` 安全公式引擎（无 eval、Decimal 递归下降、非法字符/括号/未知变量/除零报错）；`formula_reports` 表 + `db/formula_report.py`（模板 CRUD、按总账期间取三表变量、前行结果按 key 引用、mom/qoq/yoy 对比）；`/api/reports/formulas*` 8 个端点 | ✅ | `calculations/formula_report.py`、`db/formula_report.py`、`db/schema_formula_reports.py`、`routes/formula_reports.py`；`tests/test_formula_reports.py` 2 条 |
+| F-02 | 采购三单匹配（ERP #12）+ 收货单 GRN（#10）：`purchase_order_lines` / `goods_receipts` / `goods_receipt_lines` / `payable_lines`；PO/应付明细行校验；GRN 仅已审核 PO、累计不超订购量、`GR-YYYYMM-NNNN`；`match_payable` 数量/加权单价容差、超量开票、应付总额一致性，差异码逐项返回；5 个新端点 | ✅ | `db/schema_procurement_match.py`、`db/procurement_match.py`、`db/procurement_po.py`、`db/procurement_payable_*.py`、`routes/procurement.py`；`tests/test_erp_three_way_match.py` 2 条 |
+| F-03 | 发票级多币种与汇兑损益（ERP #24）：`sales_invoices` 增 `currency/fx_rate/orig_amount_cents/orig_tax_cents`（旧库补列）；发票创建按发票日取汇率/显式汇率；收款按原币冲应收、按结算汇率入银行、差额入指定损益科目并平衡 GL；`fx_exposure` 期末重估敞口 + `GET /api/currency/fx-exposure`；贷项通知单按比例缩减原币未收 | ✅ | `db/sales_invoice.py`、`db/fx_exposure.py`、`db/credit_note.py`、`db/migrate_columns.py`、`routes/sales_invoice.py`、`routes/currency.py`；`tests/test_fx_invoices.py` 2 条 |
+| F-04 | 契约与文档：OpenAPI 快照 545 → 559（+14 端点）；ERP 清单 ✅24 / 🟡1（#10 库存台账范围外，GRN 已具备）/ ⬜1（#26 范围外）；CHANGELOG / 本文件同步 | ✅ | `docs/openapi-routes.snapshot.json`、`docs/reference/erp-parity-checklist.md` |
+
+- **三轮验收（2026-12-31）**：后端全量 pytest **2317 passed**（1 warning，452.23s；新增 6 条 F 批测试）；前端未改动；OpenAPI 路由快照 **559** 条；新增/修改文件 ruff 全过。

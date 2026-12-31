@@ -272,6 +272,15 @@ from .gl_assertions import (
 )
 from .gl_beancount import gl_export_beancount, gl_import_beancount
 from .gl_query import QUERY_PRESETS as GL_QUERY_PRESETS, gl_query
+from .formula_report import (
+    formula_report_create,
+    formula_report_delete,
+    formula_report_evaluate,
+    formula_report_get,
+    formula_report_list,
+    formula_report_update,
+    formula_report_variables,
+)
 from .sales_invoice import (
     ar_ap_aging,
     ar_ap_summary,
@@ -461,6 +470,10 @@ from .portfolio import (
     update_position,
 )
 from .procurement import (
+    grn_create,
+    grn_get,
+    grn_list_by_po,
+    match_payable,
     payable_approve,
     payable_create,
     payable_get,
@@ -475,6 +488,7 @@ from .procurement import (
     vendor_create,
     vendor_list,
 )
+from .fx_exposure import fx_exposure
 from .strategy import (
     delete_dca_plan,
     list_allocation_targets,
@@ -681,6 +695,13 @@ __all__ = [
     "sales_invoice_list",
     "sales_invoice_record_payment",
     "sales_invoice_submit",
+    "formula_report_create",
+    "formula_report_delete",
+    "formula_report_evaluate",
+    "formula_report_get",
+    "formula_report_list",
+    "formula_report_update",
+    "formula_report_variables",
     "sales_invoice_void",
     "customer_create",
     "customer_deactivate",
@@ -825,6 +846,11 @@ __all__ = [
     "po_get",
     "po_list",
     "po_submit",
+    "fx_exposure",
+    "grn_create",
+    "grn_get",
+    "grn_list_by_po",
+    "match_payable",
     "reconciliation_close",
     "reconciliation_create",
     "reconciliation_get",

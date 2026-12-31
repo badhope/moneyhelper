@@ -22,12 +22,33 @@ _PAYABLE_SELECT = (
 )
 
 
+async def payable_lines_list(tenant_id: int, payable_id: int) -> list[dict[str, Any]]:
+    rows = await fetch_all(
+        "SELECT id,payable_id,po_line_id,description,quantity,unit_price_cents,amount_cents"
+        " FROM payable_lines WHERE tenant_id=? AND payable_id=? ORDER BY id",
+        (int(tenant_id), int(payable_id)),
+    )
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        d["line_id"] = int(d["id"])
+        d["quantity"] = float(d.get("quantity") or 0)
+        d["unit_price"] = round(int(d.get("unit_price_cents") or 0) / 100, 2)
+        d["amount"] = round(int(d.get("amount_cents") or 0) / 100, 2)
+        out.append(d)
+    return out
+
+
 async def payable_get(tenant_id: int, payable_id: int) -> dict[str, Any] | None:
     row = await fetch_one(
         _PAYABLE_SELECT + " WHERE p.tenant_id=? AND p.id=?",
         (int(tenant_id), int(payable_id)),
     )
-    return _amount(row) if row is not None else None
+    if row is None:
+        return None
+    payable = _amount(row)
+    payable["lines"] = await payable_lines_list(tenant_id, payable_id)
+    return payable
 
 
 async def payable_list(tenant_id: int) -> list[dict[str, Any]]:
