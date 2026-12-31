@@ -17,7 +17,9 @@ from typing import Any
 
 import aiosqlite
 
-from ..timeutil import now_iso as _now_iso  # noqa: F401 — db 门面重导出（app/db/__init__.py 使用）
+from ..timeutil import (
+    now_iso as _now_iso,  # noqa: F401 — db 门面重导出（app/db/__init__.py 使用）
+)
 from ._schema import SCHEMA
 from .db_paths import (  # noqa: F401,E402 — 对外同名导出
     _LEGACY_DB,

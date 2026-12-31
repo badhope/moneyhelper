@@ -11,16 +11,24 @@
 
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
+import math
+from decimal import Decimal, DecimalException, InvalidOperation
 from typing import Any
 
 _TOKEN_CHARS = set("+-*/()")
+_FULLWIDTH_TABLE = str.maketrans("０１２３４５６７８９．（）＋－＊／", "0123456789.()+-*/")
+MAX_FORMULA_LEN = 500
+MAX_PAREN_DEPTH = 32
+MAX_UNARY_CHAIN = 32
 
 
 def _tokenize(expr: str) -> list[str]:
-    s = str(expr or "").strip()
+    # 全角数字/小数点/括号/运算符先归一化成 ASCII，避免全角符号被误当标识符。
+    s = str(expr or "").strip().translate(_FULLWIDTH_TABLE)
     if not s:
         raise ValueError("公式不能为空")
+    if len(s) > MAX_FORMULA_LEN:
+        raise ValueError(f"公式长度不能超过 {MAX_FORMULA_LEN} 个字符")
     tokens: list[str] = []
     i = 0
     n = len(s)
@@ -48,20 +56,10 @@ def _tokenize(expr: str) -> list[str]:
             continue
         if ch.isalpha() or ch == "_" or ord(ch) > 127:
             j = i
-            while j < n and (
-                s[j].isalnum() or s[j] in "_." or (ord(s[j]) > 127 and s[j] not in "（）＋－＊／")
-            ):
+            while j < n and (s[j].isalnum() or s[j] in "_." or ord(s[j]) > 127):
                 j += 1
             tokens.append(s[i:j])
             i = j
-            continue
-        if ch in "（":
-            tokens.append("(")
-            i += 1
-            continue
-        if ch in "）":
-            tokens.append(")")
-            i += 1
             continue
         raise ValueError(f"公式包含非法字符：{ch}")
     return tokens
@@ -71,6 +69,8 @@ class _Parser:
     def __init__(self, tokens: list[str], variables: dict[str, Any]) -> None:
         self.toks = tokens
         self.i = 0
+        self.paren_depth = 0
+        self.unary_chain = 0
         self.vars = {str(k): v for k, v in (variables or {}).items()}
 
     def _peek(self) -> str | None:
@@ -111,7 +111,13 @@ class _Parser:
     def _unary(self) -> Decimal:
         if self._peek() in ("+", "-"):
             op = self._take()
-            val = self._unary()
+            self.unary_chain += 1
+            if self.unary_chain > MAX_UNARY_CHAIN:
+                raise ValueError("公式一元符号过多")
+            try:
+                val = self._unary()
+            finally:
+                self.unary_chain -= 1
             return val if op == "+" else -val
         return self._primary()
 
@@ -121,7 +127,13 @@ class _Parser:
             raise ValueError("公式不完整")
         if tok == "(":
             self._take()
-            val = self._expr()
+            self.paren_depth += 1
+            if self.paren_depth > MAX_PAREN_DEPTH:
+                raise ValueError("公式括号嵌套过深")
+            try:
+                val = self._expr()
+            finally:
+                self.paren_depth -= 1
             if self._peek() != ")":
                 raise ValueError("公式括号不配对")
             self._take()
@@ -137,9 +149,12 @@ class _Parser:
                 if v is None or v == "":
                     raise ValueError(f"变量 {tok} 没有数值") from None
                 try:
-                    return Decimal(str(v))
+                    number = Decimal(str(v))
                 except InvalidOperation:
                     raise ValueError(f"变量 {tok} 不是数字") from None
+                if not number.is_finite():
+                    raise ValueError(f"变量 {tok} 不是有限数字") from None
+                return number
             raise ValueError(f"未知变量：{tok}") from None
 
 
@@ -147,6 +162,7 @@ def validate_formula(expr: str) -> None:
     """只做语法/字符校验（不要求变量存在）。"""
     toks = _tokenize(expr)
     depth = 0
+    unary = 0
     prev: str | None = None
     expect_operand = True
     for tok in toks:
@@ -154,6 +170,8 @@ def validate_formula(expr: str) -> None:
             if not expect_operand:
                 raise ValueError("公式括号前缺少运算符")
             depth += 1
+            if depth > MAX_PAREN_DEPTH:
+                raise ValueError("公式括号嵌套过深")
             expect_operand = True
         elif tok == ")":
             if expect_operand:
@@ -164,15 +182,22 @@ def validate_formula(expr: str) -> None:
             expect_operand = False
         elif tok in "+-*/":
             if tok in "+-" and expect_operand:
+                unary += 1
+                if unary > MAX_UNARY_CHAIN:
+                    raise ValueError("公式一元符号过多")
                 prev = tok
                 continue
             if expect_operand:
                 raise ValueError("公式运算符位置错误")
             expect_operand = True
+            unary = 0
         else:
             if not expect_operand:
                 raise ValueError("公式缺少运算符")
             expect_operand = False
+            unary = 0
+        if tok not in "+-":
+            unary = 0
         prev = tok
     if depth != 0:
         raise ValueError("公式括号不配对")
@@ -183,8 +208,18 @@ def validate_formula(expr: str) -> None:
 
 def evaluate_formula(expr: str, variables: dict[str, Any] | None = None) -> float:
     toks = _tokenize(expr)
-    val = _Parser(toks, variables or {}).parse()
-    return float(round(val, 6))
+    try:
+        val = _Parser(toks, variables or {}).parse()
+        if not val.is_finite():
+            raise ValueError("公式计算结果不是有限数字")
+        result = float(round(val, 6))
+    except ValueError:
+        raise
+    except (DecimalException, OverflowError):
+        raise ValueError("公式计算结果溢出") from None
+    if not math.isfinite(result):
+        raise ValueError("公式计算结果超出可表示范围")
+    return result
 
 
 def evaluate_report(

@@ -21,7 +21,12 @@ __all__ = [
     "member_update",
 ]
 
-from .family_loans import list_loans, loan_create, loan_delete, loan_settle  # noqa: F401,E402
+from .family_loans import (  # noqa: F401,E402
+    list_loans,
+    loan_create,
+    loan_delete,
+    loan_settle,
+)
 from .family_members import (  # noqa: F401,E402
     list_members,
     member_count,

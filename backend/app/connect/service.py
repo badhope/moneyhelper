@@ -30,5 +30,8 @@ from .service_inbox import (  # noqa: F401,E402
     import_text,
     scan_import_inbox,
 )
-from .service_intents import _pick_paper_account, execute_trade_intent  # noqa: F401,E402
+from .service_intents import (  # noqa: F401,E402
+    _pick_paper_account,
+    execute_trade_intent,
+)
 from .service_sync import _handoff, _sync_public, sync_connection  # noqa: F401,E402

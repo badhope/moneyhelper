@@ -119,9 +119,4 @@ async def forget(memory_id: int | str) -> bool:
         return False
 
 
-async def _legacy_recall(query: str, limit: int = 5) -> list[dict[str, Any]]:
-    """历史名称，等价于 recall（保留给既有调用点与测试）。"""
-    return await recall(query, limit=limit)
-
-
 __all__ = ["forget", "recall", "remember"]

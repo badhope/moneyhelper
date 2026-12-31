@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from .catalog_base import AUTOMATION, CATEGORIES, CONTROL_TIERS, KINDS  # noqa: F401 — 对外同名导出
+from .catalog_base import (  # noqa: F401 — 对外同名导出
+    AUTOMATION,
+    CATEGORIES,
+    CONTROL_TIERS,
+    KINDS,
+)
 from .catalog_connectors import CONNECTORS  # noqa: F401 — 对外同名导出
 
 _BY_ID = {c["id"]: c for c in CONNECTORS}

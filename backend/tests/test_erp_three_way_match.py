@@ -165,6 +165,20 @@ async def test_po_lines_grn_and_matched_payable(client) -> None:
     assert over.status_code == 400
     assert "超过采购数量" in over.json()["error"]
 
+    # 同一请求里重复明细行必须累计校验：3+3 加上已收 6 超过订购 10
+    dup = await client.post(
+        f"/api/procurement/orders/{po['id']}/receipts",
+        json={
+            "lines": [
+                {"po_line_id": l1, "quantity": 3},
+                {"po_line_id": l1, "quantity": 3},
+            ]
+        },
+        headers=h,
+    )
+    assert dup.status_code == 400, dup.text
+    assert "超过采购数量" in dup.json()["error"]
+
     listed = await client.get(f"/api/procurement/orders/{po['id']}/receipts", headers=h)
     assert listed.status_code == 200 and len(listed.json()["receipts"]) == 1
     got = await client.get(f"/api/procurement/receipts/{grn['id']}", headers=h)
@@ -279,7 +293,38 @@ async def test_three_way_match_discrepancies_and_tolerance(client) -> None:
         await client.get(f"/api/procurement/payables/{p_bad['id']}/match?price_tolerance_pct=-1", headers=h)
     ).status_code == 400
     assert (await client.get("/api/procurement/payables/999999/match", headers=h)).status_code == 404
+    assert (
+        await client.get(
+            f"/api/procurement/payables/{p_bad['id']}/match?price_tolerance_pct=nan", headers=h
+        )
+    ).status_code == 400
     _, other_tok = await _user("tm-other")
     assert (
         await client.get(f"/api/procurement/payables/{p_bad['id']}/match", headers=_h(other_tok))
     ).status_code in (403, 404)
+
+
+async def test_po_and_grn_reject_non_finite_quantities(client) -> None:
+    _, token = await _user("tm-nan")
+    h = _h(token)
+    env = await _setup(client, token)
+    # 采购单数量传字符串 "nan" 必须 400，不能进入 amounts
+    bad_po = await client.post(
+        "/api/procurement/orders",
+        json={
+            "vendor_id": env["vendor"],
+            "order_date": _ymd(5),
+            "description": "非有限数量",
+            "lines": [{"quantity": "nan", "unit_price": 10}],
+        },
+        headers=h,
+    )
+    assert bad_po.status_code == 400, bad_po.text
+    po = await _po(client, token, env["vendor"], [{"quantity": 2, "unit_price": 10}])
+    lid = po["lines"][0]["id"]
+    bad_grn = await client.post(
+        f"/api/procurement/orders/{po['id']}/receipts",
+        json={"lines": [{"po_line_id": lid, "quantity": "inf"}]},
+        headers=h,
+    )
+    assert bad_grn.status_code == 400, bad_grn.text

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any
 
@@ -116,7 +117,7 @@ async def grn_create(
             qty = float(item.get("quantity"))
         except (TypeError, ValueError):
             raise ValueError(f"收货第 {i + 1} 行数量不合法") from None
-        if qty <= 0:
+        if not math.isfinite(qty) or qty <= 0:
             raise ValueError(f"收货第 {i + 1} 行数量必须大于 0")
         norm.append({"po_line_id": plid, "quantity": qty})
 
@@ -125,21 +126,25 @@ async def grn_create(
     async with get_write_lock():
         await conn.execute("BEGIN IMMEDIATE")
         try:
+            pending: dict[int, float] = {}
             for ln in norm:
+                plid = int(ln["po_line_id"])
                 row = await (
                     await conn.execute(
                         "SELECT COALESCE(SUM(l.quantity),0) AS q FROM goods_receipt_lines l"
                         " JOIN goods_receipts g ON g.id=l.grn_id AND g.tenant_id=l.tenant_id"
                         " WHERE l.tenant_id=? AND l.po_line_id=?",
-                        (int(tenant_id), int(ln["po_line_id"])),
+                        (int(tenant_id), plid),
                     )
                 ).fetchone()
                 already = float(row["q"] if row else 0)
-                ordered = float(po_lines[ln["po_line_id"]]["quantity"])
-                if already + float(ln["quantity"]) > ordered + 1e-9:
+                ordered = float(po_lines[plid]["quantity"])
+                # 同一请求里重复出现的明细行要累计校验，不能逐行各算各的。
+                pending[plid] = pending.get(plid, 0.0) + float(ln["quantity"])
+                if already + pending[plid] > ordered + 1e-9:
                     raise ValueError(
-                        f"收货数量超过采购数量：第 {po_lines[ln['po_line_id']]['line_no']} 行"
-                        f"已收 {already:g}，本次 {ln['quantity']:g}，订购 {ordered:g}"
+                        f"收货数量超过采购数量：第 {po_lines[plid]['line_no']} 行"
+                        f"已收 {already:g}，本单 {pending[plid]:g}，订购 {ordered:g}"
                     )
             row = await (
                 await conn.execute(
@@ -192,8 +197,8 @@ async def match_payable(
         qtol = float(qty_tolerance_pct)
     except (TypeError, ValueError):
         raise ValueError("容差必须是非负数字") from None
-    if ptol < 0 or qtol < 0:
-        raise ValueError("容差不能为负")
+    if not math.isfinite(ptol) or not math.isfinite(qtol) or ptol < 0 or qtol < 0:
+        raise ValueError("容差必须是非负有限数字")
     payable = await payable_get(tenant_id, payable_id)
     if payable is None:
         raise ValueError("应付单不存在")

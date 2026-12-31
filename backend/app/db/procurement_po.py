@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from datetime import datetime
 from typing import Any
@@ -62,7 +63,7 @@ def normalize_po_lines(lines: Any) -> list[dict[str, Any]]:
             qty = float(item.get("quantity"))
         except (TypeError, ValueError):
             raise ValueError(f"采购单第 {i + 1} 行数量不合法") from None
-        if qty <= 0:
+        if not math.isfinite(qty) or qty <= 0:
             raise ValueError(f"采购单第 {i + 1} 行数量必须大于 0")
         unit_cents = to_cents(item.get("unit_price"))
         if unit_cents < 0:

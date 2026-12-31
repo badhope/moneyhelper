@@ -92,7 +92,11 @@ class LongPortBroker(LiveAdapterBase):
     def submit(self, req: OrderRequest) -> OrderResult:
         if not self._connected:
             return OrderResult(None, OrderStatus.REJECTED, message="longport 未连接")
-        from longport.openapi import OrderSide, OrderType, TimeInForceType  # type: ignore
+        from longport.openapi import (  # type: ignore
+            OrderSide,
+            OrderType,
+            TimeInForceType,
+        )
 
         side = OrderSide.Buy if req.side == OrderSide.BUY else OrderSide.Sell
         response = self._ctx.submit_order(

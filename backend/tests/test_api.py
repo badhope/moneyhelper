@@ -592,13 +592,13 @@ async def test_llm_classify_fallback(monkeypatch) -> None:
     assert await service.classify_question_llm("随便聊聊") is None
 
 
-async def test_mem_legacy_recall_fallback(client) -> None:
+async def test_mem_recall_fallback(client) -> None:
     """mem0 不可用（无 embedding 凭据）时，记忆检索降级为 user_memory 关键词检索。"""
     from app import mem
 
     await client.post("/api/memory", json={"content": "用户每个月 10 号要还房贷 6000"})
     await client.post("/api/memory", json={"content": "用户偏好稳健型投资"})
-    hits = await mem._legacy_recall("还房贷是几号", 5)
+    hits = await mem.recall("还房贷是几号", 5)
     assert hits and "房贷" in hits[0]["memory"]
     assert all("memory" in h for h in hits)
 

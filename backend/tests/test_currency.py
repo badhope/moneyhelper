@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from app import db
 
 cur = db.currency

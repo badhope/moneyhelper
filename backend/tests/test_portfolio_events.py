@@ -36,7 +36,7 @@ def test_replay_events_full_lifecycle() -> None:
     assert out["income_by_year"] == [{"year": "2026", "dividends": 40.0, "interest": 20.0, "fees": 8.0}]
     # 投资者现金流：-1005、-1205、+40、+1944、+20、-8（按日期序）
     assert [c["amount"] for c in out["investor_cashflows"]] == [-1005.0, -1205.0, 40.0, 1944.0, 20.0, -8.0]
-    sell = [p for p in out["processed"] if p["type"] == "SELL"][0]
+    sell = next(p for p in out["processed"] if p["type"] == "SELL")
     assert sell["realized_pnl"] == 286.5 and sell["amount"] == 1944.0
 
     # 给行情：期末市值 50×15=750，浮盈 197.5（成本 552.5），成本收益率 35.75%

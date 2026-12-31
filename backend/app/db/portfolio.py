@@ -24,4 +24,8 @@ from .portfolio_write import (  # noqa: F401,E402
     delete_position,
     update_position,
 )
-from .watchlist import add_watchlist, delete_watchlist, list_watchlist  # noqa: F401,E402
+from .watchlist import (  # noqa: F401,E402
+    add_watchlist,
+    delete_watchlist,
+    list_watchlist,
+)
