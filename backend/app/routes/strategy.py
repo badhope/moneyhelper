@@ -15,7 +15,9 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 
 from .strategy_dca import router as _dca_router  # noqa: E402
 from .strategy_fire import router as _fire_router  # noqa: E402
-from .strategy_risk import router as _risk_router  # noqa: E402 — 子路由需在标准 import 之后
+from .strategy_risk import (  # noqa: E402 — 子路由需在标准 import 之后
+    router as _risk_router,
+)
 from .strategy_sandbox import router as _sandbox_router  # noqa: E402
 
 for _r in (_risk_router, _dca_router, _fire_router, _sandbox_router):

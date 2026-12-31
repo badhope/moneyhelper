@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from datetime import datetime
 from typing import Any
@@ -66,7 +67,7 @@ async def payable_create(
                 qty = float(item.get("quantity"))
             except (TypeError, ValueError):
                 raise ValueError(f"应付第 {i + 1} 行数量不合法") from None
-            if qty <= 0:
+            if not math.isfinite(qty) or qty <= 0:
                 raise ValueError(f"应付第 {i + 1} 行数量必须大于 0")
             up_raw = item.get("unit_price")
             unit_cents = (

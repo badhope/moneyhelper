@@ -11,7 +11,9 @@
 from __future__ import annotations
 
 from ..timeutil import new_id as _new_id  # noqa: F401 — 旧口径兼容
-from ..timeutil import now_iso as _now  # noqa: F401 — 时间戳策略守卫要求门面暴露 _now(AWARE)
+from ..timeutil import (
+    now_iso as _now,  # noqa: F401 — 时间戳策略守卫要求门面暴露 _now(AWARE)
+)
 from .store_common import (  # noqa: F401 — 对外同名导出
     CONNECTION_STATUSES,
     INTENT_STATUSES,

@@ -22,8 +22,12 @@ class TigerBroker(LiveAdapterBase):
     def probe(self) -> dict[str, Any]:
         problems: list[str] = []
         try:
-            from tigeropen.tiger_open_client import TigerOpenClient  # type: ignore  # noqa: F401
-            from tigeropen.tiger_open_config import TigerOpenClientConfig  # type: ignore  # noqa: F401
+            from tigeropen.tiger_open_client import (
+                TigerOpenClient,  # type: ignore  # noqa: F401
+            )
+            from tigeropen.tiger_open_config import (
+                TigerOpenClientConfig,  # type: ignore  # noqa: F401
+            )
         except ImportError:
             problems.append("未安装 tigeropen")
         for key, env in (("tiger_id", "TIGER_ID"), ("private_key", "TIGER_PRIVATE_KEY"), ("account", "TIGER_ACCOUNT")):
@@ -89,7 +93,10 @@ class TigerBroker(LiveAdapterBase):
         if not self._connected:
             return OrderResult(None, OrderStatus.REJECTED, message="tiger 未连接")
         try:
-            from tigeropen.trade.domain.contract import Contract, SecurityType  # type: ignore
+            from tigeropen.trade.domain.contract import (  # type: ignore
+                Contract,
+                SecurityType,
+            )
             from tigeropen.trade.domain.order import OrderType  # type: ignore
 
             exchange = "NYSE" if req.symbol.isalpha() else "SEHK"

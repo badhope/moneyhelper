@@ -143,3 +143,18 @@
 | F-04 | 契约与文档：OpenAPI 快照 545 → 559（+14 端点）；ERP 清单 ✅24 / 🟡1（#10 库存台账范围外，GRN 已具备）/ ⬜1（#26 范围外）；CHANGELOG / 本文件同步 | ✅ | `docs/openapi-routes.snapshot.json`、`docs/reference/erp-parity-checklist.md` |
 
 - **三轮验收（2026-12-31）**：后端全量 pytest **2317 passed**（1 warning，452.23s；新增 6 条 F 批测试）；前端未改动；OpenAPI 路由快照 **559** 条；新增/修改文件 ruff 全过。
+
+## 四轮：代码体检、模块化与旧内容清理（2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| R4-01 | 公式引擎全角字符死循环/内存暴涨：`_tokenize` 统一归一化全角数字/小数点/括号/运算符；加长度 500、括号深度 32、一元链 32 上限；NaN/溢出报错 | ✅ | `backend/app/calculations/formula_report.py`；`tests/test_formula_reports.py` +1 |
+| R4-02 | 采购收货边界：同一请求重复 `po_line_id` 累计校验防超收；采购/应付/收货数量与匹配容差拒绝 `nan`/`inf` | ✅ | `backend/app/db/procurement_match.py`、`procurement_po.py`、`procurement_payable_create.py`；`tests/test_erp_three_way_match.py` +1 |
+| R4-03 | `autopilot.py`（921 行）拆包 `app/autopilot/{catalog,plans,execute,__init__}.py`；默认账期/`run_all`/`overview` 改用 `today_cn()`；保留 `list_channels`/`_execute_plan` 可替换属性 | ✅ | `backend/app/autopilot/`；`tests/test_autopilot.py` 22 passed |
+| R4-04 | `external_delivery.py`（764 行）拆包 `app/external_delivery/{channels,transports,packets,delivery,__init__}.py`，导入门面不变 | ✅ | `backend/app/external_delivery/`；`tests/test_external_delivery.py` 3 passed |
+| R4-05 | 静态门禁：修完全仓 ruff 24 项（import 排序/未用导入/RUF/E402），CI 固定版本 ruff 0.17.3 三处检查全绿 | ✅ | `/tmp/ruff0173/bin/ruff check app tests` / `ruff check moneyhelper`；`backend/app/{__init__,tool_schemas,routes/strategy}.py` 等 |
+| R4-06 | 旧代码/旧内容清理：删除 `mem._legacy_recall` 别名与测试改走 `mem.recall`；删除 `docs/screenshots-v4.14/`（22 张 4.1 MB）与旧交付报告 HTML | ✅ | `backend/app/mem.py`、`backend/tests/test_api.py`；`docs/` |
+| R4-07 | 验收与文档：全量 pytest 2319 passed；CHANGELOG / 本文件 / 外部计划书同步 | ✅ | 全量日志 `/tmp/pytest_full_r4.log` |
+
+- **四轮验收（2026-12-31）**：后端全量 pytest **2319 passed**（1 warning，458.99s，较三轮 +2 条）；autopilot 22 passed、external_delivery 3 passed；ruff 0.17.3 CI 同款检查全绿；前端未改动（沿用三轮基线 `tsc --noEmit` 0 错 / `vitest run` 42 文件 267 passed / build 成功）。
+- **后续质量候选（仅记录、非本轮缺口）**：`backend/app/longtask_runner.py`（约 670 行）、`backend/app/db/sales_invoice.py`（约 748 行）、前端 `ExternalPacketPanel.tsx`（约 1308 行）等大文件可按同方式继续拆；F 批新后端能力（公式报表/三单匹配/外币敞口）暂无前端操作界面与 API client 封装。

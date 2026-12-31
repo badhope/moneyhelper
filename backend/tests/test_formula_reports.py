@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
+import pytest
 from app import auth, db
+from app.calculations.formula_report import (
+    MAX_FORMULA_LEN,
+    MAX_PAREN_DEPTH,
+    MAX_UNARY_CHAIN,
+    evaluate_formula,
+    validate_formula,
+)
 from app.tz import today_cn
 
 _TODAY = today_cn()
@@ -38,6 +46,28 @@ async def _open_periods(client, token: str) -> None:
         assert r.status_code == 200, r.text
 
 
+def test_formula_fullwidth_and_dos_guards() -> None:
+    """全角括号/运算符归一化；超长/深嵌套/一元链/NaN 一律 ValueError 不递归爆栈。"""
+    assert evaluate_formula("（1+2）*3", {}) == 9.0
+    assert evaluate_formula("（revenue－cost）＊2", {"revenue": 10, "cost": 2}) == 16.0
+    assert evaluate_formula("１２＋３", {}) == 15.0
+    validate_formula("（1+2）*3")
+    too_long = "1+" * (MAX_FORMULA_LEN // 2 + 1) + "1"
+    too_deep = "(" * (MAX_PAREN_DEPTH + 8) + "1" + ")" * (MAX_PAREN_DEPTH + 8)
+    too_many_unary = "-" * (MAX_UNARY_CHAIN + 8) + "1"
+    for expr, word in (
+        (too_long, "长度"),
+        (too_deep, "嵌套"),
+        (too_many_unary, "一元"),
+    ):
+        with pytest.raises(ValueError, match=word):
+            evaluate_formula(expr, {})
+        with pytest.raises(ValueError, match=word):
+            validate_formula(expr)
+    with pytest.raises(ValueError, match="有限"):
+        evaluate_formula("x + 1", {"x": "nan"})
+
+
 async def test_formula_preview_and_validation(client) -> None:
     _, token = await _user("fr-preview")
     await _open_periods(client, token)
@@ -59,6 +89,18 @@ async def test_formula_preview_and_validation(client) -> None:
     vals = [float(x["value"]) for x in out["rows"]]
     assert vals == [1000.0, 600.0, 400.0, 40.0]
     assert all(x["previous"] is None and x["pct"] is None for x in out["rows"])
+
+    # 全角括号/运算符同样可求值（不会死循环）
+    fw = await client.post(
+        "/api/reports/formulas/preview",
+        json={
+            "rows": [{"label": "全角", "formula": "（revenue－expenses）＊2"}],
+            "variables": {"revenue": 1000, "expenses": 600},
+        },
+        headers=h,
+    )
+    assert fw.status_code == 200, fw.text
+    assert float(fw.json()["rows"][0]["value"]) == 800.0
 
     # 非法字符 / 除零 / 未知变量 / 非法期间 / 不存在的期间 → 400
     for body in (

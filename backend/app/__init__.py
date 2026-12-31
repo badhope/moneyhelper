@@ -20,4 +20,6 @@ _warnings.filterwarnings("ignore", message=r"The default value of `allowed_objec
 _warnings.filterwarnings("ignore", message=r".*has been moved to `langchain\.agents`")
 _warnings.filterwarnings("ignore", message=r"Support for class-based `config` is deprecated")
 
-from .version import __version__ as __version__  # noqa: E402  单一真源（app/version.py）
+from .version import (  # noqa: E402 — 单一真源（app/version.py）
+    __version__ as __version__,
+)

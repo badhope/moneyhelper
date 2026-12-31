@@ -19,7 +19,6 @@ market / ledger / both / goal / action / enterprise 还是 general。
 
 from __future__ import annotations
 
-import pytest
 from app.service_routing import route_question
 
 LEDGER = [

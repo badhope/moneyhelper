@@ -11,7 +11,11 @@ from fastapi import APIRouter
 from .org_departments import router as _departments_router
 from .org_members import router as _members_router
 from .org_positions import router as _positions_router
-from .org_scope import _ints, org_admin_scope, org_read_scope  # noqa: F401 — 对外同名导出
+from .org_scope import (  # noqa: F401 — 对外同名导出
+    _ints,
+    org_admin_scope,
+    org_read_scope,
+)
 from .org_tenants import router as _tenants_router
 
 router = APIRouter()

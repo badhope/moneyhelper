@@ -162,7 +162,6 @@ async def test_gl_integrity_ok_then_detects_dirty_entry(client) -> None:
 
 def test_signed_cents_and_tolerance_rules() -> None:
     import pytest
-
     from app.calculations.gl import balance_tolerance_cents, to_signed_cents
 
     assert to_signed_cents("-1000.50") == -100050
@@ -267,7 +266,6 @@ def _trades() -> list[dict]:
 
 def test_cost_basis_four_methods() -> None:
     import pytest
-
     from app.calculations.cost_basis import compare_methods, cost_basis
 
     res = compare_methods(_trades())
@@ -316,7 +314,6 @@ def test_cost_basis_four_methods() -> None:
 
 def test_cost_basis_hifo_tie_and_full_close() -> None:
     import pytest
-
     from app.calculations.cost_basis import cost_basis
 
     # 两批同价：HIFO 同价先出早的（与 FIFO 一致）
@@ -330,7 +327,10 @@ def test_cost_basis_hifo_tie_and_full_close() -> None:
     assert r["lots"][0]["date"] == "2026-01-02"
 
     # 清仓：剩余 0 股、成本 0、均价 0
-    r2 = cost_basis(trades + [{"date": "2026-03-01", "side": "sell", "shares": 10, "price": 4}], "avg")
+    r2 = cost_basis(
+        [*trades, {"date": "2026-03-01", "side": "sell", "shares": 10, "price": 4}],
+        "avg",
+    )
     assert r2["remaining_shares"] == 0.0 and r2["remaining_cost"] == 0.0 and r2["avg_cost"] == 0.0
     assert r2["realized_pnl"] == pytest.approx(10.0 - 10.0)
 

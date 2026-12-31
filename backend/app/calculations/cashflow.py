@@ -15,4 +15,9 @@ from .cashflow_rules import (  # noqa: F401,E402
     MIN_SAMPLES_FOR_SUBSCRIPTION,
     SUBSCRIPTION_PERIODS,
 )
-from .cashflow_util import _month_key, _month_range, _parse_date, _quantile  # noqa: F401,E402
+from .cashflow_util import (  # noqa: F401,E402
+    _month_key,
+    _month_range,
+    _parse_date,
+    _quantile,
+)

@@ -2,6 +2,32 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（四轮代码体检：公式引擎防死循环 / 采购收货边界修复 / 双巨石模块化 / 旧内容清理）
+
+### 修复
+
+- **公式引擎全角字符死循环 / 内存暴涨（严重）**：`calculations/formula_report.py::_tokenize` 遇全角 `（）＋－＊／` 时先把字符误判为标识符又因循环条件立即停住，`j == i` 不前进导致无限追加空 token；现统一把全角数字/小数点/括号/运算符归一化为 ASCII，并加公式长度上限 500、括号嵌套深度上限 32、一元符号链上限 32；变量 NaN/Inf 与结果溢出明确报错，预览/评估端点均返回 400 而非挂死。
+- **采购收货单重复行累计超收漏洞**：`db/procurement_match.py::grn_create` 同一请求里对同一 `po_line_id` 重复出现的行之前逐行各自只和“已收数量”比较，可绕过订购数量上限；现按请求内累计数量校验后再写库，失败整单回滚。
+- **采购/应付/收货非有限数值与容差**：`normalize_po_lines`、应付明细行、收货明细行数量增加 `math.isfinite` 校验（拒绝 `nan`/`inf`）；三单匹配容差拒绝 `nan`，避免比较全部失效静默通过。
+- **autopilot 账期时区口径**：默认账期、`run_all` 返回账期、`overview` 当前账期由服务器本地 `date.today()` 改为 `today_cn()`（北京时间），与 A-20 计算内核口径一致。
+- **静态门禁**：修复全仓 ruff 24 项（import 排序、未用导入、测试 RUF005/RUF015、拆分模块 E402 注释位置）；CI 同版本 `ruff 0.17.3` 对 `backend/app`、`backend/tests`、`moneyhelper` 全绿。
+
+### 变更（模块化）
+
+- `backend/app/autopilot.py`（921 行）拆为包 `backend/app/autopilot/`：`catalog.py`（动作目录/配置校验/策略 CRUD）、`plans.py`（只读计划生成）、`execute.py`（发票/银行/归因批量执行）、`__init__.py`（对外门面 + 税务计划 + `build_plan`/`_execute_plan`/`run_action`/`run_all`/`overview`，保留 `list_channels`、`_execute_plan` 可替换属性，原有 monkeypatch 测试兼容）。
+- `backend/app/external_delivery.py`（764 行）拆为包 `backend/app/external_delivery/`：`channels.py`（通道目录/配置密钥校验/就绪判定/通道存取）、`transports.py`（SMTP 发信/HMAC 签名 HTTPS 网关/通道测试）、`packets.py`（JSON/摘要/付款 CSV 附件与资料包构建）、`delivery.py`（幂等投递/回执落库/交接台账/审计留痕）、`__init__.py` 稳定导入门面。
+- 删除 `backend/app/mem.py::_legacy_recall` 无调用旧别名，召回测试改走 `mem.recall`。
+
+### 清理（旧内容）
+
+- 删除 `docs/screenshots-v4.14/` 22 张过时截图（4.1 MB）与 `docs/Moneyhelper-验收与交付报告.html` 旧交付报告（无当前文档引用）。
+
+### 测试
+
+- `tests/test_formula_reports.py` +1：全角括号/运算符/数字求值、超长/深嵌套/一元链/NaN 变量、API 全角预览回归。
+- `tests/test_erp_three_way_match.py` +1 并扩展：同一请求重复明细行累计超收拒绝且不落库、`nan`/`inf` 数量与 `nan` 容差拒绝。
+- 全量 pytest **2319 passed**（1 warning，458.99s）；autopilot 22 passed、external_delivery 3 passed；前端本轮未改（沿用 `tsc --noEmit` 0 错、`vitest run` 42 文件 267 passed、`npm run build` 成功）。
+
 ## [未发布] - 2026-12-31（ERP 三轮补齐：公式报表设计器 / 采购三单匹配 / 发票多币种与汇兑损益）
 
 ### 新增

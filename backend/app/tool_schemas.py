@@ -73,12 +73,22 @@ def function_schema(name: str, description: str) -> dict[str, Any]:
 # 入参模型按域拆分（schemas_*.py）；这里只做合并，保证 TOOL_INPUT_MODELS /
 # MCP_ONLY_INPUT_MODELS 仍是「工具名 → 入参模型」的单一入口。
 # ---------------------------------------------------------------------------
-from .schemas_connect import MODELS as _CONNECT_MODELS  # noqa: E402 — 子模块依赖本文件的 _In
-from .schemas_enterprise import MODELS as _ENTERPRISE_MODELS  # noqa: E402 — 子模块依赖本文件的 _In
-from .schemas_market import MODELS as _MARKET_MODELS  # noqa: E402 — 子模块依赖本文件的 _In
-from .schemas_research import MODELS as _RESEARCH_MODELS  # noqa: E402 — 子模块依赖本文件的 _In
+from .schemas_connect import (  # noqa: E402 — 子模块依赖本文件的 _In
+    MODELS as _CONNECT_MODELS,
+)
+from .schemas_enterprise import (  # noqa: E402 — 子模块依赖本文件的 _In
+    MODELS as _ENTERPRISE_MODELS,
+)
+from .schemas_market import (  # noqa: E402 — 子模块依赖本文件的 _In
+    MODELS as _MARKET_MODELS,
+)
+from .schemas_research import (  # noqa: E402 — 子模块依赖本文件的 _In
+    MODELS as _RESEARCH_MODELS,
+)
 from .schemas_views import MODELS as _VIEW_MODELS  # noqa: E402 — 子模块依赖本文件的 _In
-from .schemas_write import MODELS as _WRITE_MODELS  # noqa: E402 — 子模块依赖本文件的 _In
+from .schemas_write import (  # noqa: E402 — 子模块依赖本文件的 _In
+    MODELS as _WRITE_MODELS,
+)
 
 # 全部入参模型（按域合并，键是工具名）
 _ALL_MODELS: dict[str, type[BaseModel]] = {
