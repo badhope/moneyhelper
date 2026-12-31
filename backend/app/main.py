@@ -35,7 +35,9 @@ from .routes import (
     connect_deep_router,
     connect_router,
     consolidation_router,
+    credit_notes_router,
     currency_router,
+    customers_router,
     debt_payoff_router,
     debts_subs_router,
     demo_router,
@@ -62,10 +64,12 @@ from .routes import (
     projects_router,
     provenance_router,
     qa_router,
+    recurring_invoices_router,
     remote_router,
     research_router,
     review_router,
     sales_invoice_router,
+    sales_pipeline_router,
     settings_router,
     share_router,
     statements_router,
@@ -141,6 +145,10 @@ app.include_router(execute_router)
 app.include_router(expenses_router)
 app.include_router(procurement_router)
 app.include_router(sales_invoice_router)
+app.include_router(customers_router)
+app.include_router(sales_pipeline_router)
+app.include_router(credit_notes_router)
+app.include_router(recurring_invoices_router)
 app.include_router(longtask_router)
 app.include_router(strategy_router)
 app.include_router(studio_router)

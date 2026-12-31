@@ -2,6 +2,26 @@
 
 项目版本号与发布历史。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本语义遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布] - 2026-12-31（代码体检 · 路由模块化）
+
+### 变更
+
+- 拆分 813 行 `backend/app/routes/finance_tax.py` 巨石：新增 `routes/tax.py`（税算/月结）、`routes/document_ai.py`（票据文档解析）、`routes/attribution.py`（收支归因）、`routes/automation.py`（自动化台账）、`routes/_finance_common.py`（参数清洗），原文件只保留现金流/订阅/异常/时序 84 行；`routes/__init__.py` 与 `main.py` 注册 4 个新路由，OpenAPI 路由快照保持 516 条不变。
+
+## [未发布] - 2026-12-31（ERP 销售链闭环：客户主数据 / 贷项通知单 / 报价订单 / 循环发票）
+
+### 新增
+
+- **客户主数据（#16）**：`schema_enterprise_sales.py` 建 `customers` 表；`db/customer.py` 提供 CRUD/停用/已占用与逾期统计/信用额度校验；新路由 `/api/sales/customers*`（5 个端点）。销售发票新增 `customer_id`/`credited_cents`/`sales_order_id`（旧库自动补列），传 `customer_id` 自动带出客户名、按账期推算到期日，并按「已占用未收余额 + 新发票金额 ≤ 信用额度」拒绝超额（0 不限额）。
+- **贷项通知单（#18）**：`credit_notes` 表 + `db/credit_note.py` + `/api/sales-invoices/{id}/credit-notes`、`/api/credit-notes*`（3 个端点）。对 open/partial 发票按未收余额开红字（税额缺省按原税率折算），过账「借收入/借应交税费、贷应收」，冲减原发票金额并累计 `credited_cents`，全额红冲转 `credited` 且退出应收账龄。
+- **报价单 → 销售订单 → 发票（#17）**：`quotes` / `sales_orders` 表 + `db/sales_pipeline.py` + `/api/sales/quotes*`、`/api/sales/orders*`（13 个端点）。报价单 `draft→sent→accepted/rejected/expired→converted`；订单 `draft→confirmed→fulfilled/cancelled`，开票复用销售发票流并回写 `invoice_id`/`sales_order_id`，失败回退 `confirmed`。
+- **循环发票（#19）**：`recurring_invoices` 表 + `db/recurring_invoice.py` + `/api/recurring-invoices*`（8 个端点）。周/月/季/年 + 间隔/结束日/账期/`auto_confirm`；月末日期收敛（1/31→2/28）；`run-due` 批量补跑；后台任务 `_run_recurring_invoices` 每日 03:00 自动出票。
+- **接口契约与文档**：路由快照 516 → 545；`docs/reference/erp-parity-checklist.md` 矩阵 4 项转 ✅（✅21/🟡3/⬜2）。
+
+### 测试
+
+- 新增 `tests/test_erp_sales_extensions.py` 5 条：客户 CRUD/信用额度/账期/停用、贷项部分/全额/GL 分录/状态收敛、报价转订单开票与过期拒绝、循环发票月末收敛/批量补跑/auto_confirm、后台调度任务生成真实草稿。
+
 ## [未发布] - 2026-12-31（D-11 OpenLineage 数据血缘事件）
 
 ### 新增

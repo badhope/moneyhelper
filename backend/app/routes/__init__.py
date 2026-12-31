@@ -41,6 +41,10 @@ from .paper import router as paper_router
 from .plan import router as plan_router
 from .procurement import router as procurement_router
 from .sales_invoice import router as sales_invoice_router
+from .customers import router as customers_router
+from .sales_pipeline import router as sales_pipeline_router
+from .credit_notes import router as credit_notes_router
+from .recurring_invoices import router as recurring_invoices_router
 from .provenance import router as provenance_router
 from .qa import router as qa_router
 from .remote import router as remote_router
@@ -90,6 +94,10 @@ __all__ = [
     "plan_router",
     "procurement_router",
     "sales_invoice_router",
+    "customers_router",
+    "sales_pipeline_router",
+    "credit_notes_router",
+    "recurring_invoices_router",
     "provenance_router",
     "qa_router",
     "remote_router",

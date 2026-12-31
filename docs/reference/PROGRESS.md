@@ -117,3 +117,17 @@
 - 轨 C2 收尾（C2-02~04）✅、轨 C3 Ghostfolio（C3-01~05）✅、轨 C4 OpenFisca（C4-01~04）✅、轨 D 第二梯队（D-01~11）✅，共 23 项，每项独立本地 commit（`f50120a` → `9563d0b`，测试隔离修复 `75f98bd`）。
 - 后端全量 pytest **2306 passed**（1 warning，319s）；前端 `tsc --noEmit` 0 错、`vitest run` 42 文件 **267 passed**、`npm run build` 成功；OpenAPI 路由快照 **516** 条。
 - 计划书总表与本文件全部项均 ✅；未做项仅在 `docs/reference/erp-parity-checklist.md` 明确列为范围外/后续 backlog（客户主数据、Credit Note、报价单→发票、循环发票、库存/生产/HR）。
+
+## 二轮：代码体检与 ERP 销售链闭环（2026-12-31）
+
+| 编号 | 事项 | 状态 | 证据 |
+|---|---|---|---|
+| R-01 | 路由模块化：拆分 813 行 `routes/finance_tax.py` 巨石化整为零（`tax.py` 税算/月结、`document_ai.py` 票据解析、`attribution.py` 收支归因、`automation.py` 工作流台账、`_finance_common.py` 参数清洗），原文件保留 84 行核心路由；接口路径与行为不变（拆后契约快照仍 516） | ✅ | `backend/app/routes/{tax,document_ai,attribution,automation,_finance_common,finance_tax}.py`、`routes/__init__.py`、`main.py`；契约/税算/自动化相关 35 passed |
+| E-01 | 客户主数据（ERP #16）：`customers` 表 + CRUD/停用/已占用与逾期统计/信用额度校验；发票挂 `customer_id`，自动带出客户名与账期到期日，超信用额度拒绝（0 不限额）；旧库补列 `customer_id/credited_cents/sales_order_id` | ✅ | `db/customer.py`、`schema_enterprise_sales.py`、`routes/customers.py`；`test_erp_sales_extensions.py` |
+| E-02 | 贷项通知单（ERP #18）：`credit_notes` 表；对 open/partial 发票按未收余额开红字（税额缺省按原税率折算），过账「借收入/借应交税费、贷应收」，冲减发票金额并累计 `credited_cents`，全额红冲转 `credited` 并退出应收/账龄 | ✅ | `db/credit_note.py`、`routes/credit_notes.py`；`test_erp_sales_extensions.py` |
+| E-03 | 报价单 → 销售订单 → 发票（ERP #17）：`quotes`/`sales_orders` 状态机；报价 `draft→sent→accepted/rejected/expired→converted`；订单 `draft→confirmed→fulfilled/cancelled`；开票复用销售发票流（含信用额度），失败回退 `confirmed`，成功回写 `invoice_id`/`sales_order_id` | ✅ | `db/sales_pipeline.py`、`routes/sales_pipeline.py`；`test_erp_sales_extensions.py` |
+| E-04 | 循环发票（ERP #19）：`recurring_invoices` 模板（周/月/季/年 + 间隔/结束日/账期/`auto_confirm`），月末日期收敛（1/31→2/28）、`last_run_date` 抢占防重跑、`run-due` 批量补跑、后台任务 `_run_recurring_invoices` 每日 03:00 自动出票 | ✅ | `db/recurring_invoice.py`、`routes/recurring_invoices.py`、`scheduler_background.py`、`scheduler.py`；`test_erp_sales_extensions.py` 5 条 |
+| E-05 | 能力矩阵与契约：`erp-parity-checklist.md` 更新为 ✅ 21 / 🟡 3 / ⬜ 2（仅库存/生产/HR 范围外与技术成本项）；OpenAPI 路由快照 516 → 545 | ✅ | `docs/reference/erp-parity-checklist.md`、`docs/openapi-routes.snapshot.json` |
+
+- **二轮全量验收（2026-12-31）**：后端 pytest **2311 passed**（1 warning，428.99s；+5 条新测试）；前端 `tsc --noEmit` 0 错、`vitest run` 42 文件 **267 passed**、`npm run build` 成功；OpenAPI 路由快照 **545** 条；新增/修改文件 ruff 全过。
+- **代码体检结论**：后端 594 个 py 模块均被引用（vulture 80% 置信度仅 SQL 字符串变量误报）；前端 282 个 ts/tsx 除声明/测试 setup 外均有引用；`components/ui/*` 全部被引用；无 `datetime.utcnow` / `on_event` / 弃用 pydantic `class Config`；历史文档与旧兼容字段均仍被测试/运行时引用，未误删。
