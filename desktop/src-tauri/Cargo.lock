@@ -2086,7 +2086,7 @@ dependencies = [
 
 [[package]]
 name = "moneyhelper-desktop"
-version = "4.27.0"
+version = "4.28.0"
 dependencies = [
  "serde",
  "serde_json",

@@ -61,9 +61,12 @@ async def test_monthly_exhausted(monkeypatch) -> None:
     async def fake_settings():
         return {llm_budget.DAILY_KEY: "0", llm_budget.MONTHLY_KEY: "500"}
 
+    calls: list[str] = []
+
     async def fake_sum(since: str) -> int:
-        # 月初串是「YYYY-MM-01T00:00:00+08:00」，今日串是当天日期
-        return 600 if since[8:10] == "01" and "T00:00:00" in since else 50
+        # 先算今日、再算本月（月初当天两个起点相同，不能靠日期字符串区分）
+        calls.append(since)
+        return 50 if len(calls) == 1 else 600
 
     monkeypatch.setattr("app.db.get_settings", fake_settings)
     monkeypatch.setattr(llm_budget, "_sum_since", fake_sum)

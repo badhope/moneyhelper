@@ -5,14 +5,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import timedelta
 
 from app import auth, db
 from app.tz import today_cn
 
-_YM = datetime.now().strftime("%Y-%m")
 _TODAY = today_cn()
-_TODAY_YM = _TODAY.strftime("%Y-%m")
+_YM = _TODAY.strftime("%Y-%m")
+_TODAY_YM = _YM
+_YESTERDAY = (_TODAY - timedelta(days=1)).isoformat()
+_YESTERDAY_YM = _YESTERDAY[:7]
 
 
 def _ymd(day: int) -> str:
@@ -46,7 +48,7 @@ async def _accounts(client, token: str) -> dict[str, int]:
         )
         assert r.status_code == 200, r.text
         out[key] = int(r.json()["account"]["id"])
-    for ym in ({_YM, _TODAY_YM}):
+    for ym in ({_YM, _TODAY_YM, _YESTERDAY_YM}):
         r = await client.post(
             "/api/gl/periods", json={"year": int(ym[:4]), "month": int(ym[5:7])}, headers=h
         )
@@ -181,7 +183,7 @@ async def test_sales_invoice_void_overdue_and_validation(client) -> None:
         {"receivable_account_id": acct["income"]},  # 应收科目类型不对
         {"income_account_id": acct["receivable"]},  # 收入科目类型不对
         {"invoice_date": "2026-13-40"},
-        {"invoice_date": _ymd(10), "due_date": _ymd(1)},  # 到期早于开票
+        {"invoice_date": _ymd(10), "due_date": _YESTERDAY},  # 到期早于开票
     ):
         r = await client.post("/api/sales-invoices", json=bad_body(**kw), headers=h)
         assert r.status_code == 400, (kw, r.text)
@@ -189,7 +191,7 @@ async def test_sales_invoice_void_overdue_and_validation(client) -> None:
     # 无税额发票：只需两个科目，确认时只有两条分录
     inv1 = await _invoice(
         client, token, acct, amount=200, tax=0, tax_payable_account_id=None,
-        invoice_date=_ymd(1), due_date=_ymd(1),  # 到期日已过 → 确认后逾期
+        invoice_date=_YESTERDAY, due_date=_YESTERDAY,  # 到期日已过 → 确认后逾期
     )
     assert inv1["tax_payable_account_id"] is None
     await _post(client, token, f"/api/sales-invoices/{inv1['id']}/submit")
@@ -213,7 +215,7 @@ async def test_sales_invoice_void_overdue_and_validation(client) -> None:
     assert (await _post(client, token, f"/api/sales-invoices/{inv1['id']}/void", ok=False)).status_code == 400
 
     # 含税发票确认后作废 → 红冲三条分录（借收入/借税/贷应收）
-    inv2 = await _invoice(client, token, acct, amount=1130, tax=130, invoice_date=_ymd(1), due_date=_ymd(1))
+    inv2 = await _invoice(client, token, acct, amount=1130, tax=130, invoice_date=_YESTERDAY, due_date=_YESTERDAY)
     await _post(client, token, f"/api/sales-invoices/{inv2['id']}/submit")
     await _post(client, token, f"/api/sales-invoices/{inv2['id']}/confirm")
     v2 = (await _post(client, token, f"/api/sales-invoices/{inv2['id']}/void")).json()["invoice"]
@@ -253,7 +255,7 @@ async def test_ar_ap_summary_and_roles(client) -> None:
     r = await client.post(
         "/api/procurement/payables",
         json={
-            "vendor_id": vendor, "invoice_no": "P-1", "invoice_date": _ymd(1), "due_date": _ymd(1),
+            "vendor_id": vendor, "invoice_no": "P-1", "invoice_date": _YESTERDAY, "due_date": _YESTERDAY,
             "amount": 300, "tax": 0, "expense_account_id": acct["expense"],
             "payable_account_id": acct["payable"],
         },
@@ -264,7 +266,7 @@ async def test_ar_ap_summary_and_roles(client) -> None:
     await _post(client, token, f"/api/procurement/payables/{payable_id}/submit")
     await _post(client, token, f"/api/procurement/payables/{payable_id}/approve")
     # 应收侧：一张已确认未收
-    inv = await _invoice(client, token, acct, amount=1130, tax=130, due_date=_ymd(1))
+    inv = await _invoice(client, token, acct, amount=1130, tax=130, invoice_date=_YESTERDAY, due_date=_YESTERDAY)
     await _post(client, token, f"/api/sales-invoices/{inv['id']}/submit")
     await _post(client, token, f"/api/sales-invoices/{inv['id']}/confirm")
     s = (await client.get("/api/ar-ap/summary", headers=h)).json()

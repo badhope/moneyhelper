@@ -16,6 +16,7 @@ from ..tz import today_cn
 from ._core import _conn, fetch_all, fetch_one, get_write_lock
 from .customer import customer_for_sale
 from .procurement_common import _parse_date
+from .sales_common import decorate_amounts as _decorate
 from .sales_invoice import sales_invoice_create
 
 _Q_SELECT = (
@@ -28,15 +29,6 @@ _O_SELECT = (
     "expected_date,amount_cents,tax_cents,status,invoice_id,created_by,created_at,updated_at"
     " FROM sales_orders"
 )
-
-
-def _decorate(row: dict[str, Any] | None) -> dict[str, Any] | None:
-    if row is None:
-        return None
-    d = dict(row)
-    d["amount"] = round(int(d.get("amount_cents") or 0) / 100, 2)
-    d["tax"] = round(int(d.get("tax_cents") or 0) / 100, 2)
-    return d
 
 
 async def _next_no(

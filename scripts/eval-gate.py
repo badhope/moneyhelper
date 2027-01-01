@@ -25,7 +25,10 @@ from app.eval_bank import QUESTIONS  # noqa: E402
 from app.eval_bank_types import Expect, Question  # noqa: E402
 from app.model_eval import judge  # noqa: E402
 
-CATEGORIES = {"parsing", "budget", "debt", "portfolio", "strategy", "reasoning"}
+CATEGORIES = {
+    "parsing", "budget", "debt", "portfolio", "strategy", "reasoning",
+    "risk", "tax", "general",
+}
 KINDS = {"number", "contains", "one_of", "all_of", "none_of"}
 
 
