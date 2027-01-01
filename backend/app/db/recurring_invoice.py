@@ -18,8 +18,8 @@ from ..timeutil import now_str as _now
 from ..tz import today_cn
 from ._core import _conn, fetch_all, fetch_one, get_write_lock
 from .customer import customer_for_sale
-from .gl import gl_get_account
 from .procurement_common import _parse_date
+from .sales_common import assert_account as _assert_account
 from .sales_invoice import (
     sales_invoice_confirm,
     sales_invoice_create,
@@ -70,14 +70,6 @@ def next_run_date(current: str, frequency: str, interval: int = 1) -> str:
     else:
         raise ValueError("不支持的循环周期")
     return nxt.isoformat()
-
-
-async def _assert_account(
-    tenant_id: int, account_id: int, types: tuple[str, ...], label: str
-) -> None:
-    acct = await gl_get_account(tenant_id, int(account_id or 0))
-    if acct is None or not acct.get("is_active") or acct.get("type") not in types:
-        raise ValueError(f"{label}必须是启用的{'/'.join(types)}类科目")
 
 
 async def recurring_invoice_get(tenant_id: int, rec_id: int) -> dict[str, Any] | None:

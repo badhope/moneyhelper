@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
   "name": "io.github.badhope/moneyhelper",
-  "description": "Local-first AI finance department: enterprise tenants, double-entry GL, expenses, procurement/payables, bank reconciliation, portfolio risk, statements and tax estimates. Every number computed deterministically and auditable.",
-  "version": "4.16.0",
+  "description": "Local-first AI finance department: deterministic calculations with provenance, double-entry GL, ERP procurement/sales, tax worksheet, portfolio analytics and MCP automation.",
+  "version": "4.28.0",
   "repository": {
     "url": "https://github.com/badhope/moneyhelper",
     "source": "github"
@@ -12,11 +12,15 @@
     {
       "registryType": "pypi",
       "identifier": "moneyhelper",
-      "version": "4.16.0",
+      "version": "4.28.0",
       "transport": {
         "type": "stdio",
         "command": "python",
-        "args": ["-m", "app.mcp_server", "stdio"]
+        "args": [
+          "-m",
+          "app.mcp_server",
+          "stdio"
+        ]
       }
     }
   ],

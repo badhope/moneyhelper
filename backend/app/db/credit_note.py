@@ -17,8 +17,10 @@ from ..money import yuan_str as _yuan_str
 from ..timeutil import now_str as _now
 from ..tz import today_cn
 from ._core import _conn, fetch_all, fetch_one, get_write_lock
-from .gl import gl_create_entry, gl_delete_draft_entry, gl_get_account, gl_post_entry
+from .gl import gl_create_entry, gl_delete_draft_entry, gl_post_entry
 from .procurement_common import _parse_date
+from .sales_common import assert_account as _assert_account
+from .sales_common import decorate_amounts as _decorate
 from .sales_invoice import sales_invoice_get
 
 _SELECT = (
@@ -28,15 +30,6 @@ _SELECT = (
     " FROM credit_notes c"
     " LEFT JOIN sales_invoices s ON s.id=c.invoice_id AND s.tenant_id=c.tenant_id"
 )
-
-
-def _decorate(row: dict[str, Any] | None) -> dict[str, Any] | None:
-    if row is None:
-        return None
-    d = dict(row)
-    d["amount"] = round(int(d.get("amount_cents") or 0) / 100, 2)
-    d["tax"] = round(int(d.get("tax_cents") or 0) / 100, 2)
-    return d
 
 
 async def credit_note_get(tenant_id: int, credit_id: int) -> dict[str, Any] | None:
@@ -57,14 +50,6 @@ async def credit_note_list(
         params.append(int(invoice_id))
     sql += " ORDER BY c.id DESC LIMIT 300"
     return [_decorate(r) for r in await fetch_all(sql, tuple(params))]  # type: ignore[misc]
-
-
-async def _assert_account(
-    tenant_id: int, account_id: int, types: tuple[str, ...], label: str
-) -> None:
-    acct = await gl_get_account(tenant_id, int(account_id or 0))
-    if acct is None or not acct.get("is_active") or acct.get("type") not in types:
-        raise ValueError(f"{label}必须是启用的{'/'.join(types)}类科目")
 
 
 async def credit_note_create(

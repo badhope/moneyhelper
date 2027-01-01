@@ -1,7 +1,7 @@
 # releases
 
-这里存放各版本的本地桌面安装包。二进制体积超过 GitHub 单文件限制，默认不提交 Git；发布记录、清单与校验文件会提交。
+桌面安装包与自动更新清单统一发布在 [GitHub Releases](https://github.com/badhope/moneyhelper/releases)。
 
-- `4.27.0/`：首个三平台可安装版本。
-- `4.27.1/`：加入设置页检查更新与安装更新。
-- `4.27.2/`：自动检查更新，并完成 4.27.1 → 4.27.2 的 AppImage 实机升级验证（当前版本）。
+- 当前版本：**v4.28.0**（Linux `.deb` / AppImage、Windows NSIS、macOS `.app`）。
+- 旧版本目录与二进制已清理，仅保留最新版本；`latest.json` 由发布工作流生成并附在对应 Release。
+- 二进制体积超过 GitHub 单文件限制，不提交 Git；源码与发布说明随仓库发布。

@@ -1,6 +1,7 @@
-# Moneyhelper README index
+# MoneyHelper — English README
 
-- **English (primary): [README.md](README.md)**
-- **简体中文: [README.zh.md](README.zh.md)**
+The primary English README is **[README.md](README.md)**.
 
-This file only exists so old links pointing at `README.en.md` keep working.
+**Languages:** [English](README.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
+
+This stub remains so links pointing at `README.en.md` keep working.

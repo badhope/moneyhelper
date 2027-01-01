@@ -60,10 +60,11 @@ backend/pytest_*.log
 frontend/vite-dev.log
 frontend/dev.log
 
-# 抓取的网页资源/大媒体不入库（README 走外链）
+# 抓取的网页资源/大媒体不入库（README 走外链或 docs/branding 受控素材）
 doc-fetch-resources/
 *.mp4
 *.gif
+!docs/branding/*.gif
 
 # 本地构建/验证产物（EXE、wheel、临时库）
 out/

@@ -16,7 +16,7 @@ jobs:
   gitcode:
     # 只在主仓执行：镜像目标固定为 gitcode/gitee 的 badhope 仓库，
     # 其余镜像/派生仓库没有对应 Secrets，跑起来只会红。
-    if: github.repository == 'badhope/moneyhelper'
+    if: github.repository == 'badhope/moneyhelper' || github.repository == 'badhope/moneyhelper-rebuild-20261229'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,7 +30,7 @@ jobs:
           done
           exit 1
   gitee:
-    if: github.repository == 'badhope/moneyhelper'
+    if: github.repository == 'badhope/moneyhelper' || github.repository == 'badhope/moneyhelper-rebuild-20261229'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
