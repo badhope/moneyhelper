@@ -111,14 +111,19 @@ async def test_allocation_and_benchmark_routes(client, monkeypatch) -> None:
     assert d["concentration"]["count"] == 2 and d["concentration"]["level"] == "高"
 
     # 基准对照：无持仓币种接口不受影响；这里改走默认降级路径（行情不可用）
+    import app.routes.strategy_risk as sr
+
+    async def empty_kline(symbol: str, days: int = 120):
+        return {"points": []}
+
+    # 注入「行情不可用」：不依赖 CI 的网络状态
+    monkeypatch.setattr(sr.quotes, "index_kline", empty_kline)
     r = await client.get("/api/strategy/benchmark-compare?benchmark=bad", headers=h)
     assert r.status_code == 400
     r = await client.get("/api/strategy/benchmark-compare?benchmark=sh000300&days=60", headers=h)
     assert r.status_code == 200 and r.json()["available"] is False
 
     # 注入可用行情：走通计算路径
-    import app.routes.strategy_risk as sr
-
     async def fake_holdings(limit: int = 750):
         return ([{"symbol": "X", "name": "X", "shares": 1, "last": 1}], 0.0, {"price_history": {}, "diagnostics": {}})
 

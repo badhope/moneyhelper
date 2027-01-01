@@ -89,6 +89,20 @@ def _optional_package_data(module_name: str, package_name: str) -> list[tuple[st
     return _package_data(package, package_name)
 
 
+def _app_data_files() -> list[tuple[str, str]]:
+    """收集 backend/app 下的运行时数据文件（JSON/Markdown/YAML 等），跳过 Python 源码。"""
+    root = Path(SPECPATH) / "app"
+    out: list[tuple[str, str]] = []
+    for file in sorted(root.rglob("*")):
+        if not file.is_file() or "__pycache__" in file.parts:
+            continue
+        if file.suffix in {".py", ".pyc"}:
+            continue
+        rel = file.relative_to(root)
+        out.append((str(file), str(Path("app") / rel.parent)))
+    return out
+
+
 def _all_submodules(pkg) -> list[str]:
     """递归收集包内全部子模块（走文件系统，不依赖 pkgutil 的加载器）。
 
@@ -120,10 +134,9 @@ a = Analysis(
     binaries=[],
     datas=[
         (str(FRONTEND_DIST), "static"),
-        ("app/agents", "app/agents"),
-        # Studio 默认包（提示词/约束/Hook/内置工具）是运行时读取的 JSON，不是 Python 模块，
-        # PyInstaller 静态分析发现不了；漏了它打包版设置页就是空的。
-        ("app/studio", "app/studio"),
+        # agents 提示词、Studio 默认包、calculations/tax_params.yaml 等都是运行时读取的
+        # 数据文件而非 Python 模块；统一递归收集，避免新增数据文件时打包版启动即崩。
+        *_app_data_files(),
         # LiteLLM 只读取这个备份价格表（get_model_cost_map.py 用 importlib.resources
         # 定位它）。旧实现整目录收集，会把 proxy 的 OpenAPI 快照、几十个 YAML 和
         # __pycache__ 全打进去，还在 FUSE 盘上遍历时卡死。只带运行时真正需要的文件。
@@ -168,7 +181,6 @@ a = Analysis(
         "aiosqlite",
         "cryptography",
         "jwt",
-        "passlib",
         "bcrypt",
         # 调度与工具
         "apscheduler",

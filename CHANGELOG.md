@@ -4,7 +4,7 @@
 
 ## [4.28.0] - 2027-01-01（Brand release：AI 财务部门正式版）
 
-> 本版是 4.27.2 之后的完整开源对标收口，覆盖个人财务、企业 ERP、自动化与安全质量。逐轮明细见 [docs/reference/CHANGELOG-4.28.0-detail.md](docs/reference/CHANGELOG-4.28.0-detail.md)。
+> 本版是 4.27.2 之后的完整开源对标收口，覆盖个人财务、企业 ERP、自动化与安全质量。逐轮明细见 [docs/reference/CHANGELOG-4.28.0-detail.md](https://github.com/badhope/moneyhelper/blob/main/docs/reference/CHANGELOG-4.28.0-detail.md)。
 
 ### 亮点
 
