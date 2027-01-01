@@ -31,19 +31,14 @@ cd frontend && npx vitest run && cd ..
 # 3. 执行：改版本号 + 写 CHANGELOG + 提交 + 打 tag
 ./scripts/release.sh
 
-# 4. 人工确认后推送（脚本不自动推，避免误推未审阅内容）
-git push origin main --follow-tags
-
-# 5. 其余四个平台同步（各自独立推送）
-git push gitee main --follow-tags
-git push gitcode main --follow-tags
-git push github-legacy-mirror-a main --follow-tags
-git push github-legacy-mirror-b main --follow-tags
+# 4. 人工确认后推送三端（脚本不自动推，避免误推未审阅内容）
+scripts/push-all.sh
+# 或逐个推送：origin(GitCode) / gitee / github-badhope
 ```
 
 第 4 步的 tag 推送会触发 `.github/workflows/release.yml`：
 校验 tag 与 `version.py` 一致 → 从 CHANGELOG 提取说明 → 创建 GitHub Release
-→ 同步 tag 到两个 GitHub 镜像。
+→ 同步 tag 到 GitCode / Gitee 镜像。
 
 ## 版本号如何推导
 

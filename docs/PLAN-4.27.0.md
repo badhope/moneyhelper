@@ -38,7 +38,7 @@
 - `.deb` `dpkg -i` 安装成功，进程与 sidecar 同生共死；
 - `.AppImage` 可执行；
 - 安装包内包含 sidecar，不依赖开发机 Python；
-- 五远端同一 SHA；
+- 三端同一 SHA；
 - 文档与截图落库。
 
 ## 明确不做

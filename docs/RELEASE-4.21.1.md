@@ -9,7 +9,7 @@
 - 接口：`/api/external/*` 契约不变，OpenAPI 仍 352 个路径
 - 代码规模：`backend/app` 531 个 Python 文件；`frontend/src` 260 个 TS/TSX 文件
 - 功能提交：`fa007cd1d9fea8d966085a48c96ef02ee3832ae4`
-- 五远端：GitCode / GitHub ×3 / Gitee 的 `main` 同为同一 SHA
+- 三端：GitCode / GitHub ×3 / Gitee 的 `main` 同为同一 SHA
 - 飞书交付：（内部链接已移除）
 
 ## 一、这次改了什么

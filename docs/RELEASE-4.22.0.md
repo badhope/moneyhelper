@@ -9,7 +9,7 @@
 - 接口：357 个 OpenAPI 路径（新增 6 个 `/api/external` 通道/投递接口）
 - 代码规模：`backend/app` 534 个 Python 文件；`frontend/src` 261 个 TS/TSX 文件
 - 功能提交：`f6ff57edcbee1c399609d3d0c1e992ef88e66c63`
-- 五远端：GitCode / GitHub ×3 / Gitee 的 `main` 同为同一 SHA
+- 三端：GitCode / GitHub ×3 / Gitee 的 `main` 同为同一 SHA
 - 飞书交付：（内部链接已移除）
 
 ## 一、这次真的接了什么

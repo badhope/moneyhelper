@@ -5,7 +5,7 @@
 用法：python scripts/api_push.py <本地分支> [<远端分支>]
 把 <本地分支> 相对 origin/<远端分支> 的新提交逐个在 API 上重建：
   blob -> tree -> commit(parent=远端 HEAD) -> PATCH /git/refs/heads/<branch>
-凭据只从 ~/.config 读取，不打印；连续 409 时重读远端 ref 重放。
+凭据只从 GH_TOKEN / GITHUB_TOKEN 环境变量读取，不打印；连续 409 时重读远端 ref 重放。
 """
 import base64
 import json
@@ -21,10 +21,11 @@ API = "https://api.github.com/repos/%s/moneyhelper" % os.environ.get("GH_ACCOUNT
 
 
 def token():
-    vault = os.path.expanduser("~/.config/accounts.json")
-    with open(vault, encoding="utf-8") as fh:
-        data = json.load(fh)
-    return data["platforms"]["github"]["accounts"][os.environ.get("GH_ACCOUNT", "badhope")]["token"]
+    for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    raise SystemExit("请设置 GH_TOKEN 或 GITHUB_TOKEN 环境变量")
 
 
 TOKEN = token()

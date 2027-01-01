@@ -7,9 +7,8 @@
 > 第二节的模块拆分蓝图已在 M1 落地（`moneyhelper/{core,server,cli,mcp}` 门面包 + `backend/app/` 分域），
 > 本文其他已完成项也不再回改，避免历史文档与现状互相矛盾。
 >
-> 现状拓扑（2026-10 更新）：本地 remote 为 **origin=GitCode badhope**、**gitee=Gitee badhope**、**gh-api=GitHub badhope**；
-> 另两个 GitHub 镜像仓（badhope/moneyhelper、badhope/moneyhelper）不入 remote，CI 只同步 tag（`release.yml` 的 mirror-tags）；
-> 需要时由 `scripts/push-all.sh` 按 URL 直推 main + tags（本地一键脚本共 5 个目标，GitHub 三仓走本机代理）。
+> 现状拓扑：本地 remote 为 **origin=GitCode badhope**、**gitee=Gitee badhope**、**github-badhope=GitHub badhope**；
+> 三端 main 同源，tag 只保留当前发布版本；`scripts/push-all.sh` 一键推送 main + tags（GitHub / GitCode / Gitee）。
 
 ## 〇、定位修正（响应共识 6）
 **弃用口号**："local-first 隐私"降级为部署选项之一，不再当核心卖点。
@@ -23,10 +22,10 @@
 6. **全 MCP 开放**：账本能力可被任何 AI 接管（生态位=标准制定者姿态）
 
 ## 一、仓库与 CI/CD（共识 1，已完成部分 ✅）
-- ✅ 本地 remote：origin=GitCode/badhope、gitee=Gitee/badhope、gh-api=GitHub/badhope
+- ✅ 本地 remote：origin=GitCode/badhope、gitee=Gitee/badhope、github-badhope=GitHub/badhope
 - ✅ `.github/workflows/mirror-sync.yml` 在 GitHub 主仓 push 后自动镜像 GitCode + Gitee
-- ✅ `scripts/push-all.sh` 本地一键推 main + tags 到 5 个远端（GitHub 三仓 + GitCode + Gitee）
-- ✅ GitHub 镜像仓 badhope/moneyhelper、badhope/moneyhelper 仅同步 tag（`release.yml` 的 mirror-tags job），不入 remote
+- ✅ `scripts/push-all.sh` 本地一键推 main + tags 到三端（GitHub + GitCode + Gitee）
+- ✅ GitHub 主仓 `badhope/moneyhelper` 随 tag 发布 Release，并由 `release.yml` 同步 tag 到镜像端
 - 计划：semantic-release 版本管理（conventional commits 已具备）→ tag 自动发 Release 附带 EXE 产物；changelog 自动生成
 
 ## 二、模块化架构（共识 2，改造蓝图）
@@ -126,7 +125,7 @@ moneyhelper/
 1. 老板一句"盘一下上季度"，30 秒内出四部门汇总呈批件，数字全部带 provenance 可点开溯源
 2. 一个完全不懂技术的中老年人，EXE 装完→语音问"这个月钱花哪了"→图表+大字结论
 3. 外部 AI（Claude Code）通过 MCP 完成记账-查询-报表全流程
-4. `git push` 一次，五仓+Release 产物（EXE/DMG）全自动
+4. `git push` 一次，三端+Release 产物（EXE/DMG）全自动
 
 ## 十一、遗漏补课清单（2026-10-17 21:15 复盘，已并入里程碑）
 > 用户复盘发现遗漏，如实记录并补进计划：
@@ -134,7 +133,7 @@ moneyhelper/
 2. **zcode / deepseed harness 深度调研缺失**：只深研了 pi 与 codex harness。→ **并入 M2 前置**：补两份专项调研（架构/特色/可抄点），纳入 07 报告
 3. **生态专项未成章**："如何构建完善的生态"散落 04/05/06。→ 独立成章（M6 产物：生态章 = 开发者文档 + 技能包规范 + Registry 上架 + 社区治理 + 激励）
 4. **文档站排期太靠后**：用户强调"配置文档和辅助的十分重要"。→ 提前至 M1 同步启动骨架（快速开始 + .env.example 全量注释版 + 一键部署脚本），M6 只做内容填充
-5. **CI 拓扑纠偏（已完成）**：镜像收敛至 badhope 系（gitcode/gitee），LegacyMirrorA/legacy-mirror-b 移出自动化（用户指示：只以 badhope 为准）；legacy-mirror-b 令牌严查结论=字符串本身无效（非封号/非限流，~1700 变体扫描零命中），待用户重发
+5. **CI 拓扑纠偏（已完成）**：镜像收敛至 badhope 系（GitHub / GitCode / Gitee），旧镜像已移出自动化。
 6. **凭据助手修复（已完成）**：~/.git-cred-helper 改为自加载 ~/.bashrc，修复新 shell 环境变量缺失导致的推送 401
 7. **可视化适老原型**：M5 只有一句话。→ 细化：先出适老模式设计稿（大字档/图表三层/语音）+ 图表清单 mock，再进开发
 
