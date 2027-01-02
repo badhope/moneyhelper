@@ -265,7 +265,7 @@ def test_anomaly_detected_by_mad() -> None:
         {"date": f"2026-{m:02d}-05", "amount": -a, "item": "咖啡"}
         for m, a in zip([6, 7, 8, 9, 10], amounts, strict=False)
     ]
-    out = detect_anomalies(rows)
+    out = detect_anomalies(rows, as_of=date(2026, 10, 31))
     assert out["count"] == 1
     assert out["items"][0]["amount"] == 300.0
     assert out["items"][0]["multiple"] > 5
@@ -276,7 +276,7 @@ def test_anomaly_needs_min_samples() -> None:
         {"date": "2026-09-05", "amount": -30, "item": "咖啡"},
         {"date": "2026-10-05", "amount": -300, "item": "咖啡"},
     ]
-    assert detect_anomalies(rows)["count"] == 0
+    assert detect_anomalies(rows, as_of=date(2026, 10, 31))["count"] == 0
 
 
 # ---------------------------------------------------------------------------
